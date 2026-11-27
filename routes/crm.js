@@ -161,7 +161,7 @@ function contactFields(b, { partial }) {
   });
 }
 
-function registerCrm(app, { db, auth, gov, notifier, crmAccess, crmSync, adminEmails = [], radarFetch, anacFetch }) {
+function registerCrm(app, { db, auth, gov, notifier, crmAccess, crmSync, adminEmails = [], radarFetch, anacFetch, fiereHook = {} }) {
   app.use('/api/crm', (req, _res, next) => {
     crmAccess.canUse(req).then(ok => next(ok ? undefined : new HttpError(403, 'Accesso richiesto')), next);
   });
@@ -372,14 +372,17 @@ function registerCrm(app, { db, auth, gov, notifier, crmAccess, crmSync, adminEm
     let roles = [...new Set((Array.isArray(req.body?.roles) ? req.body.roles : []).filter(r => Object.keys(ROLES).includes(r)))];
     if (roles.includes('lead') && roles.includes('cliente')) throw new HttpError(400, 'Un soggetto è Lead oppure Cliente, non tutti e due');
     if (!roles.length) roles = ['lead'];
+    const fair = fiereHook.current ? await fiereHook.current(req) : null; // ALM2-109: nei giorni di fiera l'origine è la fiera
+    const askedOrigin = String(req.body?.origin || '').slice(0, 60);
     const f = { name, roles, asa: [asa], owner_id: req.user.id, created_by: req.user.id, created_quick: true,
-      origin: String(req.body?.origin || '').slice(0, 60) || 'Rete commerciale', ...(kind ? { kind } : {}),
+      origin: fair && (!askedOrigin || askedOrigin === 'Rete commerciale') ? 'Fiera o evento' : askedOrigin || 'Rete commerciale', ...(kind ? { kind } : {}),
       ...(req.body?.website ? { website: String(req.body.website).slice(0, 200) } : {}), ...(req.body?.city ? { city: String(req.body.city).slice(0, 100) } : {}),
       ...(req.body?.lead_why ? { lead_why: String(req.body.lead_why).slice(0, 1000) } : {}),
       ...(roles.includes('cliente') ? { client_since: new Date().toISOString().slice(0, 10) } : {}) };
     const { rows: [s] } = await db.query(insertSql('crm_subjects', f), vals(f));
     await history(s.id, null, roles.includes('lead') ? s.lead_stage : roles[0], 'Creata al volo', req.user.id);
-    res.status(201).json(s);
+    if (fair) await fiereHook.tag(req, { subject_id: s.id, fair });
+    res.status(201).json({ ...s, fair: fair ? { id: fair.id, name: fair.name } : null });
   });
   // Aziende suggerite dall'email: stesso dominio nel sito, nell'email della scheda o dei suoi contatti, o nel nome.
   app.get('/api/crm/subjects/da-email', async (req, res) => {
@@ -405,10 +408,13 @@ function registerCrm(app, { db, auth, gov, notifier, crmAccess, crmSync, adminEm
     if (f.owner_id === undefined) f.owner_id = req.user.id;
     await checkOwnerFunction(f, { creating: true });
     f.created_by = req.user.id;
+    const fair = fiereHook.current ? await fiereHook.current(req) : null; // ALM2-109
+    if (fair && (!f.origin || f.origin === 'Rete commerciale')) f.origin = 'Fiera o evento';
     try {
       const { rows: [s] } = await db.query(insertSql('crm_subjects', f), vals(f));
       if (s.roles.includes('lead')) await history(s.id, null, s.lead_stage, '', req.user.id);
-      res.status(201).json({ ...s, soa_found: await soaNow(s) });
+      if (fair) await fiereHook.tag(req, { subject_id: s.id, fair });
+      res.status(201).json({ ...s, soa_found: await soaNow(s), fair: fair ? { id: fair.id, name: fair.name } : null });
     } catch (err) {
       if (duplicate(err)) throw await vatConflict(f);
       throw err;
@@ -703,7 +709,8 @@ function registerCrm(app, { db, auth, gov, notifier, crmAccess, crmSync, adminEm
     f.created_by = req.user.id;
     const { rows: [c] } = await db.query(insertSql('crm_contacts', f), vals(f));
     await saveLinks(req, c.id, links);
-    res.status(201).json(c);
+    const fair = fiereHook.tag ? await fiereHook.tag(req, { contact_id: c.id }) : null; // ALM2-109: conosciuto in fiera
+    res.status(201).json({ ...c, fair: fair ? { id: fair.id, name: fair.name } : null });
   });
 
   app.get('/api/crm/contacts/:id', async (req, res) => {

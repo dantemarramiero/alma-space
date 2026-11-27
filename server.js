@@ -38,6 +38,7 @@ const { registerFleet } = require('./routes/fleet');
 const { createFleet } = require('./lib/fleet');
 const { registerEnergy } = require('./routes/energy');
 const { registerBiglietti } = require('./routes/biglietti');
+const { registerCrmFiere } = require('./routes/crm-fiere');
 const { registerCantieri, syncFromBoss } = require('./routes/cantieri');
 const { registerCrm } = require('./routes/crm');
 const { registerCondividi } = require('./routes/condividi');
@@ -288,6 +289,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerFeedback(app, deps); // feedback su Alma Space (ALM2-56): problema tecnico o suggerimento, su Linear, con l'esito che torna
   registerFleet(app, deps);
   registerEnergy(app, deps);
+  deps.fiereHook = {}; // fiere (ALM2-109): riempito da registerCrmFiere, usato da CRM e biglietti quando si crea un contatto
   registerCrm(app, deps); // CRM: lead, clienti, fornitori, partner, concorrenti e contatti, per ASA
   // «Condividi» ovunque (ALM2-87): avviso in Alma + Teams/email; in locale senza Microsoft l'invio è finto (nel terminale)
   registerCondividi(app, { ...deps, sender: condividiSender || (!auth.msConfigured && config.devLogin && !process.env.NODE_TEST_CONTEXT ? createFakeSender() : null) });
@@ -314,7 +316,9 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerCrmTriennali(app, deps); // CRM: programmi triennali dei lavori pubblici (Radar, «Programmata»)
   const fakeMail = !auth.msConfigured && (config.devLogin || process.env.NODE_TEST_CONTEXT) ? (postaFake || createPostaFake({ autoArriveMs: process.env.NODE_TEST_CONTEXT ? 0 : 120000 })) : null;
   const posta = registerCrmPosta(app, { ...deps, mailFake: fakeMail }); // CRM: Posta e progetto da una email (ALM2-55)
-  registerCrmCalendario(app, { ...deps, config, mailFake: fakeMail, calFake: fakeMail ? (calendarioFake || createCalendarioFake()) : null }); // CRM: Calendario (ALM2-65)
+  const calFake = fakeMail ? (calendarioFake || createCalendarioFake()) : null;
+  registerCrmCalendario(app, { ...deps, config, mailFake: fakeMail, calFake }); // CRM: Calendario (ALM2-65)
+  registerCrmFiere(app, { ...deps, config, calFake }); // CRM: Fiere con partecipanti, evento in Outlook e contatti segnati da soli (ALM2-109)
   registerCrmProgetti(app, { ...deps, posta }); // CRM: «Porta avanti» → progetto di Alma Space, «I miei progetti», rendiconto
   registerCrmCollegamenti(app, deps); // CRM: aziende e persone collegate a gare, opportunità e progetti, con il ruolo
   registerCrmPunti(app, deps); // CRM: punti di contatto trovati da soli (Collega · Chiedi un'introduzione · Non c'entra)

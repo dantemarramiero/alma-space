@@ -245,7 +245,7 @@ function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess
   function caller(req) {
     return async (method, path, body) => {
       if (!/^\/api\/[^?]*$/.test(path.split('?')[0]) || path.includes('..') || ownApi(path)) throw new Error('Azione non valida.');
-      const res = await fetch(loopback(req) + path, { method, headers: { cookie: req.headers.cookie || '', 'content-type': 'application/json', 'X-Alma': '1' }, body: method === 'DELETE' || method === 'GET' ? undefined : JSON.stringify(body || {}) });
+      const res = await fetch(loopback(req) + path, { method, headers: { cookie: req.headers.cookie || '', 'content-type': 'application/json', 'X-Alma': '1', 'X-Alma-Fonte': 'alma' }, body: method === 'DELETE' || method === 'GET' ? undefined : JSON.stringify(body || {}) });
       const data = await res.json().catch(() => ({}));
       if (res.status === 403) throw new Error((data && data.error) || 'Non hai il permesso per farlo.');
       if (!res.ok) throw new Error((data && data.error) || `Errore ${res.status}.`);

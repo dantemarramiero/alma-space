@@ -26,7 +26,7 @@ const waNumber = s => { let d = digits(s).replace(/^\+/, '').replace(/^00/, '');
 const linkedinUrl = s => { const t = String(s || '').trim(); if (!t) return ''; return /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`; };
 const splitName = full => { const p = String(full || '').trim().split(/\s+/); return { first: p.slice(0, -1).join(' ') || p[0] || '', last: p.length > 1 ? p[p.length - 1] : '' }; };
 
-function registerBiglietti(app, { db, config, notifier, baseUrl }) {
+function registerBiglietti(app, { db, config, notifier, baseUrl, fiereHook = {} }) {
   const cardUrl = token => `${baseUrl}/biglietto/${token}`;
 
   // ── dati ────────────────────────────────────────────────────────────────────────────────────────
@@ -181,8 +181,9 @@ function registerBiglietti(app, { db, config, notifier, baseUrl }) {
     if (error) return res.status(400).type('html').send(cardHtml(card.token, view, { error, form }));
     const { rows: [{ n }] } = await db.query("SELECT count(*)::int AS n FROM business_card_leads WHERE user_id = $1 AND created_at > now() - interval '1 day'", [card.user_id]);
     if (n >= 50) return res.status(429).type('html').send(cardHtml(card.token, view, { error: 'Oggi questo biglietto ha ricevuto troppi contatti: riprova domani o scrivi via email.', form }));
-    await db.query(`INSERT INTO business_card_leads (user_id, first_name, last_name, email, company, mobile, job, message, consent_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())`, [card.user_id, form.nome, form.cognome, form.email, form.azienda, form.cellulare, form.ruolo, form.messaggio]);
+    const fair = fiereHook.forUser ? await fiereHook.forUser(card.user_id).catch(() => null) : null; // ALM2-109: giorno di fiera di chi mostra il biglietto
+    await db.query(`INSERT INTO business_card_leads (user_id, first_name, last_name, email, company, mobile, job, message, consent_at, fair_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), $9)`, [card.user_id, form.nome, form.cognome, form.email, form.azienda, form.cellulare, form.ruolo, form.messaggio, fair?.id || null]);
     const who = [form.nome, form.cognome].filter(Boolean).join(' ');
     await notifier.notify({ userIds: [u.id], actorId: null, kind: 'crm', body: `${who}${form.azienda ? ` (${form.azienda})` : ''} ha inquadrato il tuo biglietto e ti ha lasciato i suoi contatti: confermali per metterli nel CRM.`, link: '/crm/contatti/biglietti' })
       .catch(err => console.warn('[biglietti] avviso non inviato', err.message));
@@ -254,7 +255,7 @@ function registerBiglietti(app, { db, config, notifier, baseUrl }) {
   }
   const leadOut = (l, preview) => ({
     id: l.id, first_name: l.first_name, last_name: l.last_name, email: l.email, company: l.company, mobile: l.mobile, job: l.job, message: l.message,
-    status: l.status, contact_id: l.contact_id, created_at: l.created_at, decided_at: l.decided_at,
+    status: l.status, contact_id: l.contact_id, created_at: l.created_at, decided_at: l.decided_at, fair_id: l.fair_id || null, fair_name: l.fair_name || null,
     can_undo: l.status === 'confermato' && Boolean(l.undo) && Date.now() - new Date(l.decided_at).getTime() < UNDO_MS,
     ...(preview ? { preview: (({ data, ...rest }) => rest)(preview) } : {}),
   });
@@ -267,7 +268,8 @@ function registerBiglietti(app, { db, config, notifier, baseUrl }) {
 
   app.get('/api/biglietto/contatti', async (req, res) => {
     const stato = ['nuovo', 'confermato', 'saltato'].includes(req.query.stato) ? req.query.stato : 'nuovo';
-    const { rows } = await db.query('SELECT * FROM business_card_leads WHERE user_id = $1 AND status = $2 ORDER BY created_at DESC LIMIT 100', [req.user.id, stato]);
+    const { rows } = await db.query(`SELECT l.*, f.name AS fair_name FROM business_card_leads l LEFT JOIN crm_fairs f ON f.id = l.fair_id AND f.deleted_at IS NULL
+      WHERE l.user_id = $1 AND l.status = $2 ORDER BY l.created_at DESC LIMIT 100`, [req.user.id, stato]);
     const leads = [];
     for (const l of rows) leads.push(leadOut(l, stato === 'nuovo' ? await previewOf(req, l) : null));
     const { rows: counts } = await db.query('SELECT status, count(*)::int AS n FROM business_card_leads WHERE user_id = $1 GROUP BY status', [req.user.id]);
@@ -286,8 +288,9 @@ function registerBiglietti(app, { db, config, notifier, baseUrl }) {
     const p = await previewOf(req, l, req.body?.scelta);
     if (p.choices) throw new HttpError(409, p.choices.question);
     if (p.blocked) throw new HttpError(409, p.blocked);
-    const done = await contactExecute(p.data, caller(req));
+    const done = await contactExecute(p.data, caller(req, { fonte: 'biglietto' }));
     const contactId = done.undo?.contact_id || null;
+    if (l.fair_id && contactId && fiereHook.fromCard) await fiereHook.fromCard({ fairId: l.fair_id, contactId, userId: req.user.id }).catch(err => console.warn('[biglietti] fiera non segnata', err.message));
     const { rows: [n] } = await db.query(`UPDATE business_card_leads SET status = 'confermato', contact_id = $3, undo = $4, decided_at = now()
       WHERE id = $1 AND user_id = $2 RETURNING *`, [l.id, req.user.id, contactId, JSON.stringify(done.undo || null)]);
     res.json({ ...leadOut(n), message: done.message, link: done.link });
