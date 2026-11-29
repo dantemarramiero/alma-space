@@ -762,3 +762,9 @@ a.ld-ico:hover { background: #FF8A26; color: #fff; }
 .cm-item:hover { background: var(--cv-soft, #F1EFEB); }
 .cm-item.danger { color: var(--red); }
 .pv-tile:has(.cm-menu[open]), .nb-ini:has(.cm-menu[open]) { overflow: visible; z-index: 5; position: relative; }
+
+/* ALM2-110: sul telefono il nome dell'azienda negli elenchi va su due righe (prima «Cos…» accanto al bollino dei punti di contatto) */
+@media (max-width: 760px) {
+  .ld-name-t { flex-wrap: wrap; row-gap: 4px; }
+  .ld-name-t a { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; flex: 1 1 100%; }
+}

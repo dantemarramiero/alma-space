@@ -474,7 +474,10 @@ button.cv-li-main:hover .cv-li-t, a.cv-li-main:hover .cv-li-t { color: var(--cv-
 .cv-bulkbar .select { color: var(--cv-ink); background-color: var(--cv-card); }
 .cv-stepper .ln { width: 24px; margin-right: 10px; }
 @media (max-width: 760px) {
-  .cv-head-acts { flex-wrap: nowrap; gap: 6px; }
+  /* ALM2-110: sul telefono i pulsanti della scheda vanno a capo (prima uscivano a destra e la pagina scorreva di lato) */
+  .cv-name .cv-ell { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; } /* nomi lunghi negli elenchi: due righe */
+  .cv-head .cv-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: 12px; height: auto; min-height: 24px; line-height: 16px; padding-top: 4px; padding-bottom: 4px; }
+  .cv-head-acts { flex-wrap: wrap; gap: 6px; min-width: 0; }
   .cv-head-acts .btn { height: 32px; min-height: 32px; padding: 0 11px; font-size: 13px; border-radius: 10px; }
   .cv-head-acts .btn.cv-ico { width: 32px; }
   .cv-fc-l { white-space: nowrap; }
