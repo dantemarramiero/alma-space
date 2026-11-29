@@ -726,3 +726,55 @@ test('file nella domanda (20/11): PDF al modello così com\'è, Excel/CSV letti 
   assert.equal((await D('POST', '/api/alma/chat', { text: 'ciao', files: [{ name: 'finto.pdf', data: 'data:application/pdf;base64,aGVsbG8=' }] })).status, 400);
   assert.equal(calls.length, before);
 });
+
+test('foto del biglietto → schede senza chat (ALM2-111): lettura in una chiamata, correzione, Salva con «richiamare», Annulla', async () => {
+  await db.query("INSERT INTO crm_subjects (name, kind, roles, asa, city) VALUES ('Studio Tecnico Ferri', 'professionista', '{lead}', '{}', 'Pescara')");
+  const ferri = (await db.query("SELECT id FROM crm_subjects WHERE name = 'Studio Tecnico Ferri'")).rows[0].id;
+  const img = `data:image/jpeg;base64,${Buffer.from('biglietto Ferri').toString('base64')}`;
+  let seen = null;
+  queue.push(params => {
+    seen = params;
+    return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tl1', name: 'biglietti_letti', input: { biglietti: [
+      { titolo: 'Ing.', nome: 'Marco', cognome: 'FERRI ', qualifica: 'Direttore tecnico', azienda: 'Studio Tecnico Ferri', email: 'M.Ferri@StudioFerri.it', cellulare: '333 123 4567', telefono: '', sito: '', citta: 'Pescara', tipo_ente: 'professionista', incerti: ['email', 'sito'] },
+      { titolo: '', nome: '', cognome: '', qualifica: '', azienda: '', email: '', cellulare: '', telefono: '', sito: '', citta: '', tipo_ente: '', incerti: [] },
+    ] } }] };
+  });
+  const before = (await db.query('SELECT COUNT(*)::int AS n FROM assistant_usage')).rows[0].n;
+  const r = await D('POST', '/api/alma/biglietti/leggi', { images: [img], dove: 'Fiera' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(seen.tool_choice, { type: 'tool', name: 'biglietti_letti' }); // una chiamata sola, strumento obbligato
+  assert.equal(seen.messages[0].content.filter(b => b.type === 'image').length, 1);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM assistant_usage')).rows[0].n, before + 1); // il costo va nella quota di Alma
+  assert.equal(r.body.cards.length, 1); // il biglietto vuoto non diventa una scheda
+  const [c] = r.body.cards;
+  assert.equal(c.dati.email, 'm.ferri@studioferri.it');
+  assert.deepEqual(c.dati.incerti, ['email']); // «sito» era vuoto: non c'è niente da controllare
+  assert.equal(c.preview.mode, 'contatto');
+  assert.deepEqual(c.preview.company, { stato: 'crm', nome: 'Studio Tecnico Ferri' });
+  assert.ok(!('data' in c.preview), 'il piano interno non va alla pagina');
+  // correzione sul posto: l'anteprima si rifà con i dati nuovi
+  const dati = { ...c.dati, email: 'm.ferri@studioferri.com' };
+  const a = await D('POST', '/api/biglietti/anteprima', { dati, dove: 'Fiera' });
+  assert.ok(a.body.fields.some(([k, v]) => k === 'Email' && v === 'm.ferri@studioferri.com'));
+  // Salva nel CRM con «Ricordami di richiamarlo»
+  const s = await D('POST', '/api/biglietti/salva', { dati, dove: 'Fiera', richiama: true });
+  assert.equal(s.status, 200);
+  assert.match(s.body.message, /Ing\. Marco FERRI aggiunto a «Studio Tecnico Ferri»/);
+  assert.equal(s.body.richiamo, true);
+  const ct = (await db.query("SELECT c.id, c.email, c.notes, l.subject_id FROM crm_contacts c JOIN crm_contact_links l ON l.contact_id = c.id WHERE c.email = 'm.ferri@studioferri.com'")).rows[0];
+  assert.equal(ct.subject_id, ferri);
+  assert.match(ct.notes, /Fiera/);
+  const step = (await db.query('SELECT title, due_date FROM crm_steps WHERE subject_id = $1', [ferri])).rows[0];
+  assert.match(step.title, /^Richiamare Ing\. Marco FERRI/);
+  // un altro utente non può annullare; il proprietario sì, e il passo se ne va con il contatto
+  assert.equal((await E('POST', '/api/biglietti/annulla', { token: s.body.token })).status, 409);
+  assert.equal((await D('POST', '/api/biglietti/annulla', { token: s.body.token })).status, 200);
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM crm_contacts WHERE email = 'm.ferri@studioferri.com'")).rows[0].n, 0);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM crm_steps WHERE subject_id = $1', [ferri])).rows[0].n, 0);
+  assert.equal((await D('POST', '/api/biglietti/annulla', { token: s.body.token })).status, 409); // una volta sola
+  // senza foto o con foto sbagliate non si chiama il modello
+  const n0 = calls.length;
+  assert.equal((await D('POST', '/api/alma/biglietti/leggi', { images: [] })).status, 400);
+  assert.equal((await D('POST', '/api/alma/biglietti/leggi', { images: ['data:text/html;base64,PGI+'] })).status, 400);
+  assert.equal(calls.length, n0);
+});

@@ -5,7 +5,7 @@
 import { h, fill, toast, loading, confirmDialog, isMobile, fmtDateTime } from './ui.js';
 import { get, post, patch } from './api.js';
 import { ic, pill, title, pageTop, tabsBar, card, emptyState, toggle, seg } from './crm-v2.js';
-import { createChat } from './alma.js';
+import { fileToData, leggi, skeleton, schedeList, savedDove } from './biglietti-schede.js';
 
 const LOGO = '/brand/almacis/almacis-logo.png';
 const svgOf = markup => { const box = h('span.bv-qr'); box.innerHTML = markup; return box; }; // SVG fatto dal server (libreria qrcode)
@@ -175,31 +175,52 @@ export async function bigliettiTab(box) {
   const drawSide = () => fill(side, myCardPanels(d, nd => { d = nd; drawSide(); }));
   drawSide();
 
-  const chat = createChat({
-    compact: true,
-    drop: true,
-    placeholder: 'Dove li hai conosciuti? (facoltativo, va nella nota)',
-    welcome: ({ pick, shoot }) => h('div.bv-drop',
-      h('span.bv-drop-ico', ic('id-card', 26)),
-      h('div.bv-drop-t', h('b', 'Trascina qui le foto dei biglietti'), h('span', 'Più biglietti in una foto vanno bene. Alma li legge, cerca nel CRM e prepara le schede: niente si salva finché non confermi. Le foto non si salvano.')),
-      h('div.bv-drop-b',
-        h('button.btn', { type: 'button', on: { click: pick } }, ic('paperclip', 15), 'Scegli foto'),
-        isMobile() ? h('button.btn', { type: 'button', on: { click: shoot } }, ic('camera', 15), 'Fotografa') : null)),
-  });
-  const reader = card({ title: 'Leggi i biglietti', icon: 'camera', cls: 'bv-reader' }, chat.el);
+  // foto → schede già compilate, senza chat (ALM2-111, canvas del 29/11/2026)
+  const reader = photoReader();
   const leads = await leadsPanel(n => drawTabs(n));
 
   fill(box,
     pageTop({ eyebrow: 'Alma CRM · Contatti', heading: title('', 'Biglietti da visita'), sub: 'Quelli che ricevi diventano contatti, il tuo lo dai con un QR' }),
     tabs,
-    h('div.cv-cols.w420.bv-cols', h('div.cv-stack', leads, reader), side));
-  await chat.open(null);
-  if (/[?&]condivisi=/.test(location.hash)) await takeShared(chat);
+    h('div.cv-cols.w420.bv-cols', h('div.cv-stack', reader.el, leads), side));
+  if (/[?&]condivisi=/.test(location.hash)) await takeShared(reader);
 }
 
-// «Condividi» da Android (ALM2-48): il service worker ha messo le foto in «alma-condivisi»; qui le passiamo ad Alma
-// (restano da mandare, come dopo «Fotografa») e svuotiamo la cache. Il parametro si toglie per non riprenderle.
-async function takeShared(chat) {
+// Trascina o scegli le foto → una scheda per biglietto, da correggere sul posto e salvare.
+function photoReader() {
+  const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const shoot = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+  const out = h('div.bq-desk');
+  async function addPhotos(files) {
+    const images = [];
+    for (const f of [...files].slice(0, 5)) { try { images.push(await fileToData(f)); } catch { toast('Questa foto non si apre', 'err'); } }
+    if (!images.length) return;
+    const slot = h('div.bq-slot', skeleton());
+    out.prepend(slot);
+    const r = await leggi(images, '').catch(e => ({ error: e.message }));
+    if (r.error) { fill(slot, h('div.bq-card', h('p.bq-note', r.error))); return; }
+    if (!r.cards.length) { fill(slot, h('div.bq-card', h('p.bq-note', 'Non vedo un biglietto da visita in questa foto.'))); setTimeout(() => slot.remove(), 6000); return; }
+    fill(slot, schedeList(r.cards, { thumbs: images, doveField: true, dove: () => savedDove(), onEmpty: () => slot.remove() }));
+  }
+  for (const inp of [pick, shoot]) inp.addEventListener('change', () => { addPhotos(inp.files); inp.value = ''; });
+  const zone = h('div.bv-drop.bq-zone', { tabindex: '0' },
+    h('span.bv-drop-ico', ic('id-card', 26)),
+    h('div.bv-drop-t', h('b', 'Trascina qui le foto dei biglietti'), h('span', 'Ogni biglietto diventa una scheda già compilata. Niente si salva finché non premi Salva. Le foto non si salvano.')),
+    h('div.bv-drop-b',
+      h('button.btn', { type: 'button', on: { click: () => pick.click() } }, ic('paperclip', 15), 'Scegli foto'),
+      isMobile() ? h('button.btn', { type: 'button', on: { click: () => shoot.click() } }, ic('camera', 15), 'Fotografa') : null),
+    pick, shoot);
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('is-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('is-over'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('is-over'); addPhotos([...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'))); });
+  zone.addEventListener('paste', e => addPhotos([...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'))));
+  const el = card({ title: 'Leggi i biglietti', icon: 'camera', cls: 'bv-reader' }, h('div.bv-pad', zone, out));
+  return { el, addPhotos };
+}
+
+// «Condividi» da Android (ALM2-48): il service worker ha messo le foto in «alma-condivisi»; qui le passiamo alla
+// lettura (diventano subito schede) e svuotiamo la cache. Il parametro si toglie per non riprenderle.
+async function takeShared(reader) {
   history.replaceState(null, '', location.hash.replace(/[?&]condivisi=\d+/, ''));
   if (!('caches' in window)) return;
   try {
@@ -214,11 +235,17 @@ async function takeShared(chat) {
       files.push(new File([blob], decodeURIComponent(r.headers.get('X-Nome') || `foto-${i + 1}.jpg`), { type: blob.type || 'image/jpeg' }));
     }
     await caches.delete('alma-condivisi');
-    if (files.length) await chat.addPhotos(files);
-    if (info.testo) chat.setText(info.testo);
-    if (files.length || info.testo) chat.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); // sul telefono la chat è sotto la piega
-    if (files.length) toast(files.length === 1 ? 'Foto arrivata: tocca Invia e Alma legge il biglietto' : `${files.length} foto arrivate: tocca Invia e Alma legge i biglietti`);
-    else if (info.testo) toast('Testo arrivato: tocca Invia e Alma prepara il contatto');
+    if (files.length) { reader.el.scrollIntoView({ block: 'start', behavior: 'smooth' }); await reader.addPhotos(files); }
+    else if (info.testo) {
+      // solo testo (es. una firma email): lo prepara Alma nella chat, come prima
+      const { createChat } = await import('./alma.js');
+      const chat = createChat({ compact: true, welcome: () => h('span'), placeholder: 'Vuoi aggiungere qualcosa?' });
+      reader.el.append(h('div.bv-pad', chat.el));
+      await chat.open(null);
+      chat.setText(info.testo);
+      chat.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      toast('Testo arrivato: tocca Invia e Alma prepara il contatto');
+    }
   } catch { toast('Le foto condivise non si riescono ad aprire: usa «Scegli foto».'); }
 }
 

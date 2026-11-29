@@ -233,7 +233,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api', (req, _res, next) => { req.privacy = gov.levelsFor(req.user.email); next(); });
   app.use('/api/org', (req, _res, next) => next(req.privacy.persone === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'L\'organigramma non è tra le cose che puoi vedere') : undefined));
   app.use('/api/mezzi', (req, _res, next) => next(req.privacy.mezzi === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'I mezzi non sono tra le cose che puoi vedere') : undefined));
-  app.use('/api/alma/chat', express.json({ limit: '12mb' })); // Alma: foto dei biglietti da visita (al massimo 5, già rimpicciolite)
+  app.use(['/api/alma/chat', '/api/alma/biglietti/leggi'], express.json({ limit: '12mb' })); // Alma: foto dei biglietti da visita (al massimo 5, già rimpicciolite)
   app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // Alma HR: CV caricati dal team HR
   app.use(['/api/hr/formazione/attestati', '/api/hr/documenti'], express.json({ limit: '12mb' })); // Alma HR: attestati e documenti in PDF
   app.use('/api/hqse/import', express.json({ limit: '40mb' })); // HQSE (ALM2-105): CSV dell'export di Vittoria e file fino a 25 MB

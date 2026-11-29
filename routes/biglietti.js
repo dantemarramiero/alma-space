@@ -12,6 +12,7 @@ const { toBuffer } = require('../lib/media');
 const { getter, caller } = require('../lib/loopback');
 const { contactPreview, contactExecute, contactUndo } = require('../lib/assistente-azioni');
 const { faceHtml } = require('../lib/biglietto-face');
+const LETTURA = require('../lib/biglietti-lettura');
 
 const UNDO_MS = 10 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -298,6 +299,52 @@ function registerBiglietti(app, { db, config, notifier, baseUrl }) {
     if (l.status !== 'nuovo') throw new HttpError(409, 'Questo contatto è già stato gestito');
     const { rows: [n] } = await db.query("UPDATE business_card_leads SET status = 'saltato', decided_at = now() WHERE id = $1 RETURNING *", [l.id]);
     res.json(leadOut(n));
+  });
+
+  // ── foto del biglietto → scheda (ALM2-111) ──────────────────────────────────────────────────────
+  // La lettura è in routes/assistente.js (POST /api/alma/biglietti/leggi). Qui: anteprima dopo una correzione,
+  // «Salva nel CRM» (con «Ricordami di richiamarlo» = passo tra 7 giorni) e «Annulla» per 10 minuti.
+  // L'annullamento resta in memoria: se il server riparte nel frattempo, il contatto si toglie dalla sua scheda.
+  const undos = new Map(); // token → { userId, undo, step_id, at }
+  const sweep = () => { const now = Date.now(); for (const [k, u] of undos) if (now - u.at >= UNDO_MS) undos.delete(k); };
+  const inputFrom = b => LETTURA.inputOf(b?.dati, b?.dove, b?.scelta);
+
+  app.post('/api/biglietti/anteprima', async (req, res) => {
+    res.json(LETTURA.publicPreview(await LETTURA.previewCard(inputFrom(req.body), getter(req))));
+  });
+
+  app.post('/api/biglietti/salva', async (req, res) => {
+    const p = await LETTURA.previewCard(inputFrom(req.body), getter(req));
+    if (p.choices) throw new HttpError(409, p.choices.question);
+    if (p.blocked) throw new HttpError(409, p.blocked);
+    const call = caller(req);
+    const done = await contactExecute(p.data, call);
+    // l'azienda a cui va il passo «richiamare»: quella appena collegata o creata, o la prima della persona già presente
+    let subjectId = Number((/#\/crm\/scheda\/(\d+)/.exec(done.link || '') || [])[1]) || p.data.contact?.links?.[0]?.subject_id || null;
+    let stepId = null;
+    if (req.body?.richiama === true) {
+      if (!subjectId && p.data.mode === 'aggiorna') subjectId = (await getter(req)(`/api/crm/contacts/${p.data.contact_id}`).catch(() => ({}))).links?.[0]?.subject_id || null;
+      if (subjectId) {
+        const due = new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+        const st = await call('POST', `/api/crm/subjects/${subjectId}/steps`, { title: `Richiamare ${p.data.full}`, due_date: due, channel: 'telefonata', owner_id: req.user.id }).catch(() => null);
+        stepId = st?.id || null;
+      }
+    }
+    sweep();
+    const token = crypto.randomBytes(12).toString('base64url');
+    undos.set(token, { userId: req.user.id, undo: done.undo || null, step_id: stepId, at: Date.now() });
+    res.json({ message: done.message, link: done.link, token, richiamo: Boolean(stepId), richiamo_mancato: req.body?.richiama === true && !stepId });
+  });
+
+  app.post('/api/biglietti/annulla', async (req, res) => {
+    sweep();
+    const u = undos.get(String(req.body?.token || ''));
+    if (!u || u.userId !== req.user.id) throw new HttpError(409, 'Sono passati più di 10 minuti: il contatto ora si cambia dalla sua scheda nel CRM.');
+    undos.delete(String(req.body.token));
+    const call = caller(req);
+    if (u.step_id) await call('DELETE', `/api/crm/steps/${Number(u.step_id)}`).catch(() => {});
+    if (u.undo) await contactUndo(u.undo, call);
+    res.json({ ok: true });
   });
 
   // «Annulla»: nei 10 minuti dopo la conferma si toglie il contatto creato (o si rimettono i dati di prima) e torna da confermare.

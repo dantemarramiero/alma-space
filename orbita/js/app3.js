@@ -9,6 +9,7 @@ import { store, userById, firstName, activeProjects } from './store.js';
 import { icon } from './icons.js';
 import { homeView } from './feed.js';
 import { fotoButton, siteStories } from './cantieri.js';
+import { PLACES, savedDove, saveDove, savedToday, shrink, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -637,103 +638,104 @@ function meetingSheet(ctx) {
     btn), { label: 'Incontro', tall: true });
 }
 
-// ═══ Scansiona un biglietto (o dettalo): fotocamera, poi Alma legge e propone la scheda da confermare ══════
+// ═══ Scansiona un biglietto: fotocamera → scheda già compilata → «Salva nel CRM» (ALM2-111, canvas del 29/11/2026) ═══
+// Niente chat: Alma legge la foto in 2-3 secondi e propone la scheda; si corregge toccando una riga. Dopo il
+// salvataggio si torna subito alla fotocamera per il biglietto dopo. «Dettalo ad Alma» (?voce=1) resta la chat.
 export async function scanPage(view, params) {
-  document.body.classList.add('a3-dark');
   const voiceMode = params.get('voce') === '1';
-  let stream = null;
+  let stream = null, alive = true;
   const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
-  const leave = () => { stop(); document.body.classList.remove('a3-dark'); };
-  const video = h('video.a3-cam-video', { autoplay: true, playsInline: true, muted: true });
-  video.setAttribute('playsinline', '');
+  const leave = () => { alive = false; stop(); document.body.classList.remove('a3-dark'); };
   const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const native = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
-  const flashBtn = h('button.a3-cam-round', { type: 'button', 'aria-label': 'Flash', style: { visibility: 'hidden' } }, ic('flash', 22));
-  let torch = false;
-  flashBtn.addEventListener('click', async () => {
-    torch = !torch;
-    try { await stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch }] }); flashBtn.classList.toggle('on', torch); } catch { flashBtn.style.visibility = 'hidden'; }
-  });
-
-  const shrinkFrom = (src, w, hgt) => {
-    const k = Math.min(1, 1600 / Math.max(w, hgt));
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(w * k); cv.height = Math.round(hgt * k);
-    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
-    return cv.toDataURL('image/jpeg', 0.85);
+  let shots = [];
+  const fromFiles = async input => {
+    for (const f of [...input.files].slice(0, 5)) { try { shots.push(await fileToData(f)); } catch { toast('Questa foto non si apre', 'err'); } }
+    input.value = '';
+    if (shots.length) quick();
   };
-  // FileReader → data: (la CSP della pagina non permette le immagini blob:)
-  const fileToData = f => new Promise((ok, ko) => {
-    const fr = new FileReader();
-    fr.onerror = ko;
-    fr.onload = () => {
-      const img = new Image();
-      img.onload = () => ok(shrinkFrom(img, img.naturalWidth, img.naturalHeight));
-      img.onerror = ko;
-      img.src = fr.result;
+  pick.addEventListener('change', () => fromFiles(pick));
+  native.addEventListener('change', () => fromFiles(native));
+
+  async function camera() {
+    if (!alive) return;
+    stop();
+    shots = [];
+    document.body.classList.add('a3-dark');
+    const video = h('video.a3-cam-video', { autoplay: true, playsInline: true, muted: true });
+    video.setAttribute('playsinline', '');
+    const flashBtn = h('button.a3-cam-round', { type: 'button', 'aria-label': 'Flash', style: { visibility: 'hidden' } }, ic('flash', 22));
+    let torch = false;
+    flashBtn.addEventListener('click', async () => {
+      torch = !torch;
+      try { await stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch }] }); flashBtn.classList.toggle('on', torch); } catch { flashBtn.style.visibility = 'hidden'; }
+    });
+    const shoot = () => {
+      if (!video.videoWidth) { native.click(); return; }
+      shots.push(shrink(video, video.videoWidth, video.videoHeight));
+      quick();
     };
-    fr.readAsDataURL(f);
-  });
-  const shots = [];
-  const shoot = () => {
-    if (!video.videoWidth) { native.click(); return; }
-    shots.push(shrinkFrom(video, video.videoWidth, video.videoHeight));
-    reader();
-  };
-  const fromFiles = async files => {
-    for (const f of [...files].slice(0, 5)) { try { shots.push(await fileToData(f)); } catch { toast('Questa foto non si apre', 'err'); } }
-    if (shots.length) reader();
-  };
-  pick.addEventListener('change', () => fromFiles(pick.files));
-  native.addEventListener('change', () => fromFiles(native.files));
+    const n = savedToday(), dove = savedDove();
+    fill(view, h('div.a3-cam',
+      h('header.a3-cam-top', h('a.a3-cam-round', { href: '#/crm', 'aria-label': 'Chiudi' }, ic('x', 22)),
+        n ? h('span.a3-cam-count', `${dove ? `${dove} · ` : ''}${n === 1 ? '1 salvato oggi' : `${n} salvati oggi`}`) : h('strong', 'Inquadra il biglietto'), flashBtn),
+      h('div.a3-cam-view', video, h('div.a3-cam-frame', h('i'), h('i'), h('i'), h('i')), h('span.a3-cam-hint', 'Scatta e basta: Alma compila la scheda da sola')),
+      h('div.a3-cam-bottom',
+        h('button.a3-cam-side', { type: 'button', on: { click: () => pick.click() } }, ic('image', 22), 'Galleria'),
+        h('button.a3-shutter', { type: 'button', 'aria-label': 'Scatta la foto', on: { click: shoot } }, h('span')),
+        h('button.a3-cam-side', { type: 'button', on: { click: () => { leave(); contactSheet(); } } }, ic('pencil', 22), 'A mano')),
+      pick, native));
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (!alive) { stop(); return; }
+      video.srcObject = stream;
+      const caps = stream.getVideoTracks()[0].getCapabilities?.() || {};
+      flashBtn.style.visibility = caps.torch ? 'visible' : 'hidden';
+    } catch {
+      // niente fotocamera dal browser (permesso negato, iPhone vecchio…): si usa la fotocamera del telefono
+      fill(view.querySelector('.a3-cam-view'), h('button.a3-cam-fallback', { type: 'button', on: { click: () => native.click() } }, ic('camera', 34), 'Tocca per fotografare il biglietto'));
+    }
+  }
 
-  // dopo la foto (o subito, per dettare): dove vi siete conosciuti, poi Alma legge e propone
-  async function reader() {
+  // dopo la foto: scheletro e «Dove vi siete conosciuti?» mentre Alma legge, poi le schede
+  async function quick() {
     stop();
     document.body.classList.remove('a3-dark');
-    const { createChat } = await import('./alma.js');
-    const PLACES = ['Fiera', 'Cantiere', 'Riunione', 'Gara'];
-    const st = { where: null };
-    const chips = h('div.a3-chips');
-    const drawChips = () => fill(chips, PLACES.map(p => h('button.a3-chip', { type: 'button', class: st.where === p ? 'on' : '', 'aria-pressed': String(st.where === p), on: { click: () => { st.where = st.where === p ? null : p; drawChips(); } } }, p)));
-    drawChips();
-    const chat = createChat({ compact: true, welcome: () => h('span'), placeholder: voiceMode && !shots.length ? 'Tocca il microfono e di\' nome, azienda, telefono…' : 'Vuoi aggiungere qualcosa?' });
-    const go = h('button.a3-btn.primary.wide', { type: 'button' }, ic('sparkles', 18), 'Leggi con Alma');
-    const intro = h('div.a3-scan-intro',
-      h('div.a3-scan-thumbs', shots.map(src => h('img', { src, alt: 'Biglietto fotografato' })),
-        h('button.a3-scan-add', { type: 'button', 'aria-label': 'Aggiungi un\'altra foto', on: { click: () => native.click() } }, ic('plus', 22))),
-      h('span.a3-sec-t', 'DOVE VI SIETE CONOSCIUTI? (FACOLTATIVO, DIVENTA LA PRIMA NOTA)'), chips, go);
-    go.addEventListener('click', async () => {
-      intro.remove();
-      const text = `${shots.length === 1 ? 'Crea il contatto da questo biglietto da visita.' : 'Crea i contatti da questi biglietti da visita.'}${st.where ? ` Ci siamo conosciuti: ${st.where.toLowerCase()}.` : ''}`;
-      await chat.send(text, { images: shots.slice() });
-    });
-    fill(view, h('div.a3-page.a3-reader',
-      h('header.a3-bar', h('a.a3-back', { href: '#/crm' }, ic('chevron-left', 22), 'CRM'), h('strong', shots.length ? 'Biglietto' : 'Dettalo ad Alma'), h('span')),
-      shots.length ? intro : h('p.a3-muted', 'Di\' o scrivi nome, azienda, telefono ed email: Alma prepara la scheda e tu la confermi.'),
-      h('div.a3-chat', chat.el)));
-    await chat.open(null);
-    if (!shots.length) chat.focus();
+    const images = shots.slice();
+    const dv = { v: savedDove() };
+    // «Dove vi siete conosciuti?»: sotto lo scheletro mentre Alma legge, poi dentro ogni scheda (tutti uguali)
+    const chipsOf = () => PLACES.map(p => h('button.a3-chip', { type: 'button', class: dv.v === p ? 'on' : '', 'aria-pressed': String(dv.v === p),
+      on: { click: () => { dv.v = dv.v === p ? '' : p; saveDove(dv.v); view.querySelectorAll('.bq-dove .a3-chips').forEach(c => fill(c, chipsOf())); } } }, p));
+    const doveBox = label => h('div.bq-dove', h('span.bq-dove-t', label), h('div.a3-chips', chipsOf()));
+    const body = h('div.bq-body', skeleton(), doveBox('Intanto: dove vi siete conosciuti? (diventa la prima nota)'),
+      h('small.a3-muted', 'L\'ultima scelta resta per i biglietti dopo: alla fiera la tocchi una volta sola.'));
+    fill(view, h('div.a3-page.a3-quick',
+      h('header.a3-bar', h('button.a3-back', { type: 'button', on: { click: camera } }, ic('chevron-left', 22), 'Fotocamera'), h('strong', images.length > 1 ? `${images.length} foto` : 'Biglietto'), h('span', { style: { width: '44px' } })),
+      body, pick, native));
+    let r;
+    try { r = await leggi(images, dv.v); } catch (e) { r = { error: e.message }; }
+    if (!alive) return;
+    const again = h('div.bq-acts', h('button.btn', { type: 'button', on: { click: () => { leave(); contactSheet(); } } }, ic('pencil', 16), 'A mano'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: camera } }, ic('camera', 16), 'Rifai la foto'));
+    if (r.error) { fill(body, h('div.bq-card', h('p.bq-note', r.error), again)); return; }
+    if (!r.cards.length) { fill(body, h('div.bq-card', h('p.bq-note', 'Non vedo un biglietto da visita in questa foto: avvicinati e riprova, con più luce.'), again)); return; }
+    fill(body, schedeList(r.cards, { thumbs: images, dove: () => dv.v, doveSlot: () => doveBox('Dove vi siete conosciuti?'), onEmpty: () => camera() }));
   }
 
-  if (voiceMode) { await reader(); return leave; }
-  fill(view, h('div.a3-cam',
-    h('header.a3-cam-top', h('a.a3-cam-round', { href: '#/crm', 'aria-label': 'Chiudi' }, ic('x', 22)), h('strong', 'Inquadra il biglietto'), flashBtn),
-    h('div.a3-cam-view', video, h('div.a3-cam-frame', h('i'), h('i'), h('i'), h('i')), h('span.a3-cam-hint', 'Anche più biglietti insieme · fronte e retro')),
-    h('div.a3-cam-bottom',
-      h('button.a3-cam-side', { type: 'button', on: { click: () => pick.click() } }, ic('image', 22), 'Galleria'),
-      h('button.a3-shutter', { type: 'button', 'aria-label': 'Scatta la foto', on: { click: shoot } }, h('span')),
-      h('button.a3-cam-side', { type: 'button', on: { click: () => { leave(); contactSheet(); } } }, ic('pencil', 22), 'A mano')),
-    pick, native));
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-    video.srcObject = stream;
-    const caps = stream.getVideoTracks()[0].getCapabilities?.() || {};
-    flashBtn.style.visibility = caps.torch ? 'visible' : 'hidden';
-  } catch {
-    // niente fotocamera dal browser (permesso negato, iPhone vecchio…): si usa la fotocamera del telefono
-    fill(view.querySelector('.a3-cam-view'), h('button.a3-cam-fallback', { type: 'button', on: { click: () => native.click() } }, ic('camera', 34), 'Tocca per fotografare il biglietto'));
+  // «Dettalo ad Alma»: resta la chat, come prima
+  async function voiceReader() {
+    const { createChat } = await import('./alma.js');
+    const chat = createChat({ compact: true, welcome: () => h('span'), placeholder: 'Tocca il microfono e di\' nome, azienda, telefono…' });
+    fill(view, h('div.a3-page.a3-reader',
+      h('header.a3-bar', h('a.a3-back', { href: '#/crm' }, ic('chevron-left', 22), 'CRM'), h('strong', 'Dettalo ad Alma'), h('span')),
+      h('p.a3-muted', 'Di\' o scrivi nome, azienda, telefono ed email: Alma prepara la scheda e tu la confermi.'),
+      h('div.a3-chat', chat.el)));
+    await chat.open(null);
+    chat.focus();
   }
+
+  if (voiceMode) await voiceReader();
+  else await camera();
   return leave;
 }
 

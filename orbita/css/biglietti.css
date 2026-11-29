@@ -89,3 +89,76 @@
   .bv-reader .al-chat { min-height: 320px; }
 }
 .bv-face { margin: 2px 0 4px; }
+
+/* ── Foto del biglietto → scheda (ALM2-111, canvas «Foto del biglietto → contatto» approvato da Dante il 29/11/2026) ──
+   Una scheda per biglietto, già compilata: si tocca una riga per correggere, «Salva nel CRM», «Annulla» per 10 minuti.
+   Stessa scheda sul telefono (app3.js, #/crm/scansiona) e in Contatti › Biglietti da visita. Colori --a2-* (anche scuro). */
+.bq-wrap, .bq-list, .bq-desk, .bq-body { display: flex; flex-direction: column; gap: 14px; }
+.bq-desk:empty { display: none; }
+.bq-card { background: var(--a2-card); border: 1px solid var(--a2-line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 12px; color: var(--a2-text); transition: opacity .2s, transform .2s; }
+.bq-card.bq-gone { opacity: 0; transform: translateY(-6px); }
+.bq-head { display: flex; align-items: center; gap: 12px; }
+.bq-thumb { width: 72px; height: 46px; object-fit: cover; border-radius: 6px; border: 1px solid var(--a2-line); transform: rotate(-3deg); flex: none; box-shadow: 0 4px 10px rgba(0,0,0,.08); }
+.bq-thumb-blank { display: grid; place-items: center; background: #F4F1EA; color: #9A9893; }
+.bq-head-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.bq-kick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--a2-orange-d); }
+.bq-kick.is-blue { color: var(--a2-blue); }
+.bq-name { margin: 0; font-size: 22px; font-weight: 300; line-height: 1.2; color: var(--a2-ink); overflow-wrap: anywhere; }
+.bq-name b { font-weight: 700; }
+.bq-round { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--a2-line); background: var(--a2-card); color: var(--a2-muted); display: grid; place-items: center; cursor: pointer; flex: none; }
+.bq-rows { border: 1px solid var(--a2-line); border-radius: 16px; overflow: hidden; }
+.bq-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 12px 0 14px; border: 0; border-bottom: 1px solid var(--a2-soft); background: var(--a2-card); font: inherit; text-align: left; color: var(--a2-ink); cursor: pointer; box-sizing: border-box; }
+.bq-row:last-child { border-bottom: 0; }
+.bq-row small { width: 76px; flex: none; font-size: 12px; color: var(--a2-muted); }
+.bq-row strong { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bq-row.is-empty strong { color: var(--a2-faint); font-weight: 400; }
+.bq-row.is-warn { background: var(--a2-orange-t); }
+.bq-row.bq-diff { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 10px 14px; cursor: default; }
+.bq-row.bq-diff small { width: auto; }
+.bq-row.bq-diff strong { white-space: normal; }
+.bq-row.bq-diff s { color: var(--a2-faint); font-weight: 400; margin-right: 4px; }
+.bq-pen { color: var(--a2-faint); display: inline-flex; }
+.bq-pill { flex: none; font-size: 12px; border-radius: 999px; padding: 3px 8px; }
+.bq-pill.is-blue { color: var(--a2-blue); background: var(--a2-blue-t); }
+.bq-pill.is-or { color: var(--a2-orange-d); background: var(--a2-orange-t); }
+.bq-warn { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--a2-orange-d); }
+.bq-warn i, .bq-warn-i { width: 18px; height: 18px; border-radius: 9px; background: #D63B2F; color: #fff; font-style: normal; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.bq-warn-i { width: 16px; height: 16px; font-size: 11px; margin-left: 6px; vertical-align: -2px; }
+.bq-edit { display: flex; flex-direction: column; gap: 10px; }
+.bq-edit-name { display: grid; grid-template-columns: 70px repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bq-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bq-f > span { font-size: 12px; font-weight: 500; color: var(--a2-muted); }
+.bq-f .input { width: 100%; box-sizing: border-box; }
+.bq-f .input.is-warn { border-color: #E0731A; box-shadow: 0 0 0 3px rgba(255,138,38,.25); }
+.bq-done { align-self: flex-end; }
+.bq-choice { display: flex; flex-direction: column; gap: 8px; background: var(--a2-orange-t); border-radius: 14px; padding: 10px 12px; }
+.bq-choice p { margin: 0; font-size: 14px; color: var(--a2-ink); }
+.bq-choice-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.bq-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--a2-text); }
+.bq-check { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 15px; color: var(--a2-ink); cursor: pointer; }
+.bq-check input { width: 22px; height: 22px; accent-color: #E0731A; flex: none; }
+.bq-acts { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.bq-acts .btn { justify-content: center; min-height: 44px; }
+.bq-all { display: flex; justify-content: flex-end; }
+.bq-all:empty { display: none; }
+.bq-sk { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--a2-soft) 0%, var(--a2-card) 50%, var(--a2-soft) 100%); background-size: 200% 100%; animation: bq-sh 1.2s linear infinite; }
+.bq-skel .bq-row { cursor: default; }
+@keyframes bq-sh { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .bq-sk { animation: none; } .bq-card { transition: none; } }
+.bq-toast { display: flex; align-items: center; gap: 12px; }
+.bq-toast-link { color: inherit; text-decoration: underline; }
+.bq-toast-undo { border: 0; background: none; color: #FFB27A; font: inherit; font-weight: 700; cursor: pointer; min-height: 32px; padding: 0 4px; }
+.bq-zone.is-over { border-color: var(--a2-orange); background: var(--a2-orange-t); }
+.bq-dove { display: flex; flex-direction: column; gap: 8px; }
+/* sul computer: schede due a due */
+@media (min-width: 761px) {
+  .bq-desk .bq-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .bq-desk .bq-acts { grid-template-columns: auto auto; justify-content: end; }
+}
+/* sul telefono: bottoni grandi, come nel canvas */
+@media (max-width: 760px) {
+  .a3-quick .bq-acts .btn { min-height: 54px; border-radius: 14px; font-size: 16px; }
+  .a3-cam-count { min-height: 32px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.14); font-size: 13px; }
+}
+.bq-dove-t { font-size: 12px; font-weight: 500; color: var(--a2-muted); }
+.a3-quick .a3-back { border: 0; background: none; font: inherit; font-size: 16px; color: var(--a2-text); cursor: pointer; padding: 0; }

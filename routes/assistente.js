@@ -35,6 +35,7 @@ const express = require('express'); // il modello: OpenAI (Dante 17/11/2026)
 const { fakeClaude } = require('../lib/assistente-finto');
 const { registerBanco } = require('./assistente-banco');
 const QUOTA = require('../lib/alma-quota');
+const LETTURA = require('../lib/biglietti-lettura');
 
 const BASE = '/api/alma';
 const SETTING = 'alma.settings';
@@ -694,6 +695,33 @@ function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess
   // ── rotte ─────────────────────────────────────────────────────────────────────────────────────
   const adminOnly = req => { if (!admin(req)) throw new HttpError(403, 'Le impostazioni di Alma le gestiscono gli amministratori.'); };
   const r2 = n => Math.round(n * 100) / 100;
+
+  // ── biglietti da visita dalla foto (ALM2-111): una chiamata sola, niente chat ──
+  // Torna le schede già compilate e, per ognuna, cosa succede con «Salva nel CRM» (persona già presente, azienda
+  // trovata o nuova). Si salva poi con POST /api/biglietti/salva (routes/biglietti.js). Le foto non si salvano.
+  app.post(`${BASE}/biglietti/leggi`, async (req, res) => {
+    if (!(await crmAccess.canUse(req))) throw new HttpError(403, 'Per salvare i biglietti serve l\'accesso al CRM.');
+    const images = imagesOf(req.body);
+    if (!images.length) throw new HttpError(400, 'Manca la foto del biglietto.');
+    if (!configured()) throw new HttpError(503, admin(req) ? 'Alma è spenta: manca la chiave OPENAI_API_KEY su Railway.' : 'Alma non è ancora attiva.', 'not_configured');
+    const s = await settings();
+    if (!s.enabled) throw new HttpError(403, 'Alma è spenta. Si accende in Impostazioni → Alma.', 'disabled');
+    if ((await monthCostUsd()) * s.usd_eur >= s.monthly_eur) throw new HttpError(429, `Alma ha finito la quota del mese (${s.monthly_eur} €).`, 'month_limit');
+    const q = quotaOf(req, s);
+    if (!q.unlimited && (await todayCostUsd(req.user.id)) * s.usd_eur >= q.eur) throw new HttpError(429, 'Per oggi hai usato tutta la tua quota di Alma: il biglietto si può inserire «A mano».', 'daily_limit');
+    let cards;
+    if (almaFake && !assistantClient) cards = LETTURA.fakeCards(images.length);
+    else {
+      const r = await LETTURA.readCards({ call, model: CLAUDE.MODELS.sonnet, images });
+      await logUsage(req.user.id, null, r.model, r.usage);
+      cards = r.cards;
+    }
+    const get = getter(req);
+    const dove = String(req.body?.dove || '').slice(0, 200);
+    const out = [];
+    for (const c of cards) out.push({ dati: c, preview: LETTURA.publicPreview(await LETTURA.previewCard(LETTURA.inputOf(c, dove), get)) });
+    res.json({ cards: out });
+  });
 
   // ── voce (prima parte): dettatura e «Ascolta» (lib/assistente-voce.js) ──
   let transcribe = almaTranscriber || (a => VOCE.openaiTranscribe(a, openaiKey));
