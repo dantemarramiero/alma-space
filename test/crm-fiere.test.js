@@ -124,6 +124,41 @@ test('nei giorni di fiera le schede nuove di un partecipante si segnano da sole;
   assert.ok(all.in_corso.some(x => x.id === f.id && x.numbers.contacts === 2));
 });
 
+test('collega dopo: le mie schede create nei giorni della fiera (± giorni scelti), solo mie, in blocco', async () => {
+  // Giulia (reti) non è in nessuna fiera: le sue schede non si segnano da sole
+  const s = (await G('POST', '/api/crm/subjects/rapida', { name: 'Campiglio Impianti Srl' })).body;
+  const c = (await G('POST', '/api/crm/contacts', { first_name: 'Sara', last_name: 'Neve', links: [{ subject_id: s.id }] })).body;
+  const old = (await G('POST', '/api/crm/contacts', { first_name: 'Mario', last_name: 'Pista' })).body;
+  const before = (await G('POST', '/api/crm/contacts', { first_name: 'Troppo', last_name: 'Prima' })).body;
+  const other = (await E('POST', '/api/crm/contacts', { first_name: 'Di', last_name: 'Marco' })).body;
+  assert.equal(s.fair ?? null, null);
+  // fiera di ieri e l'altro ieri, creata dopo: Mario l'ha messo due giorni fa, «Troppo Prima» sei giorni fa
+  await db.query(`UPDATE crm_contacts SET created_at = now() - interval '2 days' WHERE id = $1`, [old.id]);
+  await db.query(`UPDATE crm_contacts SET created_at = now() - interval '6 days' WHERE id = $1`, [before.id]);
+  const f = (await G('POST', '/api/crm/fiere', { name: 'Madonna di Campiglio 2026', date_from: plus(-2), date_to: plus(-1), outlook: false })).body;
+  assert.equal(f.phase, 'passata');
+  // dopo = 1 (di serie): ci sono anche quelli di oggi; Marco e i 6 giorni fa no
+  let r = (await G('GET', `/api/crm/fiere/${f.id}/da-collegare`)).body;
+  assert.equal(r.dopo, 1);
+  assert.deepEqual(r.contacts.map(x => x.name).sort(), ['Mario Pista', 'Sara Neve']);
+  assert.deepEqual(r.subjects.map(x => x.name), ['Campiglio Impianti Srl']);
+  assert.equal(r.contacts.find(x => x.name === 'Sara Neve').company, 'Campiglio Impianti Srl');
+  // senza giorni dopo: solo Mario
+  r = (await G('GET', `/api/crm/fiere/${f.id}/da-collegare?dopo=0`)).body;
+  assert.deepEqual(r.contacts.map(x => x.name), ['Mario Pista']);
+  // collega: la spunta tolta a Sara resta fuori; id non miei o fuori dai giorni ignorati
+  const ok = await G('POST', `/api/crm/fiere/${f.id}/collega-giorni`, { subject_ids: [s.id], contact_ids: [old.id, other.id, before.id], dopo: 1 });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.added, 2);
+  const card = (await G('GET', `/api/crm/fiere/${f.id}`)).body;
+  assert.equal(card.numbers.contacts, 1);
+  assert.equal(card.numbers.subjects, 1);
+  // già collegati: non tornano nell'elenco
+  r = (await G('GET', `/api/crm/fiere/${f.id}/da-collegare`)).body;
+  assert.deepEqual(r.contacts.map(x => x.name), ['Sara Neve']);
+  assert.equal(r.subjects.length, 0);
+});
+
 test('il biglietto digitale in fiera: chi lascia i suoi dati è della fiera, e dopo «Conferma» con fonte «biglietto»', async () => {
   const dId = await meId(D);
   const f = (await D('POST', '/api/crm/fiere', { name: 'Fiera del Biglietto', date_from: today, date_to: today, outlook: false, people: [{ user_id: dId }] })).body;

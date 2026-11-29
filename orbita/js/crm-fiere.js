@@ -104,8 +104,10 @@ async function scheda(box, id, data) {
         h('span', { role: 'cell' }, x.kind === 'lead' ? h('a.btn.btn-sm.btn-primary', { href: '#/crm/contatti/biglietti' }, 'Conferma')
           : x.c.open_tasks ? h('span.cv-small.fr-ok', `${x.c.open_tasks} ${x.c.open_tasks === 1 ? 'compito' : 'compiti'}`)
             : h('button.btn.btn-sm', { type: 'button', on: { click: () => task(x.c) } }, 'Dai un compito')))))
-      : emptyState('users', f.phase === 'prossima' ? 'La fiera non è ancora cominciata: i contatti conosciuti lì arriveranno qui da soli.' : 'Nessun contatto, per ora.'));
+      : emptyState('users', f.phase === 'prossima' ? 'La fiera non è ancora cominciata: i contatti conosciuti lì arriveranno qui da soli.' : 'Nessun contatto, per ora.',
+        f.phase === 'prossima' ? null : h('button.btn.btn-sm.btn-primary', { type: 'button', on: { click: collega } }, ic('link', 13), 'Collega i miei contatti di quei giorni')));
   };
+  const collega = () => linkDaysDialog(f, again);
   const nTodo = f.leads.length, nNoTask = f.contacts.filter(c => !c.open_tasks).length;
   const filters = seg([['tutti', 'Tutti', f.contacts.length + f.leads.length], ['confermare', 'Da confermare', nTodo], ['senza', 'Senza compito', nNoTask]], filter, k => { filter = k; drawList(); }, { label: 'Quali contatti' });
   drawList();
@@ -131,7 +133,7 @@ async function scheda(box, id, data) {
     h('div.fr-kpis', [[f.numbers.contacts, 'contatti conosciuti'], [f.numbers.subjects, 'aziende nel CRM'], [f.numbers.from_card, 'dal biglietto (QR)'], [f.open_tasks, 'compiti del dopo fiera']]
       .map(([n, l]) => h('div.cv-card.fr-kpi', h('b', String(n)), h('span', l)))),
     h('div.cv-cols.w400',
-      card({ title: 'Chi abbiamo conosciuto', right: filters }, list,
+      card({ title: 'Chi abbiamo conosciuto', right: [filters, f.phase === 'prossima' ? null : h('button.btn.btn-sm', { type: 'button', on: { click: collega } }, ic('link', 13), 'Collega i miei contatti')] }, list,
         h('p.cv-small.cv-muted.fr-foot', `Entra qui da solo chi un partecipante mette nel CRM nei suoi giorni di fiera (a mano, con Alma o dalla foto del biglietto) e chi lascia i suoi dati dal QR del biglietto. Sulle aziende nuove l'origine diventa «Fiera o evento».`)),
       h('div.cv-stack',
         card({ title: 'Chi ci va', count: f.people.length }, f.people.length ? f.people.map(p => {
@@ -152,6 +154,54 @@ async function scheda(box, id, data) {
 }
 const rangeOf = (a, b) => { const [, ma, da] = a.split('-').map(Number), [, mb, db] = b.split('-').map(Number);
   return a === b ? `${da} ${MONTHS[ma - 1].toLowerCase()}` : ma === mb ? `${da}–${db} ${MONTHS[ma - 1].toLowerCase()}` : `${da} ${MONTHS[ma - 1].toLowerCase()} – ${db} ${MONTHS[mb - 1].toLowerCase()}`; };
+
+// ── Collega dopo: le aziende e i contatti che ho messo nel CRM nei giorni della fiera (Dante 29/11) ──────────
+// Elenco con le spunte (tutte accese), giorni prima/dopo da scegliere; si collega solo quello che resta spuntato.
+function linkDaysDialog(f, onDone) {
+  let prima = 0, dopo = 1, found = { subjects: [], contacts: [] };
+  const off = new Set(); // 's:12', 'c:40' = spunta tolta
+  const list = h('div.fr-link-list', loading());
+  const count = h('span.cv-small.cv-muted');
+  const ok = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    const subject_ids = found.subjects.filter(s => !off.has(`s:${s.id}`)).map(s => s.id);
+    const contact_ids = found.contacts.filter(c => !off.has(`c:${c.id}`)).map(c => c.id);
+    if (!subject_ids.length && !contact_ids.length) return toast('Nessuna scheda spuntata', 'err');
+    ok.disabled = true;
+    try {
+      const r = await post(`/api/crm/fiere/${f.id}/collega-giorni`, { subject_ids, contact_ids, prima, dopo });
+      m.close(); toast(`${r.added} ${r.added === 1 ? 'scheda collegata' : 'schede collegate'} a ${f.name}`); onDone?.();
+    } catch { ok.disabled = false; }
+  } } }, 'Collega');
+  const recount = () => {
+    const n = found.subjects.filter(s => !off.has(`s:${s.id}`)).length + found.contacts.filter(c => !off.has(`c:${c.id}`)).length;
+    count.textContent = `${n} su ${found.subjects.length + found.contacts.length} spuntat${n === 1 ? 'a' : 'e'}`;
+    ok.disabled = !n;
+  };
+  const row = (key, name, sub) => h('label.fr-link-row',
+    h('input', { type: 'checkbox', checked: !off.has(key), 'aria-label': name, on: { change: e => { if (e.target.checked) off.delete(key); else off.add(key); recount(); } } }),
+    h('span.cv-grow', h('b', name), h('span.cv-small.cv-muted', sub)));
+  const load = async () => {
+    fill(list, loading());
+    found = await get(`/api/crm/fiere/${f.id}/da-collegare?prima=${prima}&dopo=${dopo}`);
+    const all = found.subjects.length + found.contacts.length;
+    fill(list, all ? [
+      found.contacts.length ? [h('div.fr-sect', `CONTATTI · ${found.contacts.length}`), found.contacts.map(c => row(`c:${c.id}`, c.name || 'Contatto senza nome', [c.company || 'senza azienda', when(c.created_at)].join(' · ')))] : null,
+      found.subjects.length ? [h('div.fr-sect', `AZIENDE · ${found.subjects.length}`), found.subjects.map(s => row(`s:${s.id}`, s.name, [s.city, when(s.created_at)].filter(Boolean).join(' · ')))] : null,
+    ] : emptyState('users', 'Nessuna scheda tua di quei giorni da collegare: o sono già nella fiera, o le ha create qualcun altro.'));
+    recount();
+  };
+  const daysSeg = (label, val, set) => h('div.cv-fld', h('span', label), seg([[0, 'Nessuno'], [1, '1 giorno'], [2, '2 giorni'], [3, '3 giorni']], val, k => { set(Number(k)); load(); }, { label }));
+  const m = cvModal({
+    size: 'md',
+    title: h('div', h('h2', 'Collega i miei contatti'), h('div.cv-subh', `Le aziende e i contatti che hai messo nel CRM ${f.range}`)),
+    body: h('div.en-form',
+      h('div.cv-grid2', daysSeg('Anche i giorni prima', prima, n => { prima = n; }), daysSeg('Anche i giorni dopo', dopo, n => { dopo = n; })),
+      list,
+      h('span.cv-hint', 'Togli la spunta a chi non c\'entra. Chi colleghi compare in «Chi abbiamo conosciuto» e la fiera si vede nella sua scheda.')),
+    actions: [count, h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
+  });
+  load().catch(() => fill(list, emptyState('users', 'Non riesco a leggere le schede di quei giorni.')));
+}
 
 function pickFile(onPick) {
   const inp = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, on: { change: async () => {

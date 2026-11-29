@@ -6,6 +6,8 @@
 //   PATCH  /api/crm/fiere/:id · DELETE /api/crm/fiere/:id (l'evento di Outlook si aggiorna o si annulla)
 //   POST   /api/crm/fiere/:id/biglietti?user_id=&name=&type=   biglietto d'ingresso (file) · GET/DELETE /api/crm/fiere/biglietti/:tid
 //   POST   /api/crm/fiere/:id/contatti { subject_id | contact_id } · DELETE /api/crm/fiere/:id/contatti/:cid
+//   GET    /api/crm/fiere/:id/da-collegare?prima=&dopo=   le mie schede nuove di quei giorni, non ancora della fiera
+//   POST   /api/crm/fiere/:id/collega-giorni { subject_ids, contact_ids, prima, dopo }   le collega in blocco
 //   GET    /api/crm/fiere/proposte · POST /api/crm/fiere/proposte/cerca · POST /api/crm/fiere/proposte/:id { status: 'scartata' }
 // Nei giorni della fiera le aziende e i contatti nuovi di un partecipante si segnano da soli (hook.tag, usato da routes/crm.js),
 // e così chi lascia i suoi dati dal QR del biglietto (routes/biglietti.js).
@@ -346,6 +348,43 @@ function registerCrmFiere(app, { db, auth, config = {}, calFake, radarFetch, not
     const r = await db.query(`INSERT INTO crm_fair_contacts (fair_id, subject_id, contact_id, source, user_id) VALUES ($1, $2, $3, 'mano', $4) ON CONFLICT DO NOTHING`,
       [f.id, subject_id, contact_id, req.user.id]);
     res.status(r.rowCount ? 201 : 200).json({ ok: true, added: r.rowCount });
+  });
+  // Collega dopo (Dante 29/11, Madonna di Campiglio): le aziende e i contatti che ho messo nel CRM nei giorni della fiera
+  // (più i giorni prima e dopo che scelgo, al massimo 7) e che non sono ancora della fiera. Prima si guarda l'elenco, poi si conferma.
+  async function myDays(req, f) {
+    const extra = n => Math.max(0, Math.min(7, Number.parseInt(n, 10) || 0));
+    const prima = extra(req.query.prima ?? req.body?.prima);
+    const dopo = extra(req.query.dopo ?? req.body?.dopo ?? 1);
+    const args = [f.id, req.user.id, F.day(f.date_from), F.day(f.date_to), prima, dopo];
+    const range = `(x.created_at AT TIME ZONE 'Europe/Rome')::date BETWEEN $3::date - $5::int AND $4::date + $6::int`;
+    const { rows: subjects } = await db.query(`SELECT x.id, x.name, x.city, x.roles, x.created_at FROM crm_subjects x
+      WHERE x.created_by = $2 AND x.merged_into IS NULL AND ${range}
+        AND NOT EXISTS (SELECT 1 FROM crm_fair_contacts c WHERE c.fair_id = $1 AND c.subject_id = x.id)
+      ORDER BY x.created_at`, args);
+    const { rows: contacts } = await db.query(`SELECT x.id, NULLIF(trim(concat_ws(' ', x.title, x.first_name, x.last_name)), '') AS name, x.created_at,
+        (SELECT s.name FROM crm_contact_links l JOIN crm_subjects s ON s.id = l.subject_id WHERE l.contact_id = x.id AND l.date_to IS NULL ORDER BY l.is_primary DESC, l.id LIMIT 1) AS company
+       FROM crm_contacts x
+      WHERE x.created_by = $2 AND ${range}
+        AND NOT EXISTS (SELECT 1 FROM crm_fair_contacts c WHERE c.fair_id = $1 AND c.contact_id = x.id)
+      ORDER BY x.created_at`, args);
+    return { prima, dopo, subjects, contacts };
+  }
+  app.get('/api/crm/fiere/:id/da-collegare', async (req, res) => {
+    const f = await fairById(v.int(req.params.id, 'fiera', { min: 1 }));
+    res.json(await myDays(req, f));
+  });
+  app.post('/api/crm/fiere/:id/collega-giorni', async (req, res) => {
+    const f = await fairById(v.int(req.params.id, 'fiera', { min: 1 }));
+    const ids = k => [...new Set((Array.isArray(req.body?.[k]) ? req.body[k] : []).map(Number).filter(n => Number.isInteger(n) && n > 0))];
+    const found = await myDays(req, f); // si collegano solo schede mie di quei giorni, non id qualsiasi
+    const okS = new Set(found.subjects.map(s => s.id));
+    const okC = new Set(found.contacts.map(c => c.id));
+    const subjects = ids('subject_ids').filter(id => okS.has(id));
+    const contacts = ids('contact_ids').filter(id => okC.has(id));
+    let added = 0;
+    for (const id of subjects) added += (await db.query(`INSERT INTO crm_fair_contacts (fair_id, subject_id, source, user_id, created_at) VALUES ($1, $2, 'mano', $3, (SELECT created_at FROM crm_subjects WHERE id = $2)) ON CONFLICT DO NOTHING`, [f.id, id, req.user.id])).rowCount;
+    for (const id of contacts) added += (await db.query(`INSERT INTO crm_fair_contacts (fair_id, contact_id, source, user_id, created_at) VALUES ($1, $2, 'mano', $3, (SELECT created_at FROM crm_contacts WHERE id = $2)) ON CONFLICT DO NOTHING`, [f.id, id, req.user.id])).rowCount;
+    res.json({ ok: true, added });
   });
   app.delete('/api/crm/fiere/:id/contatti/:cid', async (req, res) => {
     const f = await fairById(v.int(req.params.id, 'fiera', { min: 1 }));

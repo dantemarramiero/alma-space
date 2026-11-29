@@ -84,3 +84,13 @@ a.fr-name:hover { color: var(--cv-orange-d); text-decoration: underline; }
   .fr-live { gap: 12px; }
 }
 .fr-days { flex-basis: 100%; display: flex; align-items: center; gap: 6px; padding-left: 38px; font-size: 12.5px; color: var(--cv-muted); flex-wrap: wrap; }
+
+/* Collega i miei contatti di quei giorni (Dante 29/11) */
+.fr-link-list { display: grid; max-height: 46vh; overflow-y: auto; border: 1px solid var(--cv-line); border-radius: 12px; padding: 0 14px 6px; }
+.fr-link-list .fr-sect { margin: 12px 0 4px; }
+.fr-link-row { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--cv-line); cursor: pointer; min-height: 44px; }
+.fr-link-list .fr-sect + .fr-link-row { border-top: 0; }
+.fr-link-row input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--cv-orange); }
+.fr-link-row .cv-grow { display: grid; gap: 2px; min-width: 0; }
+.fr-link-row b { font-weight: 500; color: var(--cv-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .fr-link-list { max-height: 52vh; } }
