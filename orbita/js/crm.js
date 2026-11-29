@@ -5,6 +5,7 @@
 // ricade sull'azienda. Il lead diventa cliente da solo alla prima commessa in BOSS; opportunità in BOSS, qualifiche
 // dei fornitori in Vittoria. Ovunque abbia senso i campi sono elenchi da cui scegliere (Dante 13/11).
 import { bigliettiTab } from './biglietti.js';
+import { fierePage, fairOfToday, fairCheck } from './crm-fiere.js';
 import { scrivoTab } from './crm-scrivo.js';
 import { postaPage } from './crm-posta.js';
 import { calendarioPage } from './crm-calendario.js';
@@ -144,6 +145,7 @@ export async function crmView(container, parts = [], opts = {}) {
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));
   if (parts[1] === 'progetti') return mieiProgetti(container);
   if (parts[1] === 'calendario') return calendarioPage(container); // il proprio Outlook coi colori del CRM (ALM2-65)
+  if (parts[1] === 'fiere') return fierePage(container, parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109)
   if (parts[1] === 'posta') return postaPage(container, parts[2], { energy: lock?.asa === 'energy' }); // la propria casella: da un'email nasce un progetto (ALM2-55); /approvare = Da approvare (ALM2-67)
   if (parts[1] === 'progetto' && Number(parts[2])) return crmProjectPage(container, Number(parts[2]));
   if (parts[1] === 'scheda' && Number(parts[2])) return subjectPage(container, Number(parts[2]), parts[3]);
@@ -1351,6 +1353,9 @@ async function subjectForm({ subject = null, preset = {}, onSaved }) {
     h('div.en-row3', field('Codice BOSS', input({ 'data-k': 'boss_code', value: s.boss_code || '' })), field('Codice contabile (Target)', input({ 'data-k': 'accounting_code', value: s.accounting_code || '' })),
       field('Codice Zoho', input({ 'data-k': 'zoho_id', value: s.zoho_id || '' }))),
     field('Note', textarea(s.notes, { 'data-k': 'notes' })));
+  const fairBox = h('div');
+  const fair = subject ? { body: () => ({}) } : fairCheck(fairBox); // ALM2-109: «Conosciuto a …» solo per le schede nuove
+  if (!subject) form.append(fairBox);
   m = cvModal({
     wide: true, title: subject ? `Modifica ${subject.name}` : 'Nuova anagrafica', body: form,
     actions: [h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
@@ -1367,7 +1372,7 @@ async function subjectForm({ subject = null, preset = {}, onSaved }) {
       }
       if (['fornitore', 'partner', 'concorrente'].some(k => roles.values.has(k))) f.soa = soa.value();
       let saved;
-      try { saved = subject ? await patch(`/api/crm/subjects/${subject.id}`, f, { quiet: true }) : await post('/api/crm/subjects', f, { quiet: true }); } catch (err) {
+      try { saved = subject ? await patch(`/api/crm/subjects/${subject.id}`, f, { quiet: true }) : await post('/api/crm/subjects', { ...f, ...fair.body() }, { quiet: true }); } catch (err) {
         // P.IVA già di un'altra scheda: «È la stessa azienda?» con Unisci (canvas v15)
         const box = conflictBox(err, { currentId: subject?.id, onMerged: r => { m.close(); location.hash = `#/crm/scheda/${r.into}`; },
           onSaveWithout: () => { vatIn.value = ''; taxIn.value = ''; fill(dup); toast('P.IVA tolta: ora puoi salvare'); } });
@@ -1375,7 +1380,7 @@ async function subjectForm({ subject = null, preset = {}, onSaved }) {
         return;
       }
       m.close();
-      toast(`${subject ? 'Anagrafica aggiornata' : 'Anagrafica creata'}${saved.soa_found ? ` · ${saved.soa_found} ${saved.soa_found === 1 ? 'categoria SOA' : 'categorie SOA'} da ANAC` : ''}`);
+      toast(`${subject ? 'Anagrafica aggiornata' : 'Anagrafica creata'}${saved.soa_found ? ` · ${saved.soa_found} ${saved.soa_found === 1 ? 'categoria SOA' : 'categorie SOA'} da ANAC` : ''}${saved.fair ? ` · segnata a ${saved.fair.name}` : ''}`);
       onSaved?.(saved);
     } } }, subject ? 'Salva' : 'Crea')],
   });
@@ -1721,12 +1726,14 @@ async function quickContactForm({ preset = {}, onSaved }) {
   nameIn.addEventListener('input', () => { drawChips(); check(); });
   emailIn.addEventListener('input', check);
   drawChips(); drawPicked();
+  const fairBox = h('div');
+  const fair = fairCheck(fairBox);
   const form = h('div.en-form',
     field('Nome', h('div', nameIn, chips), 'Scrivilo tutto insieme: titolo, nome e cognome si dividono da soli.'),
     field('Email', emailIn),
     field('Azienda', h('div.crm-qcompany', picked, companyIn, list, rolesBox),'Se non c\'è, la crea da sola quando salvi: P.IVA e città si aggiungono dopo.'),
     field('Cellulare', mobileIn),
-    toggleMore, more, dup);
+    toggleMore, more, dup, fairBox);
   m = cvModal({
     title: h('div', h('h2', 'Nuovo contatto'), h('p.cv-small.cv-muted', { style: { margin: '2px 0 0' } }, 'Basta un nome o un\'email: il resto si aggiunge dopo.')), body: form,
     actions: [h('button.btn.btn-primary', { type: 'button', on: { click: async e => {
@@ -1738,11 +1745,11 @@ async function quickContactForm({ preset = {}, onSaved }) {
         // azienda scritta ma non scelta dall'elenco (Dante 19/11): la crea da sola, o usa quella che ha già lo stesso nome
         const typed = !chosen && companyIn.value.replace(/\s+/g, ' ').trim();
         let subjectId = chosen?.id || null, made = null;
-        if (chosen?.create || typed) { made = await post('/api/crm/subjects/rapida', { name: chosen?.create || typed, roles: [...newRoles] }); subjectId = made.id; }
-        const saved = await post('/api/crm/contacts', { title: s.title, first_name: s.first, last_name: s.last, email: emailIn.value.trim(), mobile: mobileIn.value.trim(),
+        if (chosen?.create || typed) { made = await post('/api/crm/subjects/rapida', { name: chosen?.create || typed, roles: [...newRoles], ...fair.body() }); subjectId = made.id; }
+        const saved = await post('/api/crm/contacts', { ...fair.body(), title: s.title, first_name: s.first, last_name: s.last, email: emailIn.value.trim(), mobile: mobileIn.value.trim(),
           phone: extra.phone || '', linkedin: extra.linkedin || '', notes: extra.notes || '', links: subjectId ? [{ subject_id: subjectId, job: extra.job || '', is_primary: true }] : [] });
         m.close();
-        toast(made && !made.existing ? `Contatto e «${made.name}» creati (azienda da completare)` : made ? `Contatto creato in «${made.name}»` : 'Contatto creato');
+        toast(`${made && !made.existing ? `Contatto e «${made.name}» creati (azienda da completare)` : made ? `Contatto creato in «${made.name}»` : 'Contatto creato'}${saved.fair ? ` · segnato a ${saved.fair.name}` : ''}`);
         onSaved?.(saved);
       } catch { btn.disabled = false; }
     } } }, icon('check', { size: 15 }), 'Salva')],

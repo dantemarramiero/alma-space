@@ -34,11 +34,14 @@ function numberRenderer(ricevute) {
 }
 function inline(str, num) {
   const out = [];
-  const re = /\*\*([^*\n]+)\*\*(\{f\d+\})?|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  // ALM2-110: anche `codice`, *corsivo* e _corsivo_ (prima restavano gli asterischi e gli apici)
+  const re = /\*\*([^*\n]+)\*\*(\{f\d+\})?|\[([^\]]+)\]\(([^)\s]+)\)|`([^`\n]+)`|(?<![\w*])\*([^*\n]+?)\*(?![\w*])|(?<![\w_])_([^_\n]+?)_(?![\w_])/g;
   let last = 0, m;
   while ((m = re.exec(str))) {
     if (m.index > last) out.push(str.slice(last, m.index).replace(/\{f\d+\}/g, ''));
     if (m[1] !== undefined) out.push(num(m[1]));
+    else if (m[5] !== undefined) out.push(h('code', m[5]));
+    else if (m[6] !== undefined || m[7] !== undefined) out.push(h('em', m[6] ?? m[7]));
     else {
       const href = m[4].replace(/^\/app(?=#\/)/, '');
       out.push(/^#\//.test(href) ? h('a', { href, on: { click: () => closePanelOnPhone() } }, m[3]) : m[3]);
@@ -64,11 +67,18 @@ function markdown(text, num) {
       const body = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
       const [head, ...rest] = body;
       root.append(h('div.al-tbl-wrap', h('table.al-tbl', head ? h('thead', h('tr', cells(head).map(c => h('th', inline(c, num))))) : null,
-        h('tbody', rest.map(r => h('tr', cells(r).map(c => h('td', inline(c, num)))))))));
+        // celle con importi, percentuali o date: su una riga sola
+        h('tbody', rest.map(r => h('tr', cells(r).map(c => h('td', { class: /^[\s\d.,%€+\-/:]+$|^[\d.,]+\s?(€|%|mln|k)$/i.test(c.replace(/\*\*/g, '')) ? 'num' : '' }, inline(c, num)))))))));
       continue;
     }
-    const li = line.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)$/);
-    if (li) { flushPara(); if (!list) { list = h('ul'); root.append(list); } list.append(h('li', inline(li[1], num))); continue; }
+    const li = line.match(/^\s*([-•*]|\d+[.)])\s+(.*)$/);
+    if (li) { // elenco puntato o numerato
+      flushPara();
+      const ordered = /^\d/.test(li[1]);
+      if (!list || (list.tagName === 'OL') !== ordered) { list = h(ordered ? 'ol' : 'ul'); root.append(list); }
+      list.append(h('li', inline(li[2], num)));
+      continue;
+    }
     if (!line.trim()) { flushPara(); list = null; continue; }
     const hd = line.match(/^#{1,4}\s+(.*)$/);
     if (hd) { flushPara(); list = null; root.append(h('p.al-hd', inline(hd[1], num))); continue; }

@@ -57,8 +57,18 @@ function myCardPanels(d, redraw) {
     const r = await post('/api/biglietto/rigenera', {}).catch(() => null);
     if (r) { redraw(r); toast('Link nuovo pronto: ricordati di ristampare il QR'); }
   };
+  // ALM2-109: nei giorni di fiera, «Sei a …» e il biglietto d'ingresso
+  const fairBox = h('div');
+  get('/api/crm/fiere/oggi', { quiet: true }).then(r => {
+    if (!r?.fair) return;
+    fill(fairBox, h('div.fr-banner', ic('landmark', 18),
+      h('div.cv-grow', h('b', `Sei a ${r.fair.name}.`), ' Chi inquadra il QR e ti lascia i suoi dati va nei contatti della fiera.'),
+      h('a.cv-lnk', { href: `#/crm/fiere/${r.fair.id}` }, 'Apri la fiera')),
+    r.ticket ? h('a.btn.fr-ticket', { href: `/api/crm/fiere/biglietti/${r.ticket.id}`, target: '_blank', rel: 'noopener' }, ic('ticket', 16), `Il mio biglietto d'ingresso per ${r.fair.name}`) : null);
+  }).catch(() => {});
   const main = card({ title: 'Il mio biglietto', icon: 'qr-code', cls: 'bv-mine' },
     h('div.bv-pad',
+      fairBox,
       preview(d),
       h('div.bv-acts',
         h('button.btn.btn-primary', { type: 'button', on: { click: () => openFullscreen(d) } }, ic('maximize', 15), 'A tutto schermo'),
@@ -111,7 +121,7 @@ function leadCard(l, onDone) {
   };
   const p = l.preview || {};
   const meta = h('div.bv-lead-meta', ic('qr-code', 13), `Dal mio QR · ${fmtDateTime(l.created_at)}`);
-  const head = h('div.bv-lead-head', h('b', who), pill('Dal mio QR', 'dark'), l.company ? pill(l.company, 'line') : null);
+  const head = h('div.bv-lead-head', h('b', who), pill('Dal mio QR', 'dark'), l.company ? pill(l.company, 'line') : null, l.fair_name ? pill(l.fair_name, 'or', { title: 'Lasciato durante la fiera' }) : null);
   const facts = h('dl.bv-kv', [['Email', l.email], ['Cellulare', l.mobile], ['Ruolo', l.job], ['Messaggio', l.message ? `«${l.message}»` : '']]
     .filter(([, val]) => val).flatMap(([k, val]) => [h('dt', k), h('dd', val)]));
   let body;
