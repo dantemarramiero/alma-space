@@ -127,7 +127,7 @@ function registerCrmLinks(app, { db, auth, notifier, crmSync, subjectById, conta
       ...shares.map(x => ({ type: 'share', id: x.id, date: x.date, title: `${x.from_name || 'Qualcuno'} ha condiviso la scheda con ${x.to.map(p => p.name).join(', ')}`, body: x.message, opened: x.to.every(p => p.opened) ? x.to[0].opened : null, to: x.to })),
       ...tasks.map(x => ({ type: 'task', id: x.id, date: x.created_at, title: `${x.by_name} ha dato un compito a ${x.owner_name || 'un collega'}${x.more ? ` e ${x.more === 1 ? 'un altro' : `altri ${x.more}`}` : ''}: «${x.title}»`, due: x.due_date })),
       ...emails.map(e => ({ type: 'email', id: e.id, date: e.sent_at, title: e.subject, meta: e.from_name || e.from_address, via: e.via, attachments: e.attachment_count })),
-      ...meetings.map(m => ({ type: 'meeting', id: m.id, date: m.start_at, end: m.end_at, title: m.subject, meta: m.location, via: m.via, auto: m.auto, notes: m.note_count, missing: m.missing_notes })),
+      ...meetings.map(m => ({ type: 'meeting', id: m.id, date: m.start_at, end: m.end_at, title: m.subject, meta: m.location, via: m.via, auto: m.auto, registrato: m.registrato, notes: m.note_count, missing: m.missing_notes })),
       ...notes.map(n => ({ type: 'note', id: n.id, date: n.note_date, title: n.title || n.body.slice(0, 120), body: n.body, kind: n.kind, author_id: n.author_id, via: n.via, meeting: n.meeting_subject })),
     ].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 25);
     res.json({ items });
@@ -269,7 +269,7 @@ function registerCrmLinks(app, { db, auth, notifier, crmSync, subjectById, conta
   // calendario o arrivati «tramite» un contatto li vede solo chi c'era (organizzatore o invitato) o chi li ha collegati.
   async function listMeetings(t, id, viewer, limit = 500) {
     const { rows } = await db.query(
-      `SELECT DISTINCT ON (m.id) ${MEETING_COLS}, L.auto, L.id AS link_id,
+      `SELECT DISTINCT ON (m.id) ${MEETING_COLS}, L.auto, L.id AS link_id, (m.ical_uid LIKE 'alma-%') AS registrato,
               L.contact_id IS NOT NULL AND ${t === 'subjects' ? 'true' : 'false'} AS indirect, ${VIA} AS via,
               (SELECT COUNT(*)::int FROM crm_notes n WHERE n.meeting_id = m.id AND n.deleted_at IS NULL) AS note_count
          FROM crm_meeting_links L JOIN crm_meetings m ON m.id = L.meeting_id
@@ -353,6 +353,49 @@ function registerCrmLinks(app, { db, auth, notifier, crmSync, subjectById, conta
     const { id, col } = await target(req, { write: true });
     const { rowCount } = await db.query(`UPDATE crm_meeting_links SET removed = true WHERE meeting_id = $1 AND ${col} = $2`, [v.int(req.params.meetingId, 'incontro', { min: 1 }), id]);
     if (!rowCount) throw new HttpError(400, 'Questo incontro arriva da un contatto: si toglie dalla scheda del contatto');
+    res.json({ ok: true });
+  });
+
+  // «Registra un incontro» a posteriori (ALM2-112, da Alma): un incontro che non era in calendario. Non passa da Outlook:
+  // ical_uid «alma-…», chi registra è l'organizzatore (così lo vede sempre). Si collega alla scheda (persona o azienda)
+  // e, se detta, anche all'azienda della persona; la nota «riunione» con quello che ci si è detti va sull'incontro.
+  app.post('/api/crm/:target/:id/meetings/registra', async (req, res) => {
+    const { id, col } = await target(req, { write: true });
+    const b = req.body || {};
+    const subject = v.text(b.title, 'titolo', { max: 255, required: true });
+    const allDay = b.all_day === true;
+    const startAt = readWhen(b.start, 'inizio');
+    const endAt = allDay ? null : (b.end ? readWhen(b.end, 'fine') : null);
+    if (endAt && endAt <= startAt) throw new HttpError(400, 'La fine è prima dell\'inizio');
+    const location = v.text(b.location, 'luogo', { max: 255 }) || null;
+    const note = v.text(b.note, 'nota', { max: 20000 }) || '';
+    let alsoSubject = null;
+    if (b.subject_id != null && col === 'contact_id') {
+      alsoSubject = v.int(b.subject_id, 'azienda', { min: 1 });
+      const { rows: [s] } = await db.query('SELECT id FROM crm_subjects WHERE id = $1', [alsoSubject]);
+      if (!s) throw new HttpError(400, 'Azienda non trovata');
+    }
+    const uid = `alma-${require('crypto').randomUUID()}`;
+    const { rows: [m] } = await db.query(
+      `INSERT INTO crm_meetings (ical_uid, start_at, end_at, all_day, subject, location, organizer_name, organizer_address, attendees, body_text, linked_by)
+       VALUES ($1, $2::timestamp, $3::timestamp, $4, $5, $6, $7, $8, '[]', '', $9) RETURNING id`,
+      [uid, startAt, endAt, allDay, subject, location, req.user.name || '', String(req.user.email || '').toLowerCase(), req.user.id]);
+    await db.query(`INSERT INTO crm_meeting_links (meeting_id, ${col}, linked_by) VALUES ($1, $2, $3)`, [m.id, id, req.user.id]);
+    if (alsoSubject) await db.query('INSERT INTO crm_meeting_links (meeting_id, subject_id, linked_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [m.id, alsoSubject, req.user.id]);
+    let noteId = null;
+    if (note) {
+      const { rows: [n] } = await db.query(
+        'INSERT INTO crm_notes (meeting_id, kind, title, body, note_date, author_id) VALUES ($1, \'riunione\', \'\', $2, $3, $4) RETURNING id',
+        [m.id, note, startAt.slice(0, 10), req.user.id]);
+      noteId = n.id;
+    }
+    res.status(201).json({ id: m.id, note_id: noteId });
+  });
+  // «Annulla» di Alma: toglie l'incontro registrato a mano (con nota e collegamenti). Solo chi l'ha registrato.
+  app.delete('/api/crm/meetings/:id/registrato', async (req, res) => {
+    const id = v.int(req.params.id, 'incontro', { min: 1 });
+    const { rowCount } = await db.query("DELETE FROM crm_meetings WHERE id = $1 AND ical_uid LIKE 'alma-%' AND linked_by = $2", [id, req.user.id]);
+    if (!rowCount) throw new HttpError(404, 'Incontro non trovato');
     res.json({ ok: true });
   });
 

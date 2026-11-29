@@ -778,3 +778,79 @@ test('foto del biglietto → schede senza chat (ALM2-111): lettura in una chiama
   assert.equal((await D('POST', '/api/alma/biglietti/leggi', { images: ['data:text/html;base64,PGI+'] })).status, 400);
   assert.equal(calls.length, n0);
 });
+
+test('incontro a posteriori (ALM2-112): «10 minuti fa» → ora giusta, nota e passo; Quale con i doppioni; persona nuova insieme; Annulla', async () => {
+  await db.query("INSERT INTO crm_subjects (name, kind, roles, asa, city) VALUES ('Studio Tecnico Bruni', 'professionista', '{lead}', '{}', 'Pescara'), ('Provincia di Chieti', 'ente_pubblico', '{cliente}', '{}', 'Chieti'), ('Ediltest', 'impresa', '{cliente}', '{}', 'Roma')");
+  const sid = async n => (await db.query('SELECT id FROM crm_subjects WHERE name = $1', [n])).rows[0].id;
+  const bruni = await sid('Studio Tecnico Bruni'), chieti = await sid('Provincia di Chieti'), edil = await sid('Ediltest');
+  const marco = (await D('POST', '/api/crm/contacts', { title: 'Ing.', first_name: 'Marco', last_name: 'Bruni', links: [{ subject_id: bruni, job: 'Direttore tecnico', is_primary: true }] })).body;
+  await D('POST', '/api/crm/contacts', { first_name: 'Giulia', last_name: 'Tosti', links: [{ subject_id: edil }] });
+  const paolo = (await D('POST', '/api/crm/contacts', { title: 'Ing.', first_name: 'Paolo', last_name: 'Tosti', links: [{ subject_id: chieti, job: 'RUP' }] })).body;
+  const rome = ms => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).replace(' ', 'T').slice(0, 16);
+
+  // 1) persona trovata: ora da «10 minuti fa» (arrotondata ai 5 minuti), luogo, nota, passo
+  queue.push(toolUse('proponi_incontro', { persona: 'Marco Bruni', minuti_fa: 10, luogo: 'Bar del cantiere, Pescara',
+    note: 'Vuole il preventivo per il capannone entro venerdì.', passo: 'Preventivo capannone', passo_entro: '2026-12-04' }), say('Ecco l\'incontro: controlla e conferma.'));
+  const before = Date.now();
+  const r = await D('POST', '/api/alma/chat', { text: 'registra un incontro con Marco Bruni, l\'ho visto 10 minuti fa al bar del cantiere' });
+  const p = r.body.proposals[0];
+  assert.equal(p.title, 'Incontro · Ing. Marco Bruni');
+  assert.ok(p.fields.some(([k, v]) => k === 'Quando' && /10 minuti fa · 30 min/.test(v)), JSON.stringify(p.fields));
+  assert.ok(p.fields.some(([k, v]) => k === 'Azienda' && v === 'Studio Tecnico Bruni'));
+  assert.ok(p.fields.some(([k, v]) => k === 'Poi' && /Preventivo capannone.*04\/12\/2026/.test(v)));
+  assert.ok(p.edit.some(f => f.key === 'ora' && /^\d\d:\d\d$/.test(f.value)), '«Cambia» mostra l\'ora già calcolata');
+  const ok = await D('POST', `/api/alma/azioni/${p.id}/conferma`, { solo: true });
+  assert.match(ok.body.reply, /incontro con Ing\. Marco Bruni salvato \(con nota e passo\)/);
+  const m = (await db.query("SELECT id, ical_uid, to_char(start_at, 'YYYY-MM-DD\"T\"HH24:MI') AS s, location FROM crm_meetings WHERE subject = 'Incontro con Ing. Marco Bruni'")).rows[0];
+  assert.match(m.ical_uid, /^alma-/);
+  const expect = rome(Math.round((before - 600000) / 300000) * 300000);
+  assert.ok(Math.abs(Date.parse(m.s) - Date.parse(expect)) <= 300000, `ora ${m.s} ≈ ${expect}`);
+  assert.equal(m.location, 'Bar del cantiere, Pescara');
+  const links = (await db.query('SELECT contact_id, subject_id FROM crm_meeting_links WHERE meeting_id = $1 ORDER BY contact_id NULLS LAST', [m.id])).rows;
+  assert.deepEqual(links.map(l => [l.contact_id, l.subject_id]), [[marco.id, null], [null, bruni]]);
+  assert.match((await db.query("SELECT body FROM crm_notes WHERE meeting_id = $1 AND kind = 'riunione'", [m.id])).rows[0].body, /preventivo per il capannone/);
+  const step = (await db.query("SELECT title, to_char(due_date, 'YYYY-MM-DD') AS due FROM crm_steps WHERE subject_id = $1", [bruni])).rows[0];
+  assert.deepEqual([step.title, step.due], ['Preventivo capannone', '2026-12-04']);
+  // si vede nella scheda della persona e dell'azienda, con il segno «registrato»
+  const seen = (await D('GET', `/api/crm/subjects/${bruni}/meetings`)).body.find(x => x.id === m.id);
+  assert.equal(seen.registrato, true);
+  assert.ok((await D('GET', `/api/crm/contacts/${marco.id}/meetings`)).body.some(x => x.id === m.id));
+  // Annulla: via incontro, nota e passo
+  assert.equal((await D('POST', `/api/alma/azioni/${p.id}/disfa`)).status, 200);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM crm_meetings WHERE id = $1', [m.id])).rows[0].n, 0);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM crm_steps WHERE subject_id = $1', [bruni])).rows[0].n, 0);
+
+  // 2) due Tosti: «Quale?», per primo chi c'entra con quello che ha detto (Provincia di Chieti); ieri a pranzo
+  queue.push(toolUse('proponi_incontro', { persona: 'Tosti', data: '2026-11-28', ora: '13:00', note: 'Parlato del bando scuole della Provincia di Chieti.' }), say('Quale Tosti?'));
+  const q = await D('POST', '/api/alma/chat', { text: 'ieri a pranzo ho visto Tosti, parlato del bando scuole di Chieti, registralo' });
+  const c = q.body.proposals[0];
+  assert.equal(c.choices.options[0].label, 'Ing. Paolo Tosti');
+  assert.equal(c.choices.options.at(-1).label, 'Nessuno: è un\'altra persona');
+  const ch = await D('POST', `/api/alma/azioni/${c.id}/scegli`, { indice: 0 });
+  assert.equal(ch.status, 200);
+  const ok2 = await D('POST', `/api/alma/azioni/${c.id}/conferma`, { solo: true });
+  assert.match(ok2.body.reply, /incontro con Ing\. Paolo Tosti salvato/);
+  const m2 = (await db.query("SELECT to_char(start_at, 'YYYY-MM-DD\"T\"HH24:MI') AS s FROM crm_meetings WHERE subject = 'Incontro con Ing. Paolo Tosti'")).rows[0];
+  assert.equal(m2.s, '2026-11-28T13:00');
+  assert.equal((await D('GET', `/api/crm/contacts/${paolo.id}/meetings`)).body.length, 1);
+
+  // 3) persona che non c'è: contatto nuovo (azienda già nel CRM) + incontro, una conferma; un giorno senza ora
+  queue.push(toolUse('proponi_incontro', { persona: 'Luca Ferrandi', azienda: 'Ediltest', cellulare: '340 112 2233', data: '2026-11-24', note: 'Interessato alla manutenzione.' }), say('Ecco.'));
+  const n = await D('POST', '/api/alma/chat', { text: 'martedì scorso ho incontrato Luca Ferrandi di Ediltest, registra l\'incontro' });
+  const pn = n.body.proposals[0];
+  assert.equal(pn.title, 'Incontro e nuovo contatto · Luca Ferrandi');
+  assert.ok(pn.fields.some(([k, v]) => k === 'Quando' && /24\/11\/2026 · senza ora/.test(v)), JSON.stringify(pn.fields));
+  await D('POST', `/api/alma/azioni/${pn.id}/conferma`, { solo: true });
+  const luca = (await db.query("SELECT c.id, c.mobile, l.subject_id FROM crm_contacts c JOIN crm_contact_links l ON l.contact_id = c.id WHERE c.last_name = 'Ferrandi'")).rows[0];
+  assert.deepEqual([luca.mobile, luca.subject_id], ['340 112 2233', edil]);
+  assert.equal((await db.query("SELECT all_day FROM crm_meetings WHERE subject = 'Incontro con Luca Ferrandi'")).rows[0].all_day, true);
+  assert.equal((await D('POST', `/api/alma/azioni/${pn.id}/disfa`)).status, 200);
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM crm_contacts WHERE last_name = 'Ferrandi'")).rows[0].n, 0);
+
+  // solo chi l'ha registrato può togliere un incontro di Alma
+  queue.push(toolUse('proponi_incontro', { persona: 'Marco Bruni' }), say('Ecco.'));
+  const z = (await D('POST', '/api/alma/chat', { text: 'registra un incontro con Marco Bruni adesso' })).body.proposals[0];
+  await D('POST', `/api/alma/azioni/${z.id}/conferma`, { solo: true });
+  const mz = (await db.query("SELECT id FROM crm_meetings WHERE subject = 'Incontro con Ing. Marco Bruni'")).rows[0];
+  assert.equal((await E('DELETE', `/api/crm/meetings/${mz.id}/registrato`)).status, 404);
+});

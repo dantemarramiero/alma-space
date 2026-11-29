@@ -30,6 +30,8 @@ export const when = m => {
 const shortWhen = m => { const s = m.start_at || m.start || ''; return s ? `${fmtDate(s.slice(0, 10))}${m.all_day ? '' : ` · ${hhmm(s)}`}` : ''; };
 const viaText = name => (name ? `tramite ${name}` : null);
 const autoPill = () => pill([ic('link', 11), 'automatico'], 'bl');
+// ALM2-112: incontro registrato a posteriori con Alma (non viene da Outlook)
+const almaPill = () => pill([ic('sparkles', 11), 'Registrato con Alma'], 'or');
 export const bang = () => h('span.cv-bang', { title: 'Incontro fatto senza note', role: 'img', 'aria-label': 'Incontro senza note' }, '!');
 
 // ── ultimi aggiornamenti (panoramica) ────────────────────────────────────────
@@ -43,7 +45,7 @@ export async function timelineCard(base, { onOpenTab } = {}) {
   const draw = () => {
     const shown = items.filter(i => filter === 'all' || i.type === filter).slice(0, 12);
     fill(body, shown.length ? shown.map(i => listRow({
-      icon: kind[i.type][0], tone: i.missing ? 'rd' : kind[i.type][1], title: i.title || '(senza titolo)', after: i.missing ? bang() : i.auto ? autoPill() : null,
+      icon: kind[i.type][0], tone: i.missing ? 'rd' : kind[i.type][1], title: i.title || '(senza titolo)', after: i.missing ? bang() : i.registrato ? almaPill() : i.auto ? autoPill() : null,
       meta: i.type === 'share' ? dots([i.body && `«${i.body.length > 120 ? `${i.body.slice(0, 120)}…` : i.body}»`, fmtDate(String(i.date).slice(0, 10)), i.to ? null : i.opened ? 'aperta' : 'non ancora aperta'])
         : i.type === 'task' ? dots([`compito · ${fmtDate(String(i.date).slice(0, 10))}`, i.due && `entro il ${fmtDate(String(i.due).slice(0, 10))}`])
         : i.type === 'meeting' ? dots([`incontro · ${shortWhen({ start_at: i.date })}`, i.missing ? 'mancano le note' : i.notes ? `${i.notes} note` : null, viaText(i.via)])
@@ -291,7 +293,7 @@ function meetingsTabOld(box, base, { canWrite = true, people = [], onCount, labe
     if (!meetings.length) return fill(list, emptyState('calendar', 'Nessun incontro. Si collegano dal calendario qui accanto, con «Programma», oppure da soli quando un invitato ha un\'email del CRM.'));
     const months = [...new Set(meetings.map(m => monthOf(m.start_at)))];
     fill(list, months.map(mo => [sect(mo), meetings.filter(m => monthOf(m.start_at) === mo).map(m => listRow({
-      icon: 'calendar', tone: m.missing_notes ? 'rd' : 'or', title: m.subject, after: [m.missing_notes ? bang() : null, m.auto ? autoPill() : null],
+      icon: 'calendar', tone: m.missing_notes ? 'rd' : 'or', title: m.subject, after: [m.missing_notes ? bang() : null, m.registrato ? almaPill() : m.auto ? autoPill() : null],
       meta: dots([shortWhen(m), m.location, m.attendees?.length ? m.attendees.map(a => a.name || a.address).slice(0, 3).join(', ') : '', m.note_count ? `${m.note_count} note` : '', viaText(m.via)]),
       onClick: () => openCrmMeeting(m.id, reload),
       actions: [m.missing_notes ? h('button.btn.btn-primary.btn-sm', { type: 'button', on: { click: () => openCrmMeeting(m.id, reload) } }, 'Scrivi la nota')
