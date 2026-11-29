@@ -449,3 +449,13 @@
   .post-site-name { color: var(--a2-ink); text-decoration: none; }
   .post-site-diario { font-size: 13px; font-weight: 500; color: var(--a2-orange-d); text-decoration: none; white-space: nowrap; }
 }
+
+/* Fiere dal telefono (ALM2-109, canvas V19-7): riga «Sei a …» e pillola «Fiere» */
+.a3-pill-fiere { display: inline-flex; align-items: center; gap: 6px; border-color: var(--cv-orange); color: var(--cv-or-ink); background: var(--cv-or-t); }
+.a3-fair { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 18px; background: var(--cv-or-t); border: 1px solid var(--cv-or-mid); margin: 4px 0 10px; }
+.a3-fair-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: var(--cv-or-ink); text-decoration: none; min-height: 44px; }
+.a3-fair-t { display: grid; gap: 2px; min-width: 0; }
+.a3-fair-t b { color: var(--cv-ink); font-size: 15px; overflow-wrap: anywhere; }
+.a3-fair-t small { color: var(--cv-text-2); font-size: 12.5px; }
+.a3-fair-ticket { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--cv-card); color: var(--cv-or-ink); font-size: 13px; font-weight: 500; text-decoration: none; }
+.a3-fair.compact { margin: 0 0 12px; }

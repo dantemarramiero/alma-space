@@ -256,6 +256,17 @@ function stepRow(st, reload) {
     st.late ? h('span.a3-due.red', itDay(st.due_date)) : tel);
 }
 
+// ── fiera in corso (ALM2-109, V19-4 e V19-7): «Sei a …», tocca per aprirla; il biglietto d'ingresso se c'è ──────────
+function fairToday(box, { compact = false } = {}) {
+  get('/api/crm/fiere/oggi', { quiet: true }).then(r => {
+    if (!r?.fair) return;
+    fill(box, h('div.a3-fair', { class: compact ? 'compact' : '' },
+      h('a.a3-fair-main', { href: `#/crm/fiere/${r.fair.id}` }, ic('landmark', 22),
+        h('span.a3-fair-t', h('b', `Sei a ${r.fair.name}`), h('small', compact ? 'Chi inquadra il QR va nei contatti della fiera' : 'Tocca per aprire la fiera'))),
+      r.ticket ? h('a.a3-fair-ticket', { href: `/api/crm/fiere/biglietti/${r.ticket.id}`, target: '_blank', rel: 'noopener' }, ic('ticket', 16), 'Biglietto') : null));
+  }).catch(() => {});
+}
+
 export async function crmHome(view, params) {
   if (!store.me.crm) {
     fill(view, h('div.a3-page', h('header.a3-head', h('h1.a3-title', 'CRM'), meBtn()),
@@ -315,13 +326,17 @@ export async function crmHome(view, params) {
   q.addEventListener('input', search);
 
   const pill = (key, label) => h('a.a3-pill', { href: key === 'persone' ? '#/crm' : `#/crm?vista=${key}`, class: tab === key ? 'on' : '', 'aria-current': tab === key ? 'page' : null }, label);
+  const fairRow = h('div'); // ALM2-109 (V19-7): nei giorni di fiera di chi ci va
+  fairToday(fairRow);
   fill(view, h('div.a3-page.a3-crm',
     h('header.a3-head', h('h1.a3-title', 'CRM'), h('div.a3-head-r', meBtn())),
     h('label.a3-search', ic('search', 20), q, mic),
+    fairRow,
     h('div.a3-grid2',
       h('a.a3-act.dark', { href: '#/crm/scansiona' }, ic('scan-line', 20), 'Scansiona biglietto'),
       h('button.a3-act', { type: 'button', on: { click: () => contactSheet() } }, ic('user-plus', 20), 'Nuovo contatto')),
-    h('nav.a3-pills', { 'aria-label': 'Elenco' }, pill('persone', 'Persone'), pill('aziende', 'Aziende'), pill('lead', 'Lead'), pill('passi', 'I miei passi')),
+    h('nav.a3-pills', { 'aria-label': 'Elenco' }, pill('persone', 'Persone'), pill('aziende', 'Aziende'), pill('lead', 'Lead'),
+      h('a.a3-pill.a3-pill-fiere', { href: '#/crm/fiere' }, ic('landmark', 15), 'Fiere'), pill('passi', 'I miei passi')),
     list));
   await draw();
 }
@@ -758,6 +773,7 @@ export async function mioBiglietto(view) {
   fill(view, h('div.a3-page.a3-mio',
     h('header.a3-bar.light', h('button.a3-cam-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => document.getElementById('back')?.click() } }, ic('x', 22)),
       h('strong', 'Il mio biglietto'), h('a.a3-textbtn.light', { href: '#/biglietto?modifica=1' }, 'Modifica')),
+    store.me.crm ? (() => { const b = h('div'); fairToday(b, { compact: true }); return b; })() : null,
     h('div.a3-mio-card',
       h('div.a3-mio-who', avatar(store.me, 54), h('div', h('strong', d.profile.name), h('span', role))),
       qr,

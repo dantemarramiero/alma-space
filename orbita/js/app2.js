@@ -546,6 +546,7 @@ export function esploraView(view) {
     h('nav.a2-card.a2-lines',
       store.me.energy ? line('#/energy/vicino', 'Alma Energy', 'zap') : null,
       store.me.crm ? line('#/crm/lead', 'CRM', 'contact') : null,
+      store.me.crm ? line('#/crm/fiere', 'Fiere', 'landmark') : null, // ALM2-109 (V19-7)
       store.me.posta_voce ? line('#/posta-voce', 'Posta in macchina', 'car') : null,
       line('#/biglietto', 'Il mio biglietto', 'qr-code'),
       line('#/strategy/a3', 'I miei A3 e obiettivi', 'file-text'),
