@@ -116,8 +116,6 @@ export async function fotoPage(view) {
   const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
   const leave = () => { stop(); document.body.classList.remove('a3-dark'); };
   const state = { sites: [], site: null, shots: [] };
-  const video = h('video.a3-cam-video', { autoplay: true, playsInline: true, muted: true });
-  video.setAttribute('playsinline', '');
   const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const native = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
   const chip = h('button.a3-cam-chip', { type: 'button', on: { click: () => chooseSite(() => drawChip()) } });
@@ -144,11 +142,8 @@ export async function fotoPage(view) {
   };
   pick.addEventListener('change', () => { fromFiles(pick.files); pick.value = ''; });
   native.addEventListener('change', () => { fromFiles(native.files); native.value = ''; });
-  const shoot = () => {
-    if (!video.videoWidth) { native.click(); return; }
-    state.shots.push(shrink(video, video.videoWidth, video.videoHeight));
-    publishStep();
-  };
+  // ALM2-113: la foto la fa la fotocamera del telefono (niente «Consenti?» dell'iPhone a ogni foto)
+  const shoot = () => native.click();
 
   function chooseSite(after) {
     const close = sheet(h('div.a3-form',
@@ -210,7 +205,9 @@ export async function fotoPage(view) {
 
   fill(view, h('div.a3-cam',
     h('header.a3-cam-top', h('a.a3-cam-round', { href: '#/benvenuto', 'aria-label': 'Chiudi', on: { click: leave } }, ic('x', 22)), chip, h('span', { style: { width: '44px' } })),
-    h('div.a3-cam-view', video, h('span.a3-cam-hint', 'Il cantiere lo trova il telefono: se è un altro, toccalo in alto')),
+    h('button.a3-cam-view.a3-cam-native', { type: 'button', on: { click: shoot } },
+      h('span.a3-cam-native-ico.big', ic('camera', 38)),
+      h('span.a3-cam-native-t', h('strong', 'Tocca per fotografare'), h('span', 'Si apre la fotocamera del telefono. Il cantiere lo trova il telefono: se è un altro, toccalo in alto.'))),
     h('div.a3-cam-bottom',
       h('button.a3-cam-side', { type: 'button', on: { click: () => pick.click() } }, ic('image', 22), 'Galleria'),
       h('button.a3-shutter', { type: 'button', 'aria-label': 'Scatta la foto', on: { click: shoot } }, h('span')),
@@ -224,12 +221,6 @@ export async function fotoPage(view) {
     pos = await where();
     if (pos) { const d = await nearbySites(pos); state.sites = d.cantieri; if (d.here) state.site = d.cantieri.find(c => c.id === d.here); else if (!state.site) state.site = d.cantieri[0]; drawChip(); }
   })();
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-    video.srcObject = stream;
-  } catch {
-    fill(view.querySelector('.a3-cam-view'), h('button.a3-cam-fallback', { type: 'button', on: { click: () => native.click() } }, ic('camera', 34), 'Tocca per fotografare'));
-  }
   return leave;
 }
 

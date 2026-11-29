@@ -10,6 +10,7 @@ import { get, post, put, patch, del } from './api.js';
 import { icon } from './icons.js';
 import { pill, toggle, seg, emptyState, settingsCrumb } from './crm-v2.js';
 import { openVoice, voiceSupported } from './alma-voce.js';
+import { getMic, releaseMic } from './microfono.js';
 
 const ic = (name, size = 16) => icon(name, { size });
 const ava = (size = 36) => h('span.al-ava', { style: { width: `${size}px`, height: `${size}px` }, 'aria-hidden': 'true' }, ic('sparkles', Math.round(size / 2)));
@@ -290,7 +291,7 @@ export function createChat(opts = {}) {
     if (rec && rec.state === 'recording') return stopRec();
     if (busy) return;
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast('Per dettare serve il permesso del microfono.'); return; }
+    try { stream = await getMic(); } catch { toast('Per dettare serve il permesso del microfono.'); return; } // ALM2-113: chiesto una volta per sessione
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
     const chunks = [];
     rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -298,7 +299,7 @@ export function createChat(opts = {}) {
     const tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); micTime.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · tocca per mandare`; if (s >= 120) stopRec(); }, 250);
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
-      clearInterval(tick); stream.getTracks().forEach(t => t.stop());
+      clearInterval(tick); releaseMic();
       micBtn.classList.remove('rec'); micTime.hidden = false; micTime.textContent = 'Trascrivo…';
       const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
       const secondi = Math.max(1, Math.round((Date.now() - t0) / 1000));

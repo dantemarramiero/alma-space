@@ -5,6 +5,7 @@
 // temporanea (/voce/collega: il browser non la vede), misura tempo e costo (battito ogni 15 s) ed esegue ricerche e
 // proposte con la tua sessione (/voce/strumento). Una proposta si salva solo con un «sì» controllato o con Conferma.
 import { icon } from './icons.js';
+import { getMic, releaseMic } from './microfono.js';
 
 const API = '/api/alma';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -233,8 +234,8 @@ export function openVoice(opts = {}) {
     if (st.closed) { post('/voce/fine', { conversation_id: sess.conversation_id }).catch(() => {}); return; }
     st.conv = sess.conversation_id; st.maxSec = sess.max_seconds || 900;
     clockTick();
-    try { st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { return fail('Il microfono non è permesso: attivalo nelle impostazioni del browser per questo sito.'); }
-    if (st.closed) { st.mic.getTracks().forEach(t => t.stop()); return; }
+    try { st.mic = await getMic(); } catch { return fail('Il microfono non è permesso: attivalo nelle impostazioni del browser per questo sito.'); }
+    if (st.closed) { releaseMic(); st.mic = null; return; }
     const pc = st.pc = new RTCPeerConnection();
     st.audio = new Audio(); st.audio.autoplay = true; st.audio.muted = !st.spkOn;
     pc.ontrack = e => { st.remote = e.streams[0]; st.audio.srcObject = e.streams[0]; st.audio.play().catch(() => {}); };
@@ -264,7 +265,7 @@ export function openVoice(opts = {}) {
     try { st.dc && st.dc.close(); } catch { /* chiuso */ }
     try { st.pc && st.pc.close(); } catch { /* chiuso */ }
     st.dc = null; st.pc = null;
-    if (st.mic) { st.mic.getTracks().forEach(t => t.stop()); st.mic = null; }
+    if (st.mic) { releaseMic(); st.mic = null; } // ALM2-113: resta pronto per 5 minuti
     if (st.audio) { st.audio.pause(); st.audio.srcObject = null; }
     if (st.ctx) { st.ctx.close().catch(() => {}); st.ctx = null; }
     if (st.conv && !st.finished) { st.finished = true; post('/voce/fine', { conversation_id: st.conv }).catch(() => {}); }

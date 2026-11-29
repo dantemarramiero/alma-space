@@ -9,7 +9,8 @@ import { store, userById, firstName, activeProjects } from './store.js';
 import { icon } from './icons.js';
 import { homeView } from './feed.js';
 import { fotoButton, siteStories } from './cantieri.js';
-import { PLACES, savedDove, saveDove, savedToday, shrink, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
+import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
+import { getMic, releaseMic } from './microfono.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -54,14 +55,14 @@ export function voiceButton({ onText, label = 'Tocca e parla', big = false }) {
   btn.addEventListener('click', async () => {
     if (rec && rec.state === 'recording') { rec.stop(); return; }
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast('Per dettare serve il permesso del microfono.', 'err'); return; }
+    try { stream = await getMic(); } catch { toast('Per dettare serve il permesso del microfono.', 'err'); return; } // ALM2-113: chiesto una volta per sessione
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
     const chunks = [];
     rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const t0 = Date.now();
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop());
+      releaseMic();
       btn.classList.remove('rec');
       txt.textContent = 'Trascrivo…';
       const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
@@ -662,39 +663,20 @@ export async function scanPage(view, params) {
     stop();
     shots = [];
     document.body.classList.add('a3-dark');
-    const video = h('video.a3-cam-video', { autoplay: true, playsInline: true, muted: true });
-    video.setAttribute('playsinline', '');
-    const flashBtn = h('button.a3-cam-round', { type: 'button', 'aria-label': 'Flash', style: { visibility: 'hidden' } }, ic('flash', 22));
-    let torch = false;
-    flashBtn.addEventListener('click', async () => {
-      torch = !torch;
-      try { await stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch }] }); flashBtn.classList.toggle('on', torch); } catch { flashBtn.style.visibility = 'hidden'; }
-    });
-    const shoot = () => {
-      if (!video.videoWidth) { native.click(); return; }
-      shots.push(shrink(video, video.videoWidth, video.videoHeight));
-      quick();
-    };
+    // ALM2-113 (canvas del 29/11/2026): niente mirino dentro l'app, che sull'iPhone chiede il permesso a ogni foto.
+    // Si apre la fotocamera del telefono (input con capture), che non chiede mai niente; poi si torna qui.
     const n = savedToday(), dove = savedDove();
     fill(view, h('div.a3-cam',
       h('header.a3-cam-top', h('a.a3-cam-round', { href: '#/crm', 'aria-label': 'Chiudi' }, ic('x', 22)),
-        n ? h('span.a3-cam-count', `${dove ? `${dove} · ` : ''}${n === 1 ? '1 salvato oggi' : `${n} salvati oggi`}`) : h('strong', 'Inquadra il biglietto'), flashBtn),
-      h('div.a3-cam-view', video, h('div.a3-cam-frame', h('i'), h('i'), h('i'), h('i')), h('span.a3-cam-hint', 'Scatta e basta: Alma compila la scheda da sola')),
+        n ? h('span.a3-cam-count', `${dove ? `${dove} · ` : ''}${n === 1 ? '1 salvato oggi' : `${n} salvati oggi`}`) : h('strong', 'Biglietto da visita'), h('span', { style: { width: '44px' } })),
+      h('button.a3-cam-view.a3-cam-native', { type: 'button', on: { click: () => native.click() } },
+        h('span.a3-cam-frame', h('i'), h('i'), h('i'), h('i'), h('span.a3-cam-native-ico', ic('camera', 32))),
+        h('span.a3-cam-native-t', h('strong', 'Tocca per fotografare'), h('span', 'Si apre la fotocamera del telefono: scatta e premi «Usa foto». Alma compila la scheda da sola.'))),
       h('div.a3-cam-bottom',
         h('button.a3-cam-side', { type: 'button', on: { click: () => pick.click() } }, ic('image', 22), 'Galleria'),
-        h('button.a3-shutter', { type: 'button', 'aria-label': 'Scatta la foto', on: { click: shoot } }, h('span')),
+        h('button.a3-shutter', { type: 'button', 'aria-label': 'Apri la fotocamera', on: { click: () => native.click() } }, h('span')),
         h('button.a3-cam-side', { type: 'button', on: { click: () => { leave(); contactSheet(); } } }, ic('pencil', 22), 'A mano')),
       pick, native));
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-      if (!alive) { stop(); return; }
-      video.srcObject = stream;
-      const caps = stream.getVideoTracks()[0].getCapabilities?.() || {};
-      flashBtn.style.visibility = caps.torch ? 'visible' : 'hidden';
-    } catch {
-      // niente fotocamera dal browser (permesso negato, iPhone vecchio…): si usa la fotocamera del telefono
-      fill(view.querySelector('.a3-cam-view'), h('button.a3-cam-fallback', { type: 'button', on: { click: () => native.click() } }, ic('camera', 34), 'Tocca per fotografare il biglietto'));
-    }
   }
 
   // dopo la foto: scheletro e «Dove vi siete conosciuti?» mentre Alma legge, poi le schede

@@ -449,3 +449,15 @@
   .post-site-name { color: var(--a2-ink); text-decoration: none; }
   .post-site-diario { font-size: 13px; font-weight: 500; color: var(--a2-orange-d); text-decoration: none; white-space: nowrap; }
 }
+
+/* ALM2-113: al posto del mirino, un grande pulsante che apre la fotocamera del telefono (niente permesso a ogni foto) */
+@media (max-width: 760px) {
+  .a3-cam-native { border: 0; width: 100%; color: #fff; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 32px; }
+  .a3-cam-native .a3-cam-frame { display: grid; place-items: center; }
+  .a3-cam-native-ico { width: 72px; height: 72px; border-radius: 36px; background: #FF8A26; color: #fff; display: grid; place-items: center; }
+  .a3-cam-native-ico.big { width: 88px; height: 88px; border-radius: 44px; }
+  .a3-cam-native-t { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .a3-cam-native-t strong { font-size: 18px; }
+  .a3-cam-native-t span { font-size: 14px; line-height: 20px; color: #EFEFEF; max-width: 300px; }
+  .a3-cam-native:active .a3-cam-native-ico { transform: scale(.94); }
+}

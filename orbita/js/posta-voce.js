@@ -6,6 +6,7 @@ import { h, fill } from './ui.js';
 import { get, post } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
+import { getMic, releaseMic } from './microfono.js';
 
 const API = '/api/posta-voce';
 const ic = (n, size = 22) => icon(n, { size });
@@ -204,7 +205,7 @@ export async function postaVocePage(view) {
       clearTimeout(st.endT);
       try { st.dc && st.dc.close(); } catch { /* chiuso */ }
       try { st.pc && st.pc.close(); } catch { /* chiuso */ }
-      if (st.mic) st.mic.getTracks().forEach(t => t.stop());
+      if (st.mic) { releaseMic(); st.mic = null; } // ALM2-113: resta pronto per 5 minuti
       if (st.audio) { st.audio.pause(); st.audio.srcObject = null; }
       st.wake?.release?.().catch(() => {});
       if (leaving) post(`${API}/fine`, {}).catch(() => {});
@@ -213,8 +214,8 @@ export async function postaVocePage(view) {
       frame(); show('connect');
       try { st.wake = await navigator.wakeLock?.request('screen'); } catch { /* lo schermo può spegnersi */ }
       try { await post(`${API}/sessione`, {}); } catch (e) { st.mode = 'error'; st.sub = e.message; render(); return; }
-      try { st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { st.mode = 'error'; st.sub = 'Il microfono non è permesso: attivalo per questo sito.'; render(); return; }
-      if (st.closed) { st.mic.getTracks().forEach(t => t.stop()); return; }
+      try { st.mic = await getMic(); } catch { st.mode = 'error'; st.sub = 'Il microfono non è permesso: attivalo per questo sito.'; render(); return; }
+      if (st.closed) { releaseMic(); st.mic = null; return; }
       const pc = st.pc = new RTCPeerConnection();
       st.audio = new Audio(); st.audio.autoplay = true;
       pc.ontrack = e => { st.audio.srcObject = e.streams[0]; st.audio.play().catch(() => {}); };
