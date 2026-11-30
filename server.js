@@ -74,6 +74,7 @@ const { createCrmSync } = require('./lib/crm-sync');
 const { registerStrategy } = require('./routes/strategy');
 const { registerPerformance } = require('./routes/performance');
 const { registerIdeas } = require('./routes/ideas');
+const { registerEventi, createEventReminders } = require('./routes/eventi');
 const { registerWelcome } = require('./routes/welcome');
 const { createEnergyAccess } = require('./lib/energy');
 const { createEnergyReminders } = require('./lib/energy-reminders');
@@ -325,6 +326,8 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerStrategy(app, deps); // Alma Strategy: Hoshin Kanri (vista d'insieme, Gestione, A3)
   registerPerformance(app, deps); // Alma Strategy: performance management (scheda, obiettivi, team, mansionario)
   registerIdeas(app, deps); // Alma Agorà: Laboratorio delle idee e pagina di benvenuto
+  registerEventi(app, deps); // Alma Agorà: Eventi interni con adesioni, promemoria e foto (ALM2-102)
+  deps.eventReminders = createEventReminders(deps);
   registerWelcome(app, deps); // Alma Agorà: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)
   registerAlerts(app, deps); // preferenze delle notifiche e telefoni iscritti
   // Alma, l'assistente (nei test il Claude è finto: assistantClient); la modalità finta solo con DEV_LOGIN
@@ -351,15 +354,16 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
     res.status(status).send(message);
   });
 
-  return { app, db, auth, live, audit, alma, gov, digest: deps.digest, fleet: deps.fleet, energyReminders: deps.energyReminders, energyScreening: deps.energyScreening, crmSync: deps.crmSync };
+  return { app, db, auth, live, audit, alma, gov, digest: deps.digest, fleet: deps.fleet, energyReminders: deps.energyReminders, eventReminders: deps.eventReminders, energyScreening: deps.energyScreening, crmSync: deps.crmSync };
 }
 
 if (require.main === module) {
   (async () => {
     const config = readConfig();
-    const { app, db, auth, audit, gov, live, digest, fleet, energyReminders, energyScreening, crmSync } = await createApp(config);
+    const { app, db, auth, audit, gov, live, digest, fleet, energyReminders, eventReminders, energyScreening, crmSync } = await createApp(config);
     crmSync.start(); // ogni 15 minuti i calendari (incontri con i contatti del CRM), ogni 5 gli incontri finiti senza note
     digest.start();
+    eventReminders.start(); // ogni 15 minuti, di giorno: promemoria degli eventi di Alma Agorà (ALM2-102)
     energyReminders.start(); // ogni 5 minuti, di giorno: scadenze delle opportunità di Alma Energy
     energyScreening.start().catch(err => console.warn('[energy] screening non ripartito', err.message)); // giri in coda dopo un riavvio
     app.locals.hqseScheduler?.start(); // HQSE (ALM2-104): giro delle scadenze una volta al giorno, feriali dalle 7

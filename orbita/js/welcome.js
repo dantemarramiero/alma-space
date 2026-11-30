@@ -169,24 +169,16 @@ export async function welcomeView(view) {
     list.length ? face(list[0]) : iconIn(mini, 'var(--rf-soft, #F1EFEB)', 'var(--muted)'),
     { ring: list.length ? 'var(--orange)' : '#E0DDD8', badge: list.length > 1 ? list.length : null, mini: list.length ? icon(mini, { size: 14 }) : null,
       onClick: () => storyModal(label, list.map(p => personRow(p, note(p)))) });
-  const eventsList = () => home.events.map(e => h('div.wl-event', h('span.wl-day', h('strong', e.starts_on.slice(8, 10)), h('small', MONTHS_SHORT[Number(e.starts_on.slice(5, 7)) - 1])),
-    h('span', h('strong', e.title), e.place ? h('small', e.place) : null),
-    home.can_admin ? h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: async () => { await del(`/api/welcome/events/${e.id}`); toast('Evento tolto'); reload(); } } }, 'Togli') : null));
-  const addEvent = () => {
-    const t = h('input.input', { maxlength: 160, placeholder: 'Es. Formazione sicurezza' });
-    const dt = h('input.input', { type: 'date' });
-    const pl = h('input.input', { maxlength: 160, placeholder: 'Facoltativo' });
-    const m = modal({ title: 'Nuovo evento aziendale', body: [h('label.field', h('span', 'Titolo'), t), h('label.field', h('span', 'Data'), dt), h('label.field', h('span', 'Luogo'), pl)],
-      actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
-        h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post('/api/welcome/events', { title: t.value, starts_on: dt.value, place: pl.value }); m.close(); toast('Evento aggiunto'); reload(); } } }, 'Aggiungi')] });
-  };
+  // gli eventi si aprono nella pagina Eventi (ALM2-102): adesioni, promemoria, foto; lì si creano e si tolgono
+  const eventsList = () => home.events.map(e => h('a.wl-event', { href: `#/eventi/${e.id}` }, h('span.wl-day', h('strong', e.starts_on.slice(8, 10)), h('small', MONTHS_SHORT[Number(e.starts_on.slice(5, 7)) - 1])),
+    h('span', h('strong', e.title), e.place ? h('small', e.place) : null)));
   const pillars = hk?.pillars || [];
   const stories = h('nav.card.wl-stories', { 'aria-label': 'In evidenza' },
     peopleStory('Nuovi arrivi', ppl.arrivals, 'sprout', p => `Arrivato il ${itDate(p.hired_on)}${p.job_title ? ` · ${p.job_title}` : ''}`),
     peopleStory('Compleanni', ppl.birthdays, 'cake', p => `Compie gli anni ${inDays(p.in_days)}`),
     peopleStory('Anniversari', ppl.anniversaries, 'star', p => `${plural(p.years, 'anno', 'anni')} in azienda ${inDays(p.in_days)}`),
     story('Eventi', iconIn('calendar', '#E9F1FB', '#24658C'), { ring: '#4E9FCF', badge: home.events.length || null,
-      onClick: () => storyModal('Prossimi eventi', eventsList(), home.can_admin ? h('button.btn.btn-sm', { type: 'button', on: { click: addEvent } }, icon('plus', { size: 14 }), 'Aggiungi evento') : null) }),
+      onClick: () => { location.hash = '#/eventi'; } }),
     story('Laboratorio idee', iconIn('lightbulb', '#F3E6F2', '#8A3A83'), { ring: '#BF62B6', badge: home.ideas.month || null, onClick: () => { location.hash = '#/idee'; } }),
     story('Grazie a…', iconIn('heart', '#E7F5EC', '#1F6A41'), { ring: '#2E8B57', badge: home.grazie.length || null,
       onClick: () => storyModal('Grazie a…', home.grazie.map(g => h('button.wl-person', { type: 'button', on: { click: () => openPost(g.id) } }, avatar(userById(g.author_id) || { name: '?' }, 40),
@@ -283,8 +275,7 @@ export async function welcomeView(view) {
       h('a.wl-kv', { href: '#/it/strumenti' }, h('span', 'Richieste IT in corso'), itWaiting)));
 
   const eventsBox = home.events.length ? h('section.card.wl-box',
-    h('div.spread', h('h2', 'Prossimi eventi'), h('button.link-btn.small', { type: 'button', on: { click: () => storyModal('Prossimi eventi', eventsList(),
-      home.can_admin ? h('button.btn.btn-sm', { type: 'button', on: { click: addEvent } }, icon('plus', { size: 14 }), 'Aggiungi evento') : null) } }, 'Tutti')),
+    h('div.spread', h('h2', 'Prossimi eventi'), h('a.link-btn.small', { href: '#/eventi' }, 'Tutti')),
     eventsList().slice(0, 3)) : null;
 
   const pollBox = h('section.card.wl-box');

@@ -100,7 +100,8 @@ export function agoraView(view, params) {
   const today = h('a.a3-oggi', { href: '#/compiti' }, h('span.a3-oggi-dot'), h('span.a3-oggi-t', '…'), h('span.a3-oggi-n'));
   const pills = h('nav.a3-pills.a3-sticky', { 'aria-label': 'Filtro' },
     AGORA_FILTERS.map(([k, l]) => h('a.a3-pill', { href: k ? `#/benvenuto?filtro=${k}` : '#/benvenuto', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l)),
-    h('a.a3-pill', { href: '#/persone' }, 'Persone'));
+    h('a.a3-pill', { href: '#/persone' }, 'Persone'),
+    h('a.a3-pill', { href: '#/eventi' }, 'Eventi')); // ALM2-102
   const top = h('div.a3-piazza');
   const col = view.querySelector('.feed-col');
   const stories = col?.querySelector('.stories, .stories-bar, .story-bar') || null;
@@ -133,8 +134,9 @@ export function agoraView(view, params) {
 
   // in evidenza, oggi in Almacis, sondaggio (solo su «Per te»)
   if (!filter) (async () => {
-    const [home, hk] = await Promise.all([
+    const [home, evs, hk] = await Promise.all([
       get('/api/welcome/home', { quiet: true }).catch(() => null),
+      get('/api/eventi', { quiet: true }).catch(() => null), // carta dell'evento con «Vengo / Non vengo» (ALM2-102, tavola F4)
       get(`/api/strategy?year=${new Date().getFullYear()}`, { quiet: true }).catch(() => null), // riga dell'Hoshin Kanri
     ]);
     if (!home || !top.isConnected) return;
@@ -177,16 +179,37 @@ export function agoraView(view, params) {
       ...(ppl.birthdays || []).map(p => card(p, 'Compleanno', 'or', when(p.in_days), p.in_days === 0 ? 'Fai gli auguri' : 'Scrivigli', p.in_days === 0 ? `Tanti auguri @${handle(p.id)}! ` : `@${handle(p.id)} `)),
       ...(ppl.arrivals || []).slice(0, 4).map(p => card(p, 'Benvenuto', 'gr', p.job_title || 'Nuovo in Almacis', 'Saluta', `Benvenuto in Almacis @${handle(p.id)}! `)),
       ...(ppl.anniversaries || []).map(p => card(p, `${p.years} ${p.years === 1 ? 'anno' : 'anni'}`, 'bl', p.in_days === 0 ? 'In Almacis da oggi' : `${when(p.in_days)} in Almacis`, 'Complimenti', `Complimenti @${handle(p.id)} per i ${p.years} anni in Almacis! `)),
-      ...(home.events || []).slice(0, 3).map(e => h('div.a3-pcard',
+      ...(home.events || []).slice(0, 3).map(e => h('a.a3-pcard', { href: `#/eventi/${e.id}` },
         h('div.a3-pcard-top', h('span.a3-ini.pu', ic('calendar', 18)), h('span.a3-tag.pu', 'Evento')),
         h('span.a3-pcard-t', h('strong', e.title), h('small', [e.starts_on === day ? 'Oggi' : itDay(e.starts_on), e.place].filter(Boolean).join(' · '))))),
     ];
     const anyToday = (ppl.birthdays || []).some(p => p.in_days === 0) || (ppl.anniversaries || []).some(p => p.in_days === 0);
     const people = cards.length ? h('section.a3-sec', h('span.a3-sec-t', anyToday ? 'OGGI IN ALMACIS' : 'QUESTA SETTIMANA IN ALMACIS'), h('div.a3-prow', cards)) : null;
     const poll = home.poll ? pollCard(home.poll) : null;
-    fill(top, hero, hoshinPulse(hk, todayISO()), people, poll);
+    fill(top, hero, await eventCard(evs).catch(() => null), hoshinPulse(hk, todayISO()), people, poll);
   })();
   return cleanup;
+}
+
+// evento in Agorà (ALM2-102, tavola F4): il più vicino a cui si può ancora rispondere, prima quelli senza risposta;
+// «Vengo / Non vengo» a un tocco. Il giorno dell'evento (o dopo, se ci sono foto) invita a caricare le foto.
+async function eventCard(evs) {
+  if (!Array.isArray(evs?.upcoming)) return null;
+  const open = evs.upcoming.filter(e => e.rsvp_open);
+  const e = open.find(x => x.my_answer === null) || open[0] || evs.upcoming.find(x => x.photos_open) || null;
+  if (!e) return null;
+  const { statusLine, rsvpButtons, uploadPhotos } = await import('./eventi.js');
+  const box = h('section.a3-card.a3-evcard');
+  const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
+  const draw = ev => fill(box,
+    kicker(ev.photos_open ? 'EVENTO · OGGI' : 'EVENTO', 'or'),
+    h('a.a3-evcard-top', { href: `#/eventi/${ev.id}` },
+      h('span.ev-day.or', h('b', String(Number(ev.starts_on.slice(8, 10)))), h('span', MESI[Number(ev.starts_on.slice(5, 7)) - 1])),
+      h('span', h('strong', ev.title), h('small', [ev.starts_time, ev.place].filter(Boolean).join(' · ')), h('small', statusLine(ev)))),
+    ev.rsvp_open ? rsvpButtons(ev, r => draw(r), { compact: true }) : null,
+    ev.photos_open ? h('button.a3-btn', { type: 'button', on: { click: () => uploadPhotos(ev, () => { location.hash = `#/eventi/${ev.id}`; }) } }, ic('camera', 16), 'Scatta o carica le tue foto') : null);
+  draw(e);
+  return box;
 }
 
 // sondaggio aperto: si vota con un tocco, poi le percentuali

@@ -539,6 +539,7 @@ export function esploraView(view) {
       tile('#/', 'Bacheca', 'layout-dashboard', '#FFF1E5', '#B54E0A'),
       tile('#/persone', 'Persone', 'users', '#E8F0F7', '#2F6FA3'),
       tile('#/idee', 'Idee', 'lightbulb', '#F3ECFA', '#6A4A96'),
+      tile('#/eventi', 'Eventi', 'calendar', '#E9F1FB', '#24658C'), // ALM2-102
       tile('#/strategy/hoshin', 'Strategy', 'target', '#2C2C2C', '#FFB27A'),
       tile('#/projects', 'Progetti', 'folder', '#E7F5EC', '#1F6A41'),
       tile('#/mezzi', 'Mezzi', 'car', '#F1EFEB', '#2C2C2C')),

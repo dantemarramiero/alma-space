@@ -1,0 +1,109 @@
+/* Alma Agorà · Eventi interni (ALM2-102, tavole F3/F4 approvate da Dante il 30/11/2026).
+   Elenco a sinistra (400 px) e scheda dell'evento a destra; card bianche 18 px, pulsanti 12 px, un solo arancione.
+   Colori dai token cv-* (crm-v2.css), ridefiniti per il tema scuro. */
+.ev-page { display: flex; gap: 24px; align-items: flex-start; }
+.ev-list { width: 400px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.ev-right { flex: 1; min-width: 0; }
+.ev-eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .08em; color: var(--cv-or-ink); }
+.ev-h1 { margin: 6px 0 4px; font-size: 28px; font-weight: 300; color: var(--cv-ink); }
+.ev-h1 b { font-weight: 700; }
+.ev-sub { margin: 0; font-size: 13.5px; color: var(--cv-muted); }
+.ev-new { height: 42px; justify-content: center; }
+.ev-sec { font-size: 12px; font-weight: 700; letter-spacing: .05em; color: var(--cv-muted); margin-top: 4px; }
+.ev-item { display: flex; gap: 12px; background: var(--cv-card); border-radius: 18px; padding: 14px 16px; border: 2px solid transparent; color: inherit; text-decoration: none; }
+.ev-item:hover { border-color: var(--cv-line-strong); }
+.ev-item.on { border-color: var(--cv-orange); }
+.ev-item-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ev-item-t b { font-size: 15px; color: var(--cv-ink); }
+.ev-item-t small { font-size: 12.5px; color: var(--cv-muted); }
+.ev-st { margin-top: 2px; }
+.ev-ok { color: var(--cv-gr); }
+.ev-todo { color: var(--cv-or-ink); font-weight: 500; }
+.ev-past { display: flex; justify-content: space-between; gap: 12px; background: var(--cv-card); border-radius: 18px; padding: 12px 16px; font-size: 14px; color: inherit; text-decoration: none; border: 2px solid transparent; }
+.ev-past.on { border-color: var(--cv-orange); }
+.ev-muted { color: var(--cv-muted); white-space: nowrap; }
+.ev-day { width: 48px; height: 48px; border-radius: 12px; background: var(--cv-soft); color: var(--cv-text); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; flex: none; }
+.ev-day b { font-size: 18px; }
+.ev-day span { font-size: 10px; letter-spacing: .04em; }
+.ev-day.or { background: var(--cv-or-t); color: var(--cv-or-ink); }
+.ev-day-l { width: 60px; height: 60px; border-radius: 16px; }
+.ev-day-l b { font-size: 22px; }
+.ev-day-l span { font-size: 11px; }
+
+.ev-detail { background: var(--cv-card); border-radius: 18px; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.ev-empty { align-items: center; text-align: center; color: var(--cv-muted); padding: 48px 26px; }
+.ev-head { display: flex; gap: 16px; align-items: flex-start; }
+.ev-head-t { flex: 1; min-width: 0; }
+.ev-head h2 { margin: 0; font-size: 24px; color: var(--cv-ink); overflow-wrap: anywhere; }
+.ev-meta { font-size: 14px; color: var(--cv-text-2); margin-top: 4px; }
+.ev-meta::first-letter { text-transform: uppercase; }
+.ev-descr { margin: 8px 0 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-tools { display: flex; gap: 6px; flex: none; }
+.ev-rsvp { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: var(--cv-bg); }
+.ev-rsvp-t { flex: 1; min-width: 200px; font-size: 14px; color: var(--cv-ink); }
+.ev-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.ev-btn { height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--cv-line-strong); background: var(--cv-card); color: var(--cv-text); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ev-btn:hover { border-color: var(--cv-muted); }
+.ev-btn.on { background: var(--cv-soft); border-color: var(--cv-ink); color: var(--cv-ink); font-weight: 500; }
+.ev-btn.ev-yes { background: var(--cv-gr); border-color: var(--cv-gr); color: var(--cv-card); font-weight: 500; padding: 0 18px; }
+.ev-btn.ev-yes.on { box-shadow: 0 0 0 3px var(--cv-gr-line); }
+.ev-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ev-box { border: 1px solid var(--cv-line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ev-box-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ev-box-h b { font-size: 15px; color: var(--cv-ink); }
+.ev-link { font-size: 13px; color: var(--cv-or-ink); text-decoration: none; align-self: flex-start; }
+.ev-faces { display: flex; flex-wrap: wrap; gap: 4px; }
+.ev-more { height: 30px; padding: 0 10px; border-radius: 15px; background: var(--cv-soft); font-size: 12px; display: inline-flex; align-items: center; }
+.ev-small { font-size: 13px; color: var(--cv-muted); }
+.ev-hint { font-size: 12.5px; color: var(--cv-muted); margin: 0; }
+.ev-rem { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.ev-rem b { text-align: right; }
+.ev-upload { height: 36px; padding: 0 14px; border-radius: 12px; border: 1px dashed var(--cv-check); background: var(--cv-card); color: var(--cv-text); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex: none; }
+.ev-upload:hover { border-color: var(--cv-or-ink); color: var(--cv-or-ink); }
+.ev-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.ev-grid-all { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.ev-thumb { aspect-ratio: 1; border-radius: 10px; background: var(--cv-soft); border: 0; padding: 0; overflow: hidden; cursor: pointer; }
+.ev-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ev-thumb-more { font-size: 13px; color: var(--cv-text-2); }
+.ev-photo-big { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; border-radius: 12px; }
+.ev-back { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--cv-or-ink); text-decoration: none; }
+.ev-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ev-people-b { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ev-lbl { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--cv-muted); text-transform: uppercase; }
+.ev-person { display: flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
+.ev-person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-person small { margin-left: auto; color: var(--cv-muted); }
+.ev-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 12px; }
+.ev-form-sec { font-size: 12px; font-weight: 700; letter-spacing: .05em; color: var(--cv-muted); text-transform: uppercase; margin-top: 6px; }
+.ev-check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+small.ev-hint { display: block; margin-top: 4px; }
+
+/* carta dell'evento in Agorà sul telefono (tavola F4) */
+.a3-evcard { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.a3-evcard-top { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
+.a3-evcard-top > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.a3-evcard-top strong { font-size: 15px; }
+.a3-evcard-top small { font-size: 12.5px; color: var(--cv-muted); }
+.a3-evcard .ev-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.a3-evcard .ev-btn { justify-content: center; }
+
+@media (max-width: 1100px) {
+  .ev-list { width: 330px; }
+  .ev-two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .ev-page { display: block; }
+  .ev-list { width: auto; }
+  .ev-m-list .ev-right, .ev-m-detail .ev-list { display: none; }
+  .ev-detail { padding: 16px; gap: 14px; }
+  .ev-head h2 { font-size: 20px; }
+  .ev-head { flex-wrap: wrap; }
+  .ev-tools { width: 100%; }
+  .ev-rsvp-t { min-width: 0; flex-basis: 100%; }
+  .ev-btns { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; }
+  .ev-btn { justify-content: center; padding: 0 8px; }
+  .ev-two { grid-template-columns: minmax(0, 1fr); }
+  .ev-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ev-people { grid-template-columns: minmax(0, 1fr); }
+  .ev-form-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+}
