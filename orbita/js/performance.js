@@ -9,7 +9,19 @@ import { store, userById } from './store.js';
 import { icon } from './icons.js';
 import { VERSI, parseTarget, targetOf, computedAchievement, achievementOf, pillarSummary } from './pm-calc.js';
 
-const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma Strategy · Performance management 2026'), h('h1', title)), right || null);
+// ALM2-120 · anno scelto: resta lo stesso passando tra Obiettivi, Scheda e Dashboard team (vuoto = anno in corso)
+const YEAR_KEY = 'alma.pmYear';
+const pmYear = { get: () => { try { return Number(sessionStorage.getItem(YEAR_KEY)) || null; } catch { return null; } },
+  set: y => { try { if (y) sessionStorage.setItem(YEAR_KEY, String(y)); else sessionStorage.removeItem(YEAR_KEY); } catch { /* niente */ } } };
+const yq = (sep = '&') => (pmYear.get() ? `${sep}year=${pmYear.get()}` : '');
+let shownYear = null;
+const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', `Alma Strategy · Performance management${shownYear ? ` ${shownYear}` : ''}`), h('h1', title)), right || null);
+// selettore dell'anno: anni con obiettivi, anno in corso e prossimo
+function yearPicker(d, onChange) {
+  const label = y => (y === d.current ? `${y} · in corso` : y > d.current ? `${y} · prossimo` : `${y} · chiuso`);
+  return h('label.pm-pick', h('span', 'Anno'), h('select.hk-in.pm-picker.pm-year', { 'aria-label': 'Anno', on: { change: e => { const y = Number(e.target.value); pmYear.set(y === d.current ? null : y); onChange(); } } },
+    (d.years || [d.year]).map(y => h('option', { value: y, selected: y === d.year }, label(y)))));
+}
 const flash = () => {
   const el = document.getElementById('hk-saved');
   if (!el) return;
@@ -48,21 +60,23 @@ export async function performanceView(container, page, arg) {
 
 // ═══ La mia scheda ═════════════════════════════════════════════════════════════════════════════
 async function schedaPage(container, userId) {
-  const d = await get(`/api/pm/person?user=${userId}`);
+  const d = await get(`/api/pm/person?user=${userId}${yq()}`);
+  shownYear = d.year;
   const { user, role, review, rights } = d;
   const mine = rights.self;
+  const yearRO = d.closed && !rights.admin; // anno chiuso: si guarda soltanto
   const reload = () => schedaPage(container, userId);
   const rst = ROLE_ST[role?.status || 'missing'];
   const rv = REVIEW[review.status];
 
   const scoreRow = (name, { manager = true } = {}) => {
     const s = review.self_scores[name], m = review.manager_scores[name];
-    const canSelf = mine && review.status === 'self';
-    const canMgr = (rights.manager || rights.admin) && review.status !== 'closed';
+    const canSelf = mine && review.status === 'self' && !yearRO;
+    const canMgr = (rights.manager || rights.admin) && review.status !== 'closed' && !yearRO;
     const dots = (val, can, key) => h('span.pm-dots', { role: 'group', 'aria-label': `${name}, ${key === 'self_scores' ? 'autovalutazione' : 'responsabile'}` },
       [1, 2, 3, 4, 5].map(n => h('button.pm-dot', { type: 'button', disabled: !can, 'aria-pressed': String(val === n), title: String(n),
         class: `${val >= n ? 'on' : ''} ${key === 'manager_scores' ? 'mgr' : ''}`,
-        on: { click: async () => { const next = { ...review[key], [name]: val === n ? null : n }; if (next[name] === null) delete next[name]; await patch(`/api/pm/reviews/${userId}`, { [key]: next }); review[key] = next; flash(); drawSkills(); } } })));
+        on: { click: async () => { const next = { ...review[key], [name]: val === n ? null : n }; if (next[name] === null) delete next[name]; await patch(`/api/pm/reviews/${userId}?year=${d.year}`, { [key]: next }); review[key] = next; flash(); drawSkills(); } } })));
     const gap = s && m ? m - s : null;
     return h('div.pm-skill', h('span.pm-sname', name), dots(s, canSelf, 'self_scores'), manager ? dots(m, canMgr, 'manager_scores') : h('span'),
       h('span.pm-gap', { class: gap === null ? 'muted' : gap < 0 ? 'ko' : gap > 0 ? 'ok' : 'muted' }, gap === null ? '—' : gap > 0 ? `+${gap}` : gap === 0 ? '0' : `−${-gap}`));
@@ -164,7 +178,7 @@ async function schedaPage(container, userId) {
   const tabs = h('div.row.pm-subnav', h('a.hk-chip.on', { href: `#/strategy/scheda/${userId}` }, 'Ruolo e valutazione'), h('a.hk-chip', { href: `#/strategy/obiettivi/${userId}` }, 'Obiettivi'));
   const page = h('div');
   fill(container,
-    head(mine ? 'La mia scheda' : `Scheda di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), personPicker(userId, '#/strategy/scheda'),
+    head(mine ? 'La mia scheda' : `Scheda di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), yearPicker(d, reload), personPicker(userId, '#/strategy/scheda'),
       h('span.hk-status', { class: rv[1] }, rv[0]))),
     tabs, inbox, page);
   const reviewCard = reviewBox();
@@ -269,9 +283,11 @@ const skillFilter = { get: () => { try { return sessionStorage.getItem(SKILL_KEY
   set: v => { try { if (v) sessionStorage.setItem(SKILL_KEY, v); else sessionStorage.removeItem(SKILL_KEY); } catch { /* niente */ } } };
 
 async function obiettiviPage(container, userId) {
-  const [d, hk] = await Promise.all([get(`/api/pm/person?user=${userId}`), get('/api/strategy?year=2026').catch(() => null)]);
+  const d = await get(`/api/pm/person?user=${userId}${yq()}`);
+  const hk = await get(`/api/strategy?year=${d.year}`, { quiet: true }).catch(() => null);
+  shownYear = d.year;
   const { user, rights } = d;
-  const can = rights.self || rights.manager || rights.admin;
+  const can = (rights.self || rights.manager || rights.admin) && (!d.closed || rights.admin);
   const reload = () => obiettiviPage(container, userId);
   const tiles = h('div.hk-stats.pm-tiles');
   const alertBox = h('div');
@@ -279,10 +295,11 @@ async function obiettiviPage(container, userId) {
   const body = h('div');
   const roleHard = (d.role?.hard_skills || []).map(String);
   fill(container,
-    head(rights.self ? 'I miei obiettivi' : `Obiettivi di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), personPicker(userId, '#/strategy/obiettivi'),
-      h('a.btn', { href: `/api/pm/export.xlsx?user=${userId}`, title: 'Excel con i tre fogli del file HR: Performance Management, Obiettivi, Obiettivi - Summary' }, icon('download', { size: 16 }), 'Scarica nel formato del file HR'),
-      can ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post('/api/pm/objectives', { user_id: userId }); reload(); } } }, icon('plus', { size: 16 }), 'Nuovo obiettivo') : null)),
+    head(rights.self ? 'I miei obiettivi' : `Obiettivi di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), yearPicker(d, reload), personPicker(userId, '#/strategy/obiettivi'),
+      h('a.btn', { href: `/api/pm/export.xlsx?user=${userId}&year=${d.year}`, title: 'Excel con i tre fogli del file HR: Performance Management, Obiettivi, Obiettivi - Summary' }, icon('download', { size: 16 }), 'Scarica nel formato del file HR'),
+      can ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post('/api/pm/objectives', { user_id: userId, year: d.year }); reload(); } } }, icon('plus', { size: 16 }), 'Nuovo obiettivo') : null)),
     h('div.row.pm-subnav', h('a.hk-chip', { href: `#/strategy/scheda/${userId}` }, 'Ruolo e valutazione'), h('a.hk-chip.on', { href: `#/strategy/obiettivi/${userId}` }, 'Obiettivi')),
+    d.closed ? h('div.pm-banner.wait', h('span', h('b', `Il ${d.year} è chiuso`), rights.admin ? ' · lo puoi modificare perché sei amministratore' : ' · si guarda e si scarica, non si modifica')) : null,
     tiles, alertBox, pillars, body);
 
   function drawTiles() {
@@ -315,38 +332,49 @@ async function obiettiviPage(container, userId) {
           : ` Ci sono ${-diff} punti di troppo: il responsabile non può approvare finché i pesi non fanno 100.`),
         can ? h('button.btn.btn-sm', { type: 'button', on: { click: async () => {
           if (!await confirmDialog(`Riportare i pesi a 100 in proporzione? ${diff > 0 ? 'Si aggiungono' : 'Si tolgono'} ${Math.abs(diff)} punti, poi puoi ritoccarli a mano.`, { ok: 'Ripartisci' })) return;
-          d.objectives = await post('/api/pm/objectives/rebalance', { user_id: userId }); flash(); draw();
+          d.objectives = await post('/api/pm/objectives/rebalance', { user_id: userId, year: d.year }); flash(); draw();
         } } }, `Ripartisci i ${Math.abs(diff)} punti`) : null));
     }
     drawPillars();
   }
 
-  // riepilogo per pilastro (il foglio «Obiettivi - Summary» del file HR)
+  // riepilogo per pilastro (il foglio «Obiettivi - Summary» del file HR): riga del pilastro + una riga per KPI (ALM2-120, tavola AV)
   function drawPillars() {
     if (!d.objectives.length) return fill(pillars);
     const S = pillarSummary(d.objectives, o => achOf(o, hk));
     const consuntivo = o => {
-      const a = achOf(o, hk);
-      if (isHoshin(o) && o.hk_kpi_id && hoshinAchievement(hk, o.hk_kpi_id) !== null) return `${a}% (Hoshin)`;
-      return o.actual === null || o.actual === undefined ? (o.achievement !== null && o.achievement !== undefined ? `${o.achievement}%` : 'manca') : fmtNum(o.actual);
+      if (isHoshin(o) && o.hk_kpi_id && hoshinAchievement(hk, o.hk_kpi_id) !== null) return h('span.muted.small', 'dai progetti Hoshin');
+      if (o.actual !== null && o.actual !== undefined) return fmtNum(o.actual);
+      if (o.achievement !== null && o.achievement !== undefined) return h('span.muted.small', 'scritto a mano');
+      return h('span.pm-miss', 'manca');
     };
-    const bar = a => (a === null ? h('span.muted', 'manca') : h('div.pm-achin', h('span.pm-bar', h('i', { style: { width: `${Math.min(100, a)}%` }, class: achCls(a) })), h('span', `${a}%`)));
+    const bar = a => h('div.pm-achin', h('span.pm-bar', h('i', { style: { width: `${Math.min(100, a)}%` }, class: achCls(a) })), h('span', `${a}%`));
+    const measured = p => p.objectives.length - (p.missing || 0);
+    const nMeasured = S.rows.reduce((t, p) => t + measured(p), 0);
     fill(pillars, h('section.hk-gcard.pm-pillars',
       h('h2.pm-h', 'Riepilogo per pilastro'),
       h('table.hk-grid',
-        h('thead', h('tr', ['Pilastro', 'Peso', 'KPI', 'Target', 'Consuntivo', 'Raggiungimento pesato', 'Contributo al totale'].map(t => h('th', t)))),
-        h('tbody',
-          S.rows.map(p => h('tr',
+        h('thead', h('tr', ['Pilastro e KPI', 'Peso', 'Target', 'Consuntivo', 'Raggiungimento', 'Contributo al totale'].map(t => h('th', t)))),
+        S.rows.map(p => h('tbody',
+          h('tr.pm-prow',
             h('td', h('strong', p.pillar)),
-            h('td', `${p.weight}%`),
-            h('td.small', p.objectives.map(o => o.kpi || o.objective).join(' · ')),
-            h('td.small', p.objectives.map(o => o.target || '—').join(' · ')),
-            h('td.small', p.objectives.map(consuntivo).join(' · ')),
-            h('td', { style: { minWidth: '170px' } }, bar(p.achievement), p.missing && p.achievement !== null ? h('span.pm-mark.draft', p.missing === 1 ? '1 KPI senza consuntivo' : `${p.missing} KPI senza consuntivo`) : null),
-            h('td', p.points === null ? '—' : `${fmtNum(p.points)} pt`))),
-          h('tr.pm-total', h('td', 'Totale'), h('td', `${S.weight}%`), h('td.small', `${d.objectives.length} KPI`), h('td'), h('td'),
-            h('td', S.achievement === null ? '—' : `${S.achievement}%`), h('td', `${fmtNum(S.points)} pt su 100`)))),
-      h('p.muted.small', 'Pilastro = media dei suoi obiettivi misurati, pesata con i pesi degli obiettivi. Contributo = raggiungimento × peso del pilastro.')));
+            h('td', `${p.weight}%`), h('td'), h('td'),
+            h('td', p.achievement === null ? h('span.muted.small', 'nessun KPI misurato')
+              : h('div.pm-achrow', bar(p.achievement), h('span.muted.small', `su ${measured(p)} ${measured(p) === 1 ? 'KPI misurato' : 'KPI misurati'}`))),
+            h('td', p.points === null ? '—' : `${fmtNum(p.points)} pt`)),
+          p.objectives.map(o => {
+            const a = achOf(o, hk);
+            return h('tr.pm-krow',
+              h('td', o.kpi || o.objective || '—'),
+              h('td.muted', String(o.weight)),
+              h('td', missingTarget(o) ? h('span.pm-missing', 'Manca il target') : o.target),
+              h('td', consuntivo(o)),
+              h('td', a === null || a === undefined ? h('span.muted', '—') : bar(a)),
+              h('td'));
+          }))),
+        h('tbody', h('tr.pm-total', h('td', `Totale · ${d.objectives.length} KPI, ${nMeasured} ${nMeasured === 1 ? 'misurato' : 'misurati'}`), h('td', `${S.weight}%`), h('td'), h('td'),
+          h('td', S.achievement === null ? '—' : `${S.achievement}%`), h('td', `${fmtNum(S.points)} pt su 100`)))),
+      h('p.muted.small', 'Nelle righe dei KPI il peso è quello dell’obiettivo, nella riga del pilastro la somma. Pilastro = media dei suoi KPI misurati, pesata con i pesi; contributo = raggiungimento × peso del pilastro. «Manca» = consuntivo da scrivere nell’obiettivo.')));
   }
 
   const save = async (o, body) => { const up = await patch(`/api/pm/objectives/${o.id}`, body); Object.assign(o, up); flash(); };
@@ -443,7 +471,16 @@ async function obiettiviPage(container, userId) {
 
   function draw() {
     drawTiles();
-    if (!d.objectives.length) return fill(body, h('div.card.empty', 'Nessun obiettivo per il 2026. ', can ? 'Aggiungilo con «Nuovo obiettivo».' : ''));
+    if (!d.objectives.length) {
+      // anno vuoto: si copiano gli obiettivi di un altro anno (senza consuntivi né approvazioni)
+      const from = (d.years || []).filter(y => y !== d.year).sort((a, b) => Math.abs(a - d.year) - Math.abs(b - d.year) || a - b)[0];
+      return fill(body, h('div.card.empty.pm-empty', h('p', `Nessun obiettivo per il ${d.year}.`),
+        can ? h('div.row', from ? h('button.btn.btn-primary', { type: 'button', on: { click: async e => {
+          e.target.disabled = true;
+          try { d.objectives = await post('/api/pm/objectives/copy', { user_id: userId, from, to: d.year }); toast(`Obiettivi del ${from} copiati: consuntivi e approvazioni ripartono da zero`); draw(); } catch { e.target.disabled = false; }
+        } } }, icon('copy', { size: 16 }), `Copia gli obiettivi del ${from}`) : null,
+        h('span.muted.small', from ? 'Porta obiettivi, KPI, pesi e competenze. Oppure parti da «Nuovo obiettivo».' : 'Aggiungili con «Nuovo obiettivo».')) : null));
+    }
     const only = skillFilter.get();
     const list = only ? d.objectives.filter(o => (o.hard_skills || []).includes(only) || (o.soft_skills || []).includes(only)) : d.objectives;
     const groups = [];
@@ -478,9 +515,12 @@ const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'];
 const DEADLINES = ['15/04', '15/07', '15/10', '15/01'];
 const qColor = v => (v === null || v === undefined ? 'muted' : v >= 90 ? 'ok' : v >= 70 ? 'warn' : 'ko');
 async function teamPage(container) {
-  const [d, hk] = await Promise.all([get('/api/pm/team'), get('/api/strategy?year=2026').catch(() => null)]);
+  const d = await get(`/api/pm/team${yq('?')}`);
+  const hk = await get(`/api/strategy?year=${d.year}`, { quiet: true }).catch(() => null);
+  shownYear = d.year;
   const today = hk?.today || new Date().toISOString().slice(0, 10);
-  const curQ = Number(today.slice(0, 4)) === d.year ? Math.floor((Number(today.slice(5, 7)) - 1) / 3) : 3;
+  const todayY = Number(today.slice(0, 4));
+  const curQ = todayY === d.year ? Math.floor((Number(today.slice(5, 7)) - 1) / 3) : d.year > todayY ? 0 : 3;
   let q = curQ, sel = d.people[0]?.id || null, team = null;
   const reload = () => teamPage(container);
   // raggiungimento di una persona in un trimestre: dalla revisione (chiusa o in bozza) o, nel trimestre in corso, dal valore di oggi
@@ -496,7 +536,7 @@ async function teamPage(container) {
     return { v: null, closed: rv?.status === 'closed' };
   }
   const body = h('div');
-  fill(container, head('Obiettivi di team', h('div.row',
+  fill(container, head('Obiettivi di team', h('div.row', yearPicker(d, reload),
     h('div.pm-quarters', QUARTERS.map((l, i) => h('button', { type: 'button', class: q === i ? 'on' : '', disabled: i > curQ, 'aria-pressed': String(q === i), on: { click: () => { q = i; draw(); } } }, l, i === curQ ? ' · in corso' : ''))),
     d.admin ? h('button.btn', { type: 'button', on: { click: () => assign(null) } }, icon('plus', { size: 16 }), 'Aggiungi persona') : null)), body);
   if (!d.people.length) return fill(body, h('div.card.empty', d.admin ? 'Nessuna persona con un profilo: aggiungila con «Aggiungi persona».' : 'Qui compaiono le persone sotto di te. Al momento non ce ne sono.'));

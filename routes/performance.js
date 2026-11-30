@@ -135,6 +135,14 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     return { self, manager, below: under, hr, admin: admin(req), see: self || manager || under || hr || admin(req) };
   }
   const json = val => (val === undefined ? undefined : JSON.stringify(val));
+  // ALM2-120 · anno scelto: anno in corso se non detto; gli anni passati si modificano solo da amministratore
+  const CURRENT = () => Math.max(YEAR, new Date().getFullYear());
+  const yearOf = x => (x === undefined || x === null || x === '' ? CURRENT() : v.int(x, 'anno', { min: 2020, max: CURRENT() + 1 }));
+  const checkOpen = (year, r) => { if (year < CURRENT() && !r.admin) throw new HttpError(403, `Il ${year} è chiuso: lo modifica solo un amministratore`); };
+  async function yearsFor(userId) {
+    const { rows } = await db.query(userId ? 'SELECT DISTINCT year FROM pm_objectives WHERE user_id = $1' : 'SELECT DISTINCT year FROM pm_objectives', userId ? [userId] : []);
+    return [...new Set([...rows.map(x => x.year), CURRENT(), CURRENT() + 1])].sort((a, b) => b - a);
+  }
 
   async function ensureOwnRole(userId) {
     await db.tx(async q => {
@@ -154,13 +162,14 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     if (!r.see) throw new HttpError(403, 'Puoi vedere solo la tua scheda e quella delle persone sotto di te');
     // chi apre la propria scheda senza un ruolo riceve una scheda vuota tutta sua, da compilare e mandare in approvazione
     if (r.self) await ensureOwnRole(userId);
+    const year = yearOf(req.query.year);
     await proposeFileAlignment(db, { softSkills: SOFT_SKILLS, year: YEAR }).catch(() => {});
     const [{ rows: [user] }, { rows: [profile] }, { rows: objectives }, { rows: [review] }, { rows: kpis }] = await Promise.all([
       db.query('SELECT id, name, email FROM users WHERE id = $1', [userId]),
       db.query(`SELECT pp.*, m.name AS manager_name FROM pm_profiles pp LEFT JOIN users m ON m.id = pp.manager_id WHERE pp.user_id = $1`, [userId]),
-      db.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, YEAR]),
-      db.query('SELECT * FROM pm_reviews WHERE user_id = $1 AND year = $2', [userId, YEAR]),
-      db.query('SELECT id, letter, name FROM hk_kpis WHERE year = $1 ORDER BY position', [YEAR]),
+      db.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, year]),
+      db.query('SELECT * FROM pm_reviews WHERE user_id = $1 AND year = $2', [userId, year]),
+      db.query('SELECT id, letter, name FROM hk_kpis WHERE year = $1 ORDER BY position', [year]),
     ]);
     if (!user) throw new HttpError(404, 'Persona non trovata');
     const role = profile?.role_id ? (await db.query('SELECT * FROM pm_roles WHERE id = $1', [profile.role_id])).rows[0] : null;
@@ -169,7 +178,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       `SELECT cr.*, a.name AS approver_name, d.name AS decided_by_name FROM pm_change_requests cr
          LEFT JOIN users a ON a.id = cr.approver_id LEFT JOIN users d ON d.id = cr.decided_by
         WHERE cr.user_id = $1 AND cr.status <> 'withdrawn' ORDER BY cr.created_at DESC LIMIT 1`, [userId]);
-    res.json({ year: YEAR, user, profile: profile || null, role, objectives, review: review || { status: 'self', self_scores: {}, manager_scores: {} },
+    res.json({ year, current: CURRENT(), years: await yearsFor(userId), closed: year < CURRENT(), user, profile: profile || null, role, objectives, review: review || { status: 'self', self_scores: {}, manager_scores: {} },
       soft_skills: SOFT_SKILLS, hk_kpis: kpis, rights: r, request: request || null });
   });
 
@@ -297,6 +306,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   // le persone che si vedono nella dashboard: tutte per l'amministratore e per HR, chi è sotto per il responsabile
   app.get('/api/pm/team', async (req, res) => {
     await seed(db);
+    const year = yearOf(req.query.year);
     const isAdm = admin(req);
     const all = isAdm || await isHR(req.user.id);
     const { rows: people } = await db.query(
@@ -311,10 +321,10 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
          LEFT JOIN pm_reviews rv ON rv.user_id = u.id AND rv.year = $1
         WHERE ($2 AND (pp.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1)))
            OR u.id IN (${below(3)})
-        ORDER BY pp.team NULLS LAST, u.name`, [YEAR, all, req.user.id]);
+        ORDER BY pp.team NULLS LAST, u.name`, [year, all, req.user.id]);
     // la revisione la fa il responsabile diretto (o un amministratore); gli altri la vedono soltanto
     for (const p of people) p.can_review = isAdm || p.manager_id === req.user.id;
-    res.json({ year: YEAR, people, soft_skills: SOFT_SKILLS, admin: isAdm });
+    res.json({ year, current: CURRENT(), years: await yearsFor(null), people, soft_skills: SOFT_SKILLS, admin: isAdm });
   });
 
   async function quarterRights(req, userId) {
@@ -364,7 +374,9 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const userId = v.int(req.params.userId, 'persona', { min: 1 });
     const r = await rights(req, userId);
     if (!r.see) throw new HttpError(403, 'Non puoi modificare questa valutazione');
-    const { rows: [cur] } = await db.query('SELECT * FROM pm_reviews WHERE user_id = $1 AND year = $2', [userId, YEAR]);
+    const year = yearOf(req.query.year ?? req.body?.year);
+    checkOpen(year, r);
+    const { rows: [cur] } = await db.query('SELECT * FROM pm_reviews WHERE user_id = $1 AND year = $2', [userId, year]);
     const status = cur?.status || 'self';
     const b = req.body || {};
     const next = { self_scores: cur?.self_scores || {}, manager_scores: cur?.manager_scores || {}, status };
@@ -386,7 +398,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     await db.query(
       `INSERT INTO pm_reviews (user_id, year, status, self_scores, manager_scores, updated_at) VALUES ($1,$2,$3,$4,$5, now())
        ON CONFLICT (user_id, year) DO UPDATE SET status = $3, self_scores = $4, manager_scores = $5, updated_at = now()`,
-      [userId, YEAR, next.status, JSON.stringify(next.self_scores), JSON.stringify(next.manager_scores)]);
+      [userId, year, next.status, JSON.stringify(next.self_scores), JSON.stringify(next.manager_scores)]);
     res.json(next);
   });
 
@@ -425,25 +437,28 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const userId = req.body?.user_id ? v.int(req.body.user_id, 'persona', { min: 1 }) : req.user.id;
     const r = await rights(req, userId);
     if (!canEditObjectives(r)) throw new HttpError(403, 'Non puoi aggiungere obiettivi a questa persona');
+    const year = yearOf(req.body?.year);
+    checkOpen(year, r);
     const { position, ...row } = { objective: 'Nuovo obiettivo', ...cleanObjective(req.body || {}, r) };
-    const { rows: [m] } = await db.query('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, YEAR]);
+    const { rows: [m] } = await db.query('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, year]);
     const keys = Object.keys(row);
     const { rows: [created] } = await db.query(
       `INSERT INTO pm_objectives (user_id, year, position, ${keys.join(', ')}) VALUES ($1, $2, $3, ${keys.map((_, i) => `$${i + 4}`).join(', ')}) RETURNING *`,
-      [userId, YEAR, position ?? m.n, ...keys.map(k => row[k])]);
+      [userId, year, position ?? m.n, ...keys.map(k => row[k])]);
     res.status(201).json(created);
   });
   app.patch('/api/pm/objectives/:id', async (req, res) => {
     const id = v.int(req.params.id, 'id', { min: 1 });
-    const { rows: [o] } = await db.query('SELECT user_id FROM pm_objectives WHERE id = $1', [id]);
+    const { rows: [o] } = await db.query('SELECT user_id, year FROM pm_objectives WHERE id = $1', [id]);
     if (!o) throw new HttpError(404, 'Obiettivo non trovato');
     const r = await rights(req, o.user_id);
     if (!canEditObjectives(r)) throw new HttpError(403, 'Non puoi modificare questo obiettivo');
+    checkOpen(o.year, r);
     const row = cleanObjective(req.body || {}, r);
     const keys = Object.keys(row);
     if (!keys.length) throw new HttpError(400, 'Niente da salvare');
     if (row.approved) {
-      await checkWeights(o.user_id, id, row.weight);
+      await checkWeights(o.user_id, o.year, id, row.weight);
       // ALM2-117: senza target scritto («TBD», «da definire»…) non si approva
       const { rows: [cur] } = await db.query('SELECT target FROM pm_objectives WHERE id = $1', [id]);
       const t = String(row.target ?? cur.target ?? '').trim();
@@ -453,37 +468,64 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     res.json(updated);
   });
   // il responsabile non approva finché i pesi superano 100 (sotto 100 sì: obiettivi ancora da aggiungere)
-  async function checkWeights(userId, id, newWeight) {
+  async function checkWeights(userId, year, id, newWeight) {
     const { rows: [t] } = await db.query('SELECT COALESCE(SUM(CASE WHEN id = $3 AND $4::int IS NOT NULL THEN $4::int ELSE weight END), 0)::int AS tot FROM pm_objectives WHERE user_id = $1 AND year = $2',
-      [userId, YEAR, id, newWeight ?? null]);
+      [userId, year, id, newWeight ?? null]);
     if (t.tot > 100) throw new HttpError(400, `I pesi fanno ${t.tot}%: portali a 100 prima di approvare`);
   }
   // «Ripartisci»: pesi riportati a 100 in proporzione
   app.post('/api/pm/objectives/rebalance', async (req, res) => {
     const userId = req.body?.user_id ? v.int(req.body.user_id, 'persona', { min: 1 }) : req.user.id;
-    if (!canEditObjectives(await rights(req, userId))) throw new HttpError(403, 'Non puoi modificare gli obiettivi di questa persona');
+    const rr = await rights(req, userId);
+    if (!canEditObjectives(rr)) throw new HttpError(403, 'Non puoi modificare gli obiettivi di questa persona');
+    const year = yearOf(req.body?.year);
+    checkOpen(year, rr);
     const objectives = await db.tx(async q => {
-      const { rows } = await q.query('SELECT id, weight FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id FOR UPDATE', [userId, YEAR]);
+      const { rows } = await q.query('SELECT id, weight FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id FOR UPDATE', [userId, year]);
       const next = PO.rebalance(rows.map(o => o.weight));
       for (const [i, o] of rows.entries()) if (next[i] !== o.weight) await q.query('UPDATE pm_objectives SET weight = $2 WHERE id = $1', [o.id, next[i]]);
-      return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, YEAR])).rows;
+      return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, year])).rows;
     });
     res.json(objectives);
+  });
+  // anno nuovo vuoto: si copiano obiettivi, KPI, pesi e competenze di un altro anno, senza consuntivi né approvazioni
+  app.post('/api/pm/objectives/copy', async (req, res) => {
+    const userId = req.body?.user_id ? v.int(req.body.user_id, 'persona', { min: 1 }) : req.user.id;
+    const rr = await rights(req, userId);
+    if (!canEditObjectives(rr)) throw new HttpError(403, 'Non puoi modificare gli obiettivi di questa persona');
+    const to = yearOf(req.body?.to);
+    const from = v.int(req.body?.from, 'anno da copiare', { min: 2020, max: CURRENT() + 1 });
+    checkOpen(to, rr);
+    if (from === to) throw new HttpError(400, 'Scegli un altro anno da copiare');
+    const objectives = await db.tx(async q => {
+      const { rows: [c] } = await q.query('SELECT count(*)::int AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, to]);
+      if (c.n) throw new HttpError(400, `Il ${to} ha già degli obiettivi`);
+      const F = 'responsibility, pillar, objective, kpi, formula, unit, source, frequency, target, notes, obstacles, weight, position, direction, target_num, hard_skills, soft_skills';
+      const { rowCount } = await q.query(`INSERT INTO pm_objectives (user_id, year, ${F}, hk_kpi_id)
+        SELECT o.user_id, $3, ${F.split(', ').map(k => `o.${k}`).join(', ')},
+               (SELECT k2.id FROM hk_kpis k1 JOIN hk_kpis k2 ON k2.letter = k1.letter AND k2.year = $3 WHERE k1.id = o.hk_kpi_id LIMIT 1)
+          FROM pm_objectives o WHERE o.user_id = $1 AND o.year = $2 ORDER BY o.position, o.id`, [userId, from, to]);
+      if (!rowCount) throw new HttpError(400, `Il ${from} non ha obiettivi da copiare`);
+      return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, to])).rows;
+    });
+    res.status(201).json(objectives);
   });
   // la scheda nel formato del file HR «Performance Management» (3 fogli, riepilogo con formule)
   app.get('/api/pm/export.xlsx', async (req, res) => {
     const userId = req.query.user ? v.int(req.query.user, 'persona', { min: 1 }) : req.user.id;
     if (!(await rights(req, userId)).see) throw new HttpError(403, 'Puoi scaricare solo la tua scheda e quella delle persone sotto di te');
-    const { buffer, filename } = await exportScheda(db, userId, YEAR, SOFT_SKILLS);
+    const { buffer, filename } = await exportScheda(db, userId, yearOf(req.query.year), SOFT_SKILLS);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.send(buffer);
   });
   app.delete('/api/pm/objectives/:id', async (req, res) => {
     const id = v.int(req.params.id, 'id', { min: 1 });
-    const { rows: [o] } = await db.query('SELECT user_id FROM pm_objectives WHERE id = $1', [id]);
+    const { rows: [o] } = await db.query('SELECT user_id, year FROM pm_objectives WHERE id = $1', [id]);
     if (!o) return res.json({ ok: true });
-    if (!canEditObjectives(await rights(req, o.user_id))) throw new HttpError(403, 'Non puoi eliminare questo obiettivo');
+    const rd = await rights(req, o.user_id);
+    if (!canEditObjectives(rd)) throw new HttpError(403, 'Non puoi eliminare questo obiettivo');
+    checkOpen(o.year, rd);
     await db.query('DELETE FROM pm_objectives WHERE id = $1', [id]);
     res.json({ ok: true });
   });
@@ -549,8 +591,9 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   });
 
   // dashboard per team: chi ha un profilo o degli obiettivi, con il raggiungimento pesato
-  app.get('/api/pm/admin/team', async (_req, res) => {
+  app.get('/api/pm/admin/team', async (req, res) => {
     await seed(db);
+    const year = yearOf(req.query.year);
     const { rows: people } = await db.query(
       `SELECT u.id, u.name, pp.team, pp.manager_id, r.title AS role, rv.status AS review_status, rv.self_scores, rv.manager_scores,
               COALESCE((SELECT json_agg(json_build_object('weight', o.weight, 'achievement', o.achievement, 'approved', o.approved, 'source', o.source, 'hk_kpi_id', o.hk_kpi_id,
@@ -559,8 +602,8 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
          FROM users u LEFT JOIN pm_profiles pp ON pp.user_id = u.id LEFT JOIN pm_roles r ON r.id = pp.role_id
          LEFT JOIN pm_reviews rv ON rv.user_id = u.id AND rv.year = $1
         WHERE pp.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1)
-        ORDER BY pp.team NULLS LAST, u.name`, [YEAR]);
-    res.json({ year: YEAR, people, soft_skills: SOFT_SKILLS });
+        ORDER BY pp.team NULLS LAST, u.name`, [year]);
+    res.json({ year, people, soft_skills: SOFT_SKILLS });
   });
 }
 
