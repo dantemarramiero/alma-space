@@ -442,7 +442,13 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const row = cleanObjective(req.body || {}, r);
     const keys = Object.keys(row);
     if (!keys.length) throw new HttpError(400, 'Niente da salvare');
-    if (row.approved) await checkWeights(o.user_id, id, row.weight);
+    if (row.approved) {
+      await checkWeights(o.user_id, id, row.weight);
+      // ALM2-117: senza target scritto («TBD», «da definire»…) non si approva
+      const { rows: [cur] } = await db.query('SELECT target FROM pm_objectives WHERE id = $1', [id]);
+      const t = String(row.target ?? cur.target ?? '').trim();
+      if (!t || /^(tbd|tbc|n\.?\s?d\.?|da definire|da decidere|[-—?.]+)$/i.test(t)) throw new HttpError(400, 'Manca il target: scrivilo prima di approvare l’obiettivo');
+    }
     const { rows: [updated] } = await db.query(`UPDATE pm_objectives SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [id, ...keys.map(k => row[k])]);
     res.json(updated);
   });
