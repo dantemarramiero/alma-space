@@ -268,7 +268,7 @@ export function createChat(opts = {}) {
   let lastQuestion = '';
   const msgs = h('div.al-msgs', { 'aria-live': 'polite' });
   const scroller = h('div.al-scroll', msgs);
-  const input = h('textarea.al-input', { rows: 1, placeholder: opts.placeholder || 'Chiedi ad Alma… (progetti, ticket, ore delle RDA, CRM, gare, mezzi)', 'aria-label': 'Domanda per Alma' });
+  const input = h('textarea.al-input', { rows: 1, placeholder: opts.placeholder || 'Chiedi ad Alma… (progetti, ticket, ore delle richieste di supporto, CRM, gare, mezzi)', 'aria-label': 'Domanda per Alma' });
   const sendBtn = h('button.al-send', { type: 'button', 'aria-label': 'Invia' }, ic('send', 16));
   const hint = h('span.al-small.al-muted.al-grow.al-hintkeys', opts.compact ? '' : 'Invio per mandare, Maiusc+Invio per andare a capo');
   // Foto (biglietti da visita): rimpicciolite qui (lato lungo 1600 px, JPEG), al massimo 5; non si salvano.
@@ -375,7 +375,7 @@ export function createChat(opts = {}) {
     if (opts.welcome) return fill(msgs, opts.welcome({ pick: () => pickFile.click(), shoot: () => takePhoto.click() }));
     const sugg = (opts.suggestions ? opts.suggestions() : null) || ['Quali ticket ho in ritardo?', 'Cosa ho questa settimana nel CRM?', 'Come stiamo andando con le gare negli ultimi 12 mesi?'];
     fill(msgs, h('div.al-welcome', ava(44), h('div.al-t5.al-big', 'Ciao, sono Alma'),
-      h('p.al-muted', 'Rispondo con i dati di Alma Space che vedi tu: ticket, progetti, ore delle RDA, CRM, radar, gare, persone e mezzi. Posso preparare ticket, note, passi e contatti: niente si salva senza la tua conferma.'),
+      h('p.al-muted', 'Rispondo con i dati di Alma Space che vedi tu: ticket, progetti, ore delle richieste di supporto, CRM, radar, gare, persone e mezzi. Posso preparare ticket, note, passi e contatti: niente si salva senza la tua conferma.'),
       h('div.al-sugg', sugg.map(s => h('button', { type: 'button', on: { click: () => send(s) } }, s)))));
   }
   function blocked(text) {
@@ -1117,7 +1117,7 @@ function benchCard() {
     const head = h('div.al-row', h('div.al-lbl.al-grow', 'Banco di prova'),
       h('button.btn.btn-sm', { type: 'button', disabled: busy, on: { click: run } }, ic(busy ? 'refresh-cw' : 'play', 14), busy ? 'In corso…' : 'Esegui'));
     if (!last) {
-      return fill(el, head, h('p.al-small.al-muted', `${b.domande} domande fisse su ticket, progetti, RDA, CRM, gare, persone, mezzi e proposte. La risposta giusta si legge dai dati del momento; ogni giro dice quante risposte sono giuste, se Alma inventa numeri e se prepara le schede giuste. Un giro costa circa 1–2 €.`));
+      return fill(el, head, h('p.al-small.al-muted', `${b.domande} domande fisse su ticket, progetti, richieste di supporto, CRM, gare, persone, mezzi e proposte. La risposta giusta si legge dai dati del momento; ogni giro dice quante risposte sono giuste, se Alma inventa numeri e se prepara le schede giuste. Un giro costa circa 1–2 €.`));
     }
     const details = (last.details || []).slice().sort((a, c) => (a.saltata ? 2 : a.ok ? 1 : 0) - (c.saltata ? 2 : c.ok ? 1 : 0) || a.id - c.id);
     const asked = last.total - last.skipped;

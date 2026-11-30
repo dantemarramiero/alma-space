@@ -84,7 +84,7 @@ function digestBox() {
   } } }, 'Mandami una prova');
   const box = h('div.digest-box',
     h('div.digest-head', lucide('sunrise', { size: 18 }), 'Riepilogo del mattino'),
-    h('label.digest-check', enabled, "Ricevi ogni giorno lavorativo un'email con scadenze, ritardi e RDA da approvare"),
+    h('label.digest-check', enabled, "Ricevi ogni giorno lavorativo un'email con scadenze, ritardi e richieste di supporto da accettare"),
     h('div.digest-row', h('span.muted', 'Alle'), time, testBtn, h('a.btn.btn-sm.btn-ghost', { href: '/api/me/digest/preview', target: '_blank', rel: 'noopener' }, 'Vedi anteprima')),
     status);
   const sync = () => { time.disabled = !enabled.checked; digestState = { enabled: enabled.checked, minute: Number(time.value) }; };

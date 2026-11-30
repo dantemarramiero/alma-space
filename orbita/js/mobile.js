@@ -69,7 +69,7 @@ function openCreate() {
     opt('post', 'var(--blue)', 'Post', 'Foto e testo per tutti', () => openComposer({ onCreated: () => go('#/') })),
     opt('story', 'var(--violet)', 'Storia', 'Sparisce dopo 24 ore', () => addStory(() => go('#/'))),
     opt('event', 'var(--green)', 'Evento', 'Nel calendario Outlook', () => go('#/calendar?new=1')),
-    opt('rda', 'var(--ink)', 'RDA interna', 'Chiedi lavoro a un\'altra funzione, con le ore', () => openRdaForm({ onDone: () => go('#/rda') })),
+    opt('rda', 'var(--ink)', 'Richiesta di supporto', 'Chiedi lavoro a un\'altra funzione, con le ore', () => openRdaForm({ onDone: () => go('#/rda') })),
     opt('mezzo', 'var(--amber)', 'Mezzo aziendale', 'Prenota un\'auto o un furgone', () => go('#/mezzi/prenota')),
     opt('idea', 'var(--green)', 'Idea', 'Per il Laboratorio delle idee', () => go('#/idee?new=1'))));
 }
@@ -79,7 +79,7 @@ function openCreate() {
 // profilo e notifiche. In alto: logo Almacis, il modulo (tocca per cambiarlo), cerca e campanella.
 const TABS = {
   planet: [['#/benvenuto', 'benvenuto', 'house', 'Home'], ['#/', 'home', 'layout-dashboard', 'Bacheca'], ['#/persone', 'persone', 'users', 'Persone'], ['#/idee', 'idee', 'lightbulb', 'Idee']],
-  project: [['#/settimana', 'settimana', 'calendar', 'Settimana'], ['#/tickets', 'tickets', 'square-check', 'Ticket'], ['#/rda', 'rda', 'arrows', 'RDA'], ['#/projects', 'projects', 'folder', 'Progetti']],
+  project: [['#/settimana', 'settimana', 'calendar', 'Settimana'], ['#/tickets', 'tickets', 'square-check', 'Ticket'], ['#/rda', 'rda', 'arrows', 'Supporto'], ['#/projects', 'projects', 'folder', 'Progetti']],
   strategy: [['#/strategy/hoshin', 'strategy-hoshin', 'grid-3x3', 'Hoshin'], ['#/strategy/a3', 'strategy-a3', 'file-text', 'A3'], ['#/strategy/dashboard', 'strategy-dashboard', 'layout-dashboard', 'Dashboard'], ['#/strategy/obiettivi', 'strategy-obiettivi', 'target', 'Obiettivi']],
   itTeam: [['#/it/strumenti', 'it-strumenti', 'monitor', 'Strumenti'], ['#/it/ticket', 'it-ticket', 'life-buoy', 'Ticket IT'], ['#/it/richieste', 'it-richieste', 'inbox', 'Richieste'], ['#/it/panoramica', 'it-panoramica', 'layout-dashboard', 'Panoramica']],
   it: [['#/it/strumenti', 'it-strumenti', 'monitor', 'Strumenti'], ['#/it/strumenti?azione=segnala', '', 'life-buoy', 'Segnala'], ['#/it/strumenti?azione=richiedi', '', 'plus', 'Richiedi']],

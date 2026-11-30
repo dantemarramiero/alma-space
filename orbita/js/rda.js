@@ -25,7 +25,7 @@ export function hoursLine(t) {
 // Etichetta per le liste dei ticket: «RDA · Marketing · 8 h».
 export function rdaChip(t) {
   if (!t.rda_function) return null;
-  return h('span.rda-chip', { title: 'RDA interna' }, `RDA · ${t.rda_function}${t.hours_approved ? ` · ${fmtHours(t.hours_approved)}` : ''}`);
+  return h('span.rda-chip', { title: 'Richiesta di supporto' }, `RdS · ${t.rda_function}${t.hours_approved ? ` · ${fmtHours(t.hours_approved)}` : ''}`);
 }
 
 const statePill = t => t.rda_state === 'accepted'
@@ -78,7 +78,7 @@ export async function openRdaForm({ onDone, defaults = {} } = {}) {
   };
 
   const m = modal({
-    title: 'Nuova RDA interna',
+    title: 'Nuova richiesta di supporto',
     body: [
       h('label.field', h('span', 'Cosa ti serve'), title),
       h('label.field', h('span', 'A quale funzione'), fn, headInfo),
@@ -164,7 +164,7 @@ export function rdaView(view) {
   const tabs = h('div.seg');
   const listBox = h('div');
   const newBtn = h('button.btn.btn-primary', { type: 'button', on: { click: () => openRdaForm({ onDone: load }) } }, '+ Nuova richiesta');
-  fill(view, h('div.page-head', h('div', h('h1', 'RDA interne'), h('div.sub', 'Chiedi lavoro a un\'altra funzione indicando le ore: il suo responsabile la accetta e la assegna.')), newBtn),
+  fill(view, h('div.page-head', h('div', h('h1', 'Richieste di supporto'), h('div.sub', 'Chiedi lavoro a un\'altra funzione indicando le ore: il suo responsabile la accetta e la assegna.')), newBtn),
     inbox, h('div.section', tabs, listBox));
 
   async function load() {
@@ -243,7 +243,7 @@ export function rdaTicketBox(t) {
   const inputs = {};
   const num = (val, label) => h('label.field', h('span', label),
     h('input.input', { type: 'number', min: '0.25', step: '0.5', inputmode: 'decimal', value: val === null || val === undefined ? '' : String(Number(val)), style: { maxWidth: '130px' } }));
-  box.append(h('div.spread', h('strong', `RDA interna a ${t.rda_function}`), statePill(t)),
+  box.append(h('div.spread', h('strong', `Richiesta di supporto a ${t.rda_function}`), statePill(t)),
     h('div.small.muted', `Chiesta da ${userById(t.created_by)?.name || 'un collega'}`, t.rda_head_id ? ` · responsabile ${userById(t.rda_head_id)?.name || ''}` : ''));
   if (t.rda_state === 'rejected') box.append(h('div.small', `Rifiutata: «${t.rda_reject_reason || ''}»`));
   const fields = h('div.rda-box-fields');

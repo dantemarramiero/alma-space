@@ -48,5 +48,5 @@ export async function notifSettingsView(container) {
     h('div.page-head', h('div', h('h1', 'Notifiche'), h('div.sub', 'Scegli dove vuoi saperlo: nella campanella di Alma, sul telefono, per email.')),
       h('a.btn', { href: '#/notifications' }, 'Le mie notifiche')),
     table, device,
-    h('p.small.muted', 'Le email partono dalla casella Microsoft di chi fa l\'azione. Le altre notifiche (mi piace, commenti, RDA, mezzi…) restano nella campanella come prima.'));
+    h('p.small.muted', 'Le email partono dalla casella Microsoft di chi fa l\'azione. Le altre notifiche (mi piace, commenti, richieste di supporto, mezzi…) restano nella campanella come prima.'));
 }

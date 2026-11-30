@@ -46,7 +46,7 @@ export async function settimanaView(container, params) {
       h('span.wk-tag', String(e.start).slice(11, 16)), h('strong', { title: e.title || '' }, e.title || 'Incontro'), placeOf(e.location) ? h('small', { title: e.location }, placeOf(e.location)) : null) })),
     ...tickets.filter(t => t.due_date === day).map(t => ({ at: '99', kind: 'ticket', el: h('button.wk-item.wk-ticket', { type: 'button', class: day < todayIso ? 'late' : day === todayIso ? 'now' : '', on: { click: () => openTicket(t.id, {}) } },
       h('span.wk-tag', 'Scade'), h('strong', t.title), t.project_name ? h('small', t.project_name) : null) })),
-    ...rdaDue.filter(t => t.due_date === day).map(t => ({ at: '98', kind: 'rda', el: h('a.wk-item.wk-rda', { href: '#/rda' }, h('span.wk-tag', 'RDA'), h('strong', t.title), h('small', t.rda_function || '')) })),
+    ...rdaDue.filter(t => t.due_date === day).map(t => ({ at: '98', kind: 'rda', el: h('a.wk-item.wk-rda', { href: '#/rda' }, h('span.wk-tag', 'RdS'), h('strong', t.title), h('small', t.rda_function || '')) })),
     ...bookings.filter(b => String(b.start_at).slice(0, 10) <= day && String(b.end_at).slice(0, 10) >= day).map(b => ({ at: String(b.start_at).slice(11, 16), kind: 'car',
       el: h('a.wk-item.wk-car', { href: `#/mezzi/prenotazioni/${b.id}` }, h('span.wk-tag', 'Mezzo'), h('strong', [b.category_name, b.plate || b.code].filter(Boolean).join(' · ')),
         h('small', b.status === 'richiesta' ? 'da approvare' : String(b.start_at).slice(0, 10) === day ? `ritiro ${String(b.start_at).slice(11, 16)}` : 'in uso')) })),
@@ -75,7 +75,7 @@ export async function settimanaView(container, params) {
     h('section.wk-kpis',
       kpi('Ticket in scadenza', tickets.length, dueToday ? `${dueToday} oggi` : 'nessuno oggi', '#/tickets', dueToday > 0),
       kpi('Incontri', events.length, cal.outlookError ? 'Outlook non raggiungibile' : 'da Outlook', '#/calendar'),
-      kpi('RDA da accettare', (rda.inbox || []).length, 'alla mia funzione', '#/rda'),
+      kpi('Richieste di supporto da accettare', (rda.inbox || []).length, 'alla mia funzione', '#/rda'),
       kpi('Mezzi prenotati', bookings.length, 'questa settimana', '#/mezzi')),
     isMobile() ? phoneDays() : h('section.wk-days', DAYS.map((name, i) => {
       const day = addDays(start, i);

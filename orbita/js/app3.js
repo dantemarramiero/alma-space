@@ -225,7 +225,7 @@ export function openPlus() {
     h('div.a3-grid2',
       small('Il mio biglietto', 'qr-code', 'or', () => { location.hash = '#/biglietto'; }),
       small('Post in Agorà', 'camera', 'bl', async () => { const { openComposer } = await import('./feed.js'); openComposer({ onCreated: () => { location.hash = '#/benvenuto'; rerender(); } }); })),
-    h('button.a3-more', { type: 'button', on: { click: () => { close(); openPlusAltro(); } } }, 'Ticket, RDA, mezzo, segnalazione IT ›')), { label: 'Crea' });
+    h('button.a3-more', { type: 'button', on: { click: () => { close(); openPlusAltro(); } } }, 'Ticket, richiesta di supporto, mezzo, segnalazione IT ›')), { label: 'Crea' });
 }
 
 // ═══ CRM ═════════════════════════════════════════════════════════════════════════════════════════════════
@@ -788,7 +788,7 @@ export async function compitiView(view, params) {
       ...stepsGiven.steps.map(s => ({ kind: 's', s, due: s.due_date, title: s.title, meta: `a ${firstName({ id: s.owner_id, name: s.owner_name })} · ${s.subject_name}` }))]
     : [...liveMine.map(t => ({ kind: 't', t, due: due(t.due_date), title: t.title, meta: [t.project, t.created_by && t.created_by !== store.me.id ? `da ${firstName(userById(t.created_by))}` : null].filter(Boolean).join(' · ') || 'Ticket' })),
       ...steps.steps.map(s => ({ kind: 's', s, due: s.due_date, title: s.title, meta: `CRM · ${[s.contact_name, s.subject_name].filter(Boolean).join(' · ')}` })),
-      ...(rda.inbox || []).map(t => ({ kind: 'r', t, due: today, title: `RDA: ${t.title}`, meta: `da decidere · ${userById(t.created_by)?.name || 'un collega'}` }))];
+      ...(rda.inbox || []).map(t => ({ kind: 'r', t, due: today, title: `Supporto: ${t.title}`, meta: `da decidere · ${userById(t.created_by)?.name || 'un collega'}` }))];
   const nMine = liveMine.length + steps.steps.length + (rda.inbox || []).length;
   const nGiven = givenT.length + stepsGiven.steps.length;
   if (!dati) setCompitiBadge(items.filter(x => x.due && x.due <= today).length);

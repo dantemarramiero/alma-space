@@ -131,16 +131,16 @@ export async function orgView(container) {
   function headLine(name, people) {
     const f = functions.find(x => x.name === name);
     if (!f) return null;
-    if (!store.me.is_admin) return h('span.small.muted', f.head ? `RDA: le accetta ${f.head.name}` : 'RDA: nessun responsabile');
-    const sel = h('select.select', { 'aria-label': `Responsabile RDA di ${name}`, on: { change: async e => {
+    if (!store.me.is_admin) return h('span.small.muted', f.head ? `Richieste di supporto: le accetta ${f.head.name}` : 'Richieste di supporto: nessun responsabile');
+    const sel = h('select.select', { 'aria-label': `Responsabile delle richieste di supporto di ${name}`, on: { change: async e => {
       await api('PUT', `/api/rda/functions/${encodeURIComponent(name)}/head`, { head_oid: e.target.value || null });
-      toast('Responsabile delle RDA aggiornato');
+      toast('Responsabile delle richieste di supporto aggiornato');
       load();
     } } },
       h('option', { value: '', selected: f.head_source !== 'manual' }, `Automatico${f.head && f.head_source === 'auto' ? ` (${f.head.name})` : ''}`),
       [...new Map([...people, ...data.people.filter(p => p.oid === f.head?.oid)].map(p => [p.oid, p])).values()]
         .map(p => h('option', { value: p.oid, selected: f.head_source === 'manual' && f.head?.oid === p.oid }, p.name)));
-    return h('label.row.small.muted', 'RDA accettate da', sel);
+    return h('label.row.small.muted', 'Richieste di supporto accettate da', sel);
   }
 
   function drawDepartments() {

@@ -59,7 +59,7 @@ export function notificationsView(view) {
   async function load() {
     const items = await get('/api/notifications');
     clear(list);
-    if (!items.length) return list.append(h('div.empty', 'Qui trovi mi piace, commenti e menzioni nei post e nelle note, e le RDA interne.'));
+    if (!items.length) return list.append(h('div.empty', 'Qui trovi mi piace, commenti e menzioni nei post e nelle note, e le richieste di supporto.'));
     const fresh = items.filter(n => !n.read_at), old = items.filter(n => n.read_at);
     const section = (title, rows) => rows.length ? [h('div.notif-section', title), ...rows.map(row)] : [];
     list.append(...section('Nuove', fresh), ...section('Precedenti', old));

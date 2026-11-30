@@ -166,7 +166,7 @@ export async function ticketSheet(id, onChange) {
 // ═══ «+»: crea qualsiasi cosa, da qualsiasi schermata ═══════════════════════════════════════════════
 const PLUS = [
   ['ticket', 'Ticket', '#FFF1E5', '#B54E0A', 'square-check'],
-  ['rda', 'RDA', '#FFF7DB', '#8A6500', 'arrows'],
+  ['rda', 'Supporto', '#FFF7DB', '#8A6500', 'arrows'],
   ['it', 'Segnala IT', '#E8F0F7', '#2F6FA3', 'life-buoy'],
   ['post', 'Post', '#E7F5EC', '#1F6A41', 'pencil'],
   ['mezzo', 'Prenota mezzo', '#F1EFEB', '#2C2C2C', 'car'],
@@ -322,7 +322,7 @@ export async function oggiView(view) {
   }
   for (const t of rda.inbox || []) {
     now3.push(h('a.a2-now', { class: 'amber', href: '#/inbox' },
-      h('span.a2-kicker.amber', 'DA DECIDERE · RDA'), h('strong.a2-now-t', t.title),
+      h('span.a2-kicker.amber', 'DA DECIDERE · SUPPORTO'), h('strong.a2-now-t', t.title),
       h('span.a2-muted.small', [`da ${userById(t.created_by)?.name || 'un collega'}`, t.hours_estimated ? `${Number(t.hours_estimated).toLocaleString('it-IT')} h` : null].filter(Boolean).join(' · '))));
   }
   for (const i of invites || []) {
@@ -341,7 +341,7 @@ export async function oggiView(view) {
     h('span.a2-qa-ico', icon(ico, { size: 22 })), h('span', label));
   const quickRow = h('nav.a2-qas', { 'aria-label': 'Azioni rapide' },
     quick('Segnala IT', 'life-buoy', '#/it/strumenti?azione=segnala'),
-    quick('Nuova RDA', 'arrows', () => openRdaForm({ onDone: reload })),
+    quick('Chiedi supporto', 'arrows', () => openRdaForm({ onDone: reload })),
     quick('Prenota mezzo', 'car', '#/mezzi/prenota'),
     quick('Ringrazia', 'heart', () => openGrazie(pillars, reload)));
 
@@ -388,7 +388,7 @@ export async function oggiView(view) {
 }
 
 // ═══ Lavoro ═════════════════════════════════════════════════════════════════════════════════════════
-const WORK_PILLS = [['', 'Miei'], ['#/settimana', 'Settimana'], ['#/tickets?di=tutti', 'Di tutti'], ['#/rda', 'RDA'], ['#/projects', 'Progetti'], ['#/mezzi', 'Mezzi'], ['#/calendar', 'Calendario']];
+const WORK_PILLS = [['', 'Miei'], ['#/settimana', 'Settimana'], ['#/tickets?di=tutti', 'Di tutti'], ['#/rda', 'Supporto'], ['#/projects', 'Progetti'], ['#/mezzi', 'Mezzi'], ['#/calendar', 'Calendario']];
 export async function lavoroView(view, params) {
   fill(view, loading());
   const today = todayISO();
@@ -418,7 +418,7 @@ export async function lavoroView(view, params) {
   const meetRow = e => h('a.a2-item', { href: e.onlineUrl || '#/settimana', ...(e.onlineUrl ? { target: '_blank', rel: 'noopener' } : {}) },
     h('span.a2-item-t', h('strong', e.title || 'Incontro'), h('small.blue', `Incontro · ${hhmm(e.start)}`)), h('small.a2-muted', e.onlineUrl ? 'Teams' : placeOf(e.location) || ''));
   const rdaRow = t => h('a.a2-item', { href: '#/inbox' },
-    h('span.a2-item-t', h('strong', t.title), h('small.a2-muted', 'RDA · aspetta te')), h('span.a2-st.amber', 'Da decidere'));
+    h('span.a2-item-t', h('strong', t.title), h('small.a2-muted', 'Richiesta di supporto · aspetta te')), h('span.a2-st.amber', 'Da decidere'));
   const group = (label, rows, cls = '') => rows.length ? [h('span.a2-section', { class: cls }, `${label} · ${rows.length}`), h('div.a2-list', rows)] : [];
   const meetings = (cal?.events || []).filter(e => !e.allDay).sort((a, b) => String(a.start).localeCompare(String(b.start)));
 
@@ -468,7 +468,7 @@ export async function inboxView(view) {
     buttons ? h('div.a2-dec-btns', buttons) : null);
   for (const t of rda.inbox || []) {
     const u = userById(t.created_by);
-    decide.push(card(avatar(u || { name: '?' }, 36), `RDA: ${t.title}`,
+    decide.push(card(avatar(u || { name: '?' }, 36), `Supporto: ${t.title}`,
       [u?.name, t.hours_estimated ? `${Number(t.hours_estimated).toLocaleString('it-IT')} h` : null, t.rda_function].filter(Boolean).join(' · '),
       [h('button.a2-btn.ok.sm', { type: 'button', on: { click: () => openAccept(t, reload) } }, 'Accetta'),
         h('button.a2-btn.sm', { type: 'button', on: { click: () => openReject(t, reload) } }, 'Rifiuta')]));

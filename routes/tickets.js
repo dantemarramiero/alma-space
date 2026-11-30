@@ -80,7 +80,7 @@ const LIVE_SQL = "(t.rda_state IS NULL OR t.rda_state = 'accepted')";
 async function rdaRules(db, req, before, { fields, assigneeIds, hours }) {
   const extra = {};
   if (!before.rda_function) {
-    if (Object.keys(hours).length) throw new HttpError(400, 'Le ore si indicano solo nelle RDA interne');
+    if (Object.keys(hours).length) throw new HttpError(400, 'Le ore si indicano solo nelle richieste di supporto');
     return extra;
   }
   if (before.rda_state !== 'accepted') {

@@ -31,7 +31,7 @@ const MODULES = { tickets: 'Alma Project', projects: 'Alma Project', areas: 'Alm
   media: 'Alma Agorà', drive: 'Documenti', crm: 'Alma CRM', mezzi: 'Mezzi', energy: 'Alma Energy', alma: 'Alma', strategy: 'Alma Strategy', performance: 'Alma Strategy',
   software: 'Alma IT', it: 'Alma IT', rda: 'Alma Project', impostazioni: 'Impostazioni', org: 'Persone', users: 'Persone', me: 'Profilo', alerts: 'Notifiche', notifications: 'Notifiche', ideas: 'Alma Agorà' };
 const NOUNS = { tickets: 'un ticket', projects: 'un progetto', notes: 'una nota', posts: 'un post', crm: 'il CRM', mezzi: 'i mezzi', energy: 'Alma Energy', drive: 'un documento',
-  alma: 'Alma', impostazioni: 'le impostazioni', calendar: 'il calendario', rda: 'una RDA', strategy: 'Alma Strategy', ideas: 'un\'idea', org: 'l\'organigramma', me: 'il suo profilo' };
+  alma: 'Alma', impostazioni: 'le impostazioni', calendar: 'il calendario', rda: 'una richiesta di supporto', strategy: 'Alma Strategy', ideas: 'un\'idea', org: 'l\'organigramma', me: 'il suo profilo' };
 function describe(row) {
   const d = row.detail || {};
   const access = { login: 'Accesso', login_refused: 'Accesso rifiutato', logout: 'Uscita', logout_all: 'Uscita da tutti i dispositivi', session_revoked: 'Sessione chiusa da Microsoft' };

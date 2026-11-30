@@ -279,7 +279,7 @@ export async function welcomeView(view) {
     h('div.wl-daylist',
       h('a.wl-kv', { href: '#/tickets' }, h('span', 'Ticket in scadenza oggi'), h('strong', { class: my.due ? 'ko' : '' }, String(my.due || 0))),
       h('a.wl-kv', { href: '#/tickets' }, h('span', 'Ticket aperti'), h('strong', String(my.open ?? my.tickets.length))),
-      h('a.wl-kv', { href: '#/rda' }, h('span', 'RDA da accettare'), h('strong', String(my.approvals.rda || 0))),
+      h('a.wl-kv', { href: '#/rda' }, h('span', 'Richieste di supporto da accettare'), h('strong', String(my.approvals.rda || 0))),
       h('a.wl-kv', { href: '#/it/strumenti' }, h('span', 'Richieste IT in corso'), itWaiting)));
 
   const eventsBox = home.events.length ? h('section.card.wl-box',
