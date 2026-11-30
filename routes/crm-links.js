@@ -69,7 +69,7 @@ function readNote(body, { partial, allowEmpty = false }) {
   return Object.fromEntries(Object.entries(out).filter(([, val]) => val !== undefined));
 }
 
-function registerCrmLinks(app, { db, auth, notifier, crmSync, subjectById, contactById, seeSql, contactSeeSql }) {
+function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectById, contactById, seeSql, contactSeeSql }) {
   const TARGETS = ['subjects', 'contacts'];
   // la scheda (azienda o contatto) da :target/:id, controllando che si veda
   async function target(req, { write = false } = {}) {
@@ -388,6 +388,7 @@ function registerCrmLinks(app, { db, auth, notifier, crmSync, subjectById, conta
         'INSERT INTO crm_notes (meeting_id, kind, title, body, note_date, author_id) VALUES ($1, \'riunione\', \'\', $2, $3, $4) RETURNING id',
         [m.id, note, startAt.slice(0, 10), req.user.id]);
       noteId = n.id;
+      await afterSave(req, n.id); // @menzioni anche nella nota scritta con l'incontro (ALM2-119)
     }
     res.status(201).json({ id: m.id, note_id: noteId });
   });
@@ -447,11 +448,15 @@ function registerCrmLinks(app, { db, auth, notifier, crmSync, subjectById, conta
     const fresh = ids.filter(uid => !prev.includes(uid));
     let notified = [];
     if (fresh.length) {
-      notified = await notifier.notify({ userIds: fresh, actorId: req.user.id, kind: 'crm', body: `ti ha menzionato in una nota del CRM: «${(n.title || n.body).slice(0, 140)}»`,
-        link: n.subject_id ? `/crm/scheda/${n.subject_id}/note` : n.contact_id ? `/crm/contatti/${n.contact_id}` : `/crm/incontro/${n.meeting_id}` });
+      const link = n.subject_id ? `/crm/scheda/${n.subject_id}/note` : n.contact_id ? `/crm/contatti/${n.contact_id}` : `/crm/incontro/${n.meeting_id}`;
+      const body = `ti ha menzionato in una nota del CRM: «${(n.title || n.body).slice(0, 140)}»`;
+      // ALM2-119: campanella come prima, più telefono ed email (Profilo → Notifiche → «Mi menzionano con @»)
+      if (alerts) { await alerts.mention({ userIds: fresh, actor: req.user, bellKind: 'crm', bell: { body, link }, where: 'in una nota del CRM', preview: `${n.title ? `${n.title} · ` : ''}${n.body}`, link }); notified = fresh; }
+      else notified = await notifier.notify({ userIds: fresh, actorId: req.user.id, kind: 'crm', body, link });
     }
     return { ...n, mentions: { notified, cannot_see: [] } };
   }
+  app.locals.crmNoteMentions = (req, noteId) => afterSave(req, noteId); // note degli incontri dal Calendario (ALM2-119)
   app.get('/api/crm/:target/:id/notes', async (req, res) => {
     const { t, id } = await target(req);
     res.json(await listNotes(t, id, req.user));

@@ -207,6 +207,7 @@ function registerCrmCalendario(app, { db, auth, crmSync, radarFetch, calFake, ma
     }
     const { rows: [n] } = await db.query(`INSERT INTO crm_notes (meeting_id, kind, title, body, note_date, author_id) VALUES ($1, 'riunione', '', $2, $3::date, $4) RETURNING id`,
       [meetingId, body, out.start.slice(0, 10), req.user.id]);
+    await req.app.locals.crmNoteMentions?.(req, n.id).catch(err => console.warn('[crm] menzioni della nota non inviate', err.message)); // ALM2-119
     res.status(201).json({ id: n.id, meeting_id: meetingId });
   });
 

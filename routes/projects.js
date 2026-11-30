@@ -131,6 +131,8 @@ function registerProjects(app, { db, access, auth }) {
     const { rows } = await db.query('SELECT COUNT(*)::int AS n FROM users WHERE id = ANY($1::int[])', [ids]);
     if (rows[0].n !== ids.length) throw new HttpError(400, 'Una delle persone non esiste');
     await db.tx(q => access.addMembers(q, id, ids, req.user.id));
+    // menzioni nelle note recenti fatte quando ancora non vedevano il progetto: ora arrivano (ALM2-119)
+    await req.app.locals.notesCatchUp?.(id, ids).catch(err => console.warn('[note] menzioni arretrate non inviate', err.message));
     // la cartella OneDrive del progetto si condivide anche con i nuovi membri (se chi aggiunge può farlo; non blocca mai)
     const pr = (await db.query('SELECT onedrive_drive_id, onedrive_item_id FROM projects WHERE id = $1', [id])).rows[0];
     let shared = 0;

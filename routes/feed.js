@@ -112,7 +112,12 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
       }
       return rows[0].id;
     });
-    const mentioned = await notifier.notify({ userIds: await notifier.mentionedIds(body), actorId: req.user.id, kind: 'mention', postId: id });
+    // @menzioni (ALM2-119): campanella, telefono ed email secondo le preferenze di ognuno
+    const mentioned = (await notifier.mentionedIds(body)).filter(uid => uid !== req.user.id);
+    if (mentioned.length) {
+      if (alerts) await alerts.mention({ userIds: mentioned, actor: req.user, bellKind: 'mention', bell: { postId: id }, where: 'in un post', preview: body, link: `/p/${id}` }).catch(err => console.warn('[avvisi] menzione', err.message));
+      else await notifier.notify({ userIds: mentioned, actorId: req.user.id, kind: 'mention', postId: id });
+    }
     live.broadcast('post', { id, author_id: req.user.id }, { except: req.user.id });
     res.status(201).json(await getPost(id, req.user.id));
     // «Nuovo post in bacheca» a tutti (chi è menzionato ha già la sua notifica)
@@ -189,11 +194,16 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     const tell = async (ids, kind) => {
       const fresh = ids.filter(x => x && !told.has(x));
       fresh.forEach(x => told.add(x));
-      await notifier.notify({ userIds: fresh, actorId: req.user.id, kind, postId, commentId: c.id });
+      if (!fresh.length) return;
+      // @menzioni (ALM2-119): anche telefono ed email
+      if (kind === 'mention' && alerts) await alerts.mention({ userIds: fresh, actor: req.user, bellKind: 'mention', bell: { postId, commentId: c.id }, where: 'in un commento', preview: body, link: `/p/${postId}` }).catch(err => console.warn('[avvisi] menzione', err.message));
+      else await notifier.notify({ userIds: fresh, actorId: req.user.id, kind, postId, commentId: c.id });
     };
+    // chi è menzionato riceve la menzione (con telefono ed email) anche se è l'autore del post o del commento a cui rispondo
+    const tagged = await notifier.mentionedIds(body);
+    await tell(tagged, 'mention');
     if (parentAuthor) await tell([parentAuthor], 'reply');
     await tell([p.author_id], 'comment');
-    await tell(await notifier.mentionedIds(body), 'mention');
     res.status(201).json({ ...c, like_count: 0, liked: false });
   });
 

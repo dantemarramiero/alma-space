@@ -37,7 +37,7 @@ function readNote(body, { partial, allowEmpty = false }) {
   return Object.fromEntries(Object.entries(out).filter(([, val]) => val !== undefined));
 }
 
-function registerNotes(app, { db, access, notifier }) {
+function registerNotes(app, { db, access, notifier, alerts, gov }) {
   // Chi è menzionato nel testo: [vede la nota, non la vede]. Si controlla con le stesse regole di accesso
   // (lib/access.js) facendo finta di essere quella persona.
   async function mentioned(n, text, except = []) {
@@ -46,7 +46,8 @@ function registerNotes(app, { db, access, notifier }) {
     const { rows } = await db.query('SELECT id, email FROM users WHERE id = ANY($1::int[])', [ids]);
     const yes = [], no = [];
     for (const u of rows) {
-      const as = { user: { id: u.id, email: u.email } };
+      // come se fosse quella persona a leggere (GET), con i suoi permessi: chi vede il progetto in sola lettura riceve l'avviso
+      const as = { user: { id: u.id, email: u.email }, method: 'GET', privacy: gov?.levelsFor?.(u.email) || {} };
       try {
         if (n.project_id) await access.assertProject(as, n.project_id); else await access.assertTicket(as, n.ticket_id);
         yes.push(u.id);
@@ -60,9 +61,40 @@ function registerNotes(app, { db, access, notifier }) {
   async function tellMentioned(req, n, before = null) {
     const already = before ? await notifier.mentionedIds(noteText(before)) : [];
     const [yes, no] = await mentioned(n, noteText(n), [...already, req.user.id]);
-    if (yes.length) await notifier.notify({ userIds: yes, actorId: req.user.id, kind: 'note_mention', noteId: n.id });
+    if (yes.length) await sendNoteMention(req.user, n, yes);
     return { notified: yes, cannot_see: no };
   }
+
+  // @menzione in una nota (ALM2-119): campanella come prima, più telefono ed email (Profilo → Notifiche)
+  async function sendNoteMention(actor, n, ids) {
+    const { rows: [w] } = n.project_id
+      ? await db.query('SELECT name FROM projects WHERE id = $1', [n.project_id])
+      : await db.query('SELECT title AS name FROM tickets WHERE id = $1', [n.ticket_id]);
+    const where = `in una nota ${n.project_id ? 'del progetto' : 'del ticket'}${w?.name ? ` «${w.name}»` : ''}`;
+    const link = n.project_id ? `/projects/${n.project_id}/note` : `/tickets/${n.ticket_id}`;
+    if (alerts) return alerts.mention({ userIds: ids, actor, bellKind: 'note_mention', bell: { noteId: n.id }, where, preview: noteText(n), link });
+    return notifier.notify({ userIds: ids, actorId: actor.id, kind: 'note_mention', noteId: n.id });
+  }
+
+  // Chi entra in un progetto riceve le menzioni che gli erano state fatte nelle note recenti (14 giorni) quando ancora
+  // non lo vedeva: «aggiungilo tra i membri per avvisarlo» ora funziona davvero (ALM2-119, nota del 25/11).
+  app.locals.notesCatchUp = async (projectId, userIds) => {
+    const { rows } = await db.query(`SELECT n.* FROM notes n LEFT JOIN tickets t ON t.id = n.ticket_id
+      WHERE n.deleted_at IS NULL AND n.created_at > now() - interval '14 days' AND (n.project_id = $1 OR t.project_id = $1)`, [projectId]);
+    let sent = 0;
+    for (const n of rows) {
+      const tagged = (await notifier.mentionedIds(noteText(n))).filter(id => userIds.includes(id) && id !== n.author_id);
+      if (!tagged.length) continue;
+      const { rows: done } = await db.query("SELECT user_id FROM notifications WHERE kind = 'note_mention' AND note_id = $1 AND user_id = ANY($2::int[])", [n.id, tagged]);
+      const [yes] = await mentioned(n, noteText(n), [...done.map(d => d.user_id), n.author_id]);
+      if (!yes.length) continue;
+      const { rows: [author] } = await db.query('SELECT id, name, email FROM users WHERE id = $1', [n.author_id]);
+      if (!author) continue;
+      await sendNoteMention(author, n, yes);
+      sent += yes.length;
+    }
+    return sent;
+  };
 
   async function getNote(req, id, { withDeleted = false } = {}) {
     const { rows } = await db.query(`SELECT * FROM notes WHERE id = $1 ${withDeleted ? '' : 'AND deleted_at IS NULL'}`, [id]);

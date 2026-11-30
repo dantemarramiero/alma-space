@@ -214,6 +214,6 @@ function tellMentions(m) {
   const names = ids => ids.map(id => userById(id)?.name || 'un collega').join(', ');
   if (m.notified?.length) toast(`Notifica inviata a ${names(m.notified)}`);
   if (m.cannot_see?.length) {
-    toast(`${names(m.cannot_see)} non ${m.cannot_see.length === 1 ? 'vede' : 'vedono'} questo progetto o ticket: niente notifica. Aggiungili tra i membri per avvisarli.`, 'err');
+    toast(`${names(m.cannot_see)} non ${m.cannot_see.length === 1 ? 'vede' : 'vedono'} ancora questo progetto o ticket: la notifica parte appena ${m.cannot_see.length === 1 ? 'lo aggiungi' : 'li aggiungi'} tra i membri.`, 'err');
   }
 }
