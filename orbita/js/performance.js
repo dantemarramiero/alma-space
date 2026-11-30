@@ -337,8 +337,12 @@ async function obiettiviPage(container, userId) {
   }
 
   const save = async (o, body) => { const up = await patch(`/api/pm/objectives/${o.id}`, body); Object.assign(o, up); flash(); };
+  // testi descrittivi: alti quanto il loro contenuto, senza barra di scorrimento (ALM2-116, tavola AU)
+  const grow = el => { if (!el.offsetParent) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; };
+  const GROW = ['objective', 'kpi', 'formula', 'source', 'frequency', 'target', 'responsibility', 'pillar', 'unit', 'notes', 'obstacles'];
   const cell = (o, field, { cls = '', type = 'text', rows = 0, placeholder = '' } = {}) => {
-    const attrs = { 'aria-label': field, placeholder, disabled: !can, on: { change: async e => {
+    if (GROW.includes(field)) { rows = 1; cls = cls ? `${cls}.pm-grow` : 'pm-grow'; }
+    const attrs = { 'aria-label': field, placeholder, disabled: !can, on: { input: e => grow(e.target), change: async e => {
       const val = type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value;
       await save(o, { [field]: val }); drawTiles(); if (['source', 'hk_kpi_id', 'achievement', 'target'].includes(field)) draw();
     } } };
@@ -389,28 +393,27 @@ async function obiettiviPage(container, userId) {
       only ? h('div.row.pm-filter', h('span', 'Obiettivi che allenano ', h('b', only), ` · ${list.length} su ${d.objectives.length}`),
         h('button.btn.btn-sm', { type: 'button', on: { click: () => { skillFilter.set(''); draw(); } } }, icon('x', { size: 14 }), 'Tutti gli obiettivi')) : null,
       h('div.hk-gcard.pm-objs', h('table.hk-grid',
-        h('thead', h('tr', ['Obiettivo e KPI', 'Formula', 'Fonte del dato', 'Frequenza', 'Target', 'Verso', 'Peso', 'Consuntivo', 'Raggiungimento', 'Approvato', ''].map(t => h('th', t)))),
+        h('thead', h('tr', ['Obiettivo e KPI', 'Formula', 'Fonte del dato', 'Frequenza', 'Target e verso', 'Peso', 'Consuntivo', 'Raggiungimento', 'Approvato', ''].map(t => h('th', t)))),
         groups.map(g => h('tbody',
-          h('tr.pm-group', h('td', { colspan: 11 }, h('strong', g.r || 'Senza responsabilità'), g.p ? h('span.pm-chip', g.p) : null)),
+          h('tr.pm-group', h('td', { colspan: 10 }, h('strong', g.r || 'Senza responsabilità'), g.p ? h('span.pm-chip', g.p) : null)),
           g.list.map(o => {
             const auto = isHoshin(o) && o.hk_kpi_id ? hoshinAchievement(hk, o.hk_kpi_id) : null;
             const a = achOf(o, hk);
             const calc = computedAchievement(o);
             return h('tr',
-              h('td', { style: { minWidth: '220px' } }, cell(o, 'objective', { cls: 'strong', rows: 2 }), cell(o, 'kpi', { cls: 'small', placeholder: 'KPI' }),
+              h('td', { style: { width: '280px', minWidth: '280px' } }, cell(o, 'objective', { cls: 'strong', rows: 2 }), cell(o, 'kpi', { cls: 'small', placeholder: 'KPI' }),
                 skillChips(o),
-                h('details.pm-more', h('summary', 'responsabilità, unità, note e ostacoli'), cell(o, 'responsibility', { cls: 'small', placeholder: 'Responsabilità principale' }), cell(o, 'pillar', { cls: 'small', placeholder: 'Pilastro' }),
+                h('details.pm-more', { on: { toggle: e => e.target.querySelectorAll('.pm-grow').forEach(grow) } }, h('summary', 'responsabilità, unità, note e ostacoli'), cell(o, 'responsibility', { cls: 'small', placeholder: 'Responsabilità principale' }), cell(o, 'pillar', { cls: 'small', placeholder: 'Pilastro' }),
                   cell(o, 'unit', { cls: 'small', placeholder: 'Unità di misura' }), cell(o, 'notes', { cls: 'small', rows: 2, placeholder: 'Note' }), cell(o, 'obstacles', { cls: 'small', rows: 2, placeholder: 'Ostacoli principali' }))),
-              h('td', { style: { minWidth: '150px' } }, cell(o, 'formula', { cls: 'small', rows: 2 })),
-              h('td', { style: { minWidth: '130px' } }, cell(o, 'source', { cls: 'small' }),
+              h('td', { style: { width: '192px', minWidth: '192px' } }, cell(o, 'formula', { cls: 'small' })),
+              h('td', { style: { width: '132px', minWidth: '132px' } }, cell(o, 'source', { cls: 'small' }),
                 isHoshin(o) ? h('select.hk-in.small', { disabled: !can, 'aria-label': 'KPI di livello 0', on: { change: async e => { await save(o, { hk_kpi_id: e.target.value ? Number(e.target.value) : null }); draw(); } } },
                   h('option', { value: '' }, 'KPI di livello 0…'), d.hk_kpis.map(k => h('option', { value: k.id, selected: k.id === o.hk_kpi_id }, `${k.letter} · ${k.name}`))) : null),
-              h('td', { style: { width: '90px' } }, cell(o, 'frequency', { cls: 'small' })),
-              h('td', { style: { width: '100px' } }, cell(o, 'target')),
-              h('td', { style: { width: '120px' } }, versoSel(o)),
-              h('td', { style: { width: '64px' } }, cell(o, 'weight', { type: 'number', cls: 'center' })),
-              h('td', { style: { width: '90px' } }, auto !== null ? h('span.muted.small', 'dai progetti') : actualIn(o)),
-              h('td', { style: { width: '130px' } }, auto !== null
+              h('td', { style: { width: '92px', minWidth: '92px' } }, cell(o, 'frequency', { cls: 'small' })),
+              h('td', { style: { width: '104px', minWidth: '104px' } }, cell(o, 'target'), versoSel(o)),
+              h('td', { style: { width: '56px', minWidth: '56px' } }, cell(o, 'weight', { type: 'number', cls: 'center' })),
+              h('td', { style: { width: '80px', minWidth: '80px' } }, auto !== null ? h('span.muted.small', 'dai progetti') : actualIn(o)),
+              h('td', { style: { width: '112px', minWidth: '112px' } }, auto !== null
                 ? h('div.pm-auto', h('span.pm-ach', { class: achCls(a) }, `${a}%`), h('small', 'dai progetti Hoshin'))
                 : h('div',
                   h('div.pm-achin', h('input.hk-in.center', { type: 'number', min: 0, max: 100, value: o.achievement ?? '', placeholder: calc === null ? '%' : `${calc}`, disabled: !can,
@@ -424,6 +427,7 @@ async function obiettiviPage(container, userId) {
               h('td.hk-actions', can ? h('button.hk-icon', { type: 'button', 'aria-label': 'Elimina', on: { click: async () => { if (await confirmDialog('Eliminare questo obiettivo?', { ok: 'Elimina', danger: true })) { await del(`/api/pm/objectives/${o.id}`); reload(); } } } }, icon('trash', { size: 16 })) : null));
           }))))),
       h('p.muted.pm-foot', 'Raggiungimento: dai progetti Hoshin Kanri se la fonte è «Hoshin Kanri», altrimenti quello scritto a mano, altrimenti calcolato dal consuntivo con il verso del KPI (↑ consuntivo / target · ↓ target / consuntivo · ± 100% dentro la soglia), massimo 100%. Il verso «auto» si legge dal target scritto.'));
+    requestAnimationFrame(() => body.querySelectorAll('.pm-grow').forEach(grow));
   }
   draw();
 }
