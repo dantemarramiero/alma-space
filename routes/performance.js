@@ -6,6 +6,9 @@
 // - Obiettivi: KPI di livello 1 con peso; con la fonte «Hoshin Kanri» il raggiungimento viene dai progetti del KPI di livello 0.
 const { HttpError, v } = require('../lib/http');
 const { seedStrategy } = require('../lib/strategy-seed');
+const PO = require('../lib/pm-objectives');
+const { proposeFileAlignment } = require('../lib/pm-file');
+const { exportScheda } = require('../lib/pm-export');
 
 const YEAR = 2026;
 const SOFT_SKILLS = [
@@ -151,6 +154,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     if (!r.see) throw new HttpError(403, 'Puoi vedere solo la tua scheda e quella delle persone sotto di te');
     // chi apre la propria scheda senza un ruolo riceve una scheda vuota tutta sua, da compilare e mandare in approvazione
     if (r.self) await ensureOwnRole(userId);
+    await proposeFileAlignment(db, { softSkills: SOFT_SKILLS, year: YEAR }).catch(() => {});
     const [{ rows: [user] }, { rows: [profile] }, { rows: objectives }, { rows: [review] }, { rows: kpis }] = await Promise.all([
       db.query('SELECT id, name, email FROM users WHERE id = $1', [userId]),
       db.query(`SELECT pp.*, m.name AS manager_name FROM pm_profiles pp LEFT JOIN users m ON m.id = pp.manager_id WHERE pp.user_id = $1`, [userId]),
@@ -181,6 +185,22 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     resp: { label: 'Responsabilità', clean: (x, f) => v.text(String(x ?? ''), f, { max: 400 }) ?? '' },
     hard_skills: { label: 'Hard skills del ruolo', clean: (x, f) => textArr(x, f, { max: 12, len: 200 }) },
   };
+  // una modifica accettata a un obiettivo: un campo (obj) o un obiettivo nuovo (obj_new); solo obiettivi della persona
+  const OBJ_CHANGE_KEYS = new Set(['objective', 'kpi', 'formula', 'unit', 'source', 'frequency', 'target', 'notes', 'obstacles', 'pillar', 'responsibility',
+    'weight', 'direction', 'target_num', 'hard_skills', 'soft_skills']);
+  const dbVal = (k, val) => (Array.isArray(val) ? JSON.stringify(val) : val);
+  async function applyObjectiveChange(q, userId, c) {
+    if (c.field === 'obj') {
+      if (!OBJ_CHANGE_KEYS.has(c.key)) return;
+      await q.query(`UPDATE pm_objectives SET ${c.key} = $3 WHERE id = $1 AND user_id = $2`, [c.obj_id, userId, dbVal(c.key, c.value ?? c.after)]);
+    } else {
+      const o = Object.fromEntries(Object.entries(c.data || {}).filter(([k]) => OBJ_CHANGE_KEYS.has(k)));
+      const { rows: [m] } = await q.query('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, c.year || YEAR]);
+      const keys = Object.keys(o);
+      await q.query(`INSERT INTO pm_objectives (user_id, year, position${keys.map(k => `, ${k}`).join('')}) VALUES ($1, $2, $3${keys.map((_, i) => `, $${i + 4}`).join('')})`,
+        [userId, c.year || YEAR, m.n, ...keys.map(k => dbVal(k, o[k]))]);
+    }
+  }
   const currentValue = (role, c) => (c.field === 'resp' ? (role.responsibilities || [])[c.index] || '' : role[c.field] ?? '');
   const notify = (userIds, actorId, body, link) => notifier?.notify({ userIds, actorId, kind: 'strategy', body, link }).catch(() => {});
 
@@ -244,17 +264,21 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       if (!['ok', 'no'].includes(d.decision)) throw new HttpError(400, 'Decidi ogni modifica: accetta o rifiuta');
       return { ...c, decision: d.decision, reason: d.decision === 'no' ? (v.text(String(d.reason ?? ''), 'motivo', { max: 500 }) ?? '') : '' };
     });
+    // modifiche agli obiettivi (la proposta di Alma che allinea la scheda al file HR): vanno sugli obiettivi, non sul ruolo
+    const isObj = c => c.field === 'obj' || c.field === 'obj_new';
+    const roleChanges = changes.filter(c => !isObj(c));
     await db.tx(async q => {
-      const { rows: [role] } = await q.query('SELECT * FROM pm_roles WHERE id = $1 FOR UPDATE', [cr.role_id]);
+      for (const c of changes.filter(x => x.decision === 'ok' && isObj(x))) await applyObjectiveChange(q, cr.user_id, c);
+      const { rows: [role] } = roleChanges.length ? await q.query('SELECT * FROM pm_roles WHERE id = $1 FOR UPDATE', [cr.role_id]) : { rows: [] };
       if (role) {
         const next = { responsibilities: [...(role.responsibilities || [])] };
-        for (const c of changes.filter(x => x.decision === 'ok')) {
+        for (const c of roleChanges.filter(x => x.decision === 'ok')) {
           if (c.field === 'resp') { while (next.responsibilities.length <= c.index) next.responsibilities.push(''); next.responsibilities[c.index] = c.after; }
           else next[c.field] = c.after;
         }
         next.responsibilities = next.responsibilities.filter(Boolean).slice(0, 5);
         const keys = Object.keys(next);
-        await q.query(`UPDATE pm_roles SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, status = 'confirmed', confirmed_by = $${keys.length + 2}, confirmed_at = now()${role.hr_family && changes.some(x => x.decision === 'ok') ? ', version = version + 1, version_at = now()' : ''} WHERE id = $1`,
+        await q.query(`UPDATE pm_roles SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, status = 'confirmed', confirmed_by = $${keys.length + 2}, confirmed_at = now()${role.hr_family && roleChanges.some(x => x.decision === 'ok') ? ', version = version + 1, version_at = now()' : ''} WHERE id = $1`,
           [role.id, ...keys.map(k => (Array.isArray(next[k]) ? JSON.stringify(next[k]) : next[k])), req.user.id]);
       }
       await q.query("UPDATE pm_change_requests SET status = 'decided', changes = $2, decided_by = $3, decided_at = now() WHERE id = $1", [id, JSON.stringify(changes), req.user.id]);
@@ -278,7 +302,8 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const { rows: people } = await db.query(
       `SELECT u.id, u.name, pp.team, pp.manager_id, r.title AS role, rv.status AS review_status, rv.manager_scores,
               COALESCE((SELECT json_agg(json_build_object('id', o.id, 'objective', o.objective, 'target', o.target, 'weight', o.weight, 'achievement', o.achievement,
-                                                          'source', o.source, 'hk_kpi_id', o.hk_kpi_id, 'last_value', o.last_value) ORDER BY o.position, o.id)
+                                                          'source', o.source, 'hk_kpi_id', o.hk_kpi_id, 'last_value', o.last_value,
+                                                          'pillar', o.pillar, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual) ORDER BY o.position, o.id)
                           FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1), '[]') AS objectives,
               COALESCE((SELECT json_agg(json_build_object('quarter', q.quarter, 'status', q.status, 'values', q."values", 'note', q.note, 'actions', q.actions, 'closed_at', q.closed_at))
                           FROM pm_quarter_reviews q WHERE q.user_id = u.id AND q.year = $1), '[]') AS quarters
@@ -373,6 +398,22 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     if (b.weight !== undefined) out.weight = v.int(b.weight, 'peso', { min: 0, max: 100 });
     if (b.position !== undefined) out.position = v.int(b.position, 'ordine', { min: 0 });
     if (b.hk_kpi_id !== undefined) out.hk_kpi_id = b.hk_kpi_id === null || b.hk_kpi_id === '' ? null : v.int(b.hk_kpi_id, 'KPI di livello 0', { min: 1 });
+    if (b.direction !== undefined) {
+      if (!(b.direction === null || b.direction === '' || ['su', 'giu', 'entro'].includes(b.direction))) throw new HttpError(400, 'Verso non valido');
+      out.direction = b.direction || null;
+    }
+    for (const k of ['target_num', 'actual']) {
+      if (b[k] === undefined) continue;
+      if (b[k] === null || b[k] === '') { out[k] = null; continue; }
+      const n = typeof b[k] === 'number' ? b[k] : PO.itNumber(b[k]);
+      if (n === null || !Number.isFinite(n) || Math.abs(n) > 1e12) throw new HttpError(400, k === 'actual' ? 'Il consuntivo deve essere un numero' : 'Il target deve essere un numero');
+      out[k] = n;
+    }
+    for (const k of ['hard_skills', 'soft_skills']) {
+      if (b[k] === undefined) continue;
+      const list = textArr(b[k], k === 'hard_skills' ? 'competenze del ruolo' : 'soft skills', { max: 3, len: 200 });
+      out[k] = JSON.stringify([...new Set(list)]);
+    }
     if (b.achievement !== undefined) out.achievement = b.achievement === null || b.achievement === '' ? null : v.int(b.achievement, 'raggiungimento', { min: 0, max: 100 });
     if (b.approved !== undefined) {
       if (!(r.manager || r.admin)) throw new HttpError(403, 'Gli obiettivi li approva il responsabile');
@@ -401,8 +442,36 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const row = cleanObjective(req.body || {}, r);
     const keys = Object.keys(row);
     if (!keys.length) throw new HttpError(400, 'Niente da salvare');
+    if (row.approved) await checkWeights(o.user_id, id, row.weight);
     const { rows: [updated] } = await db.query(`UPDATE pm_objectives SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [id, ...keys.map(k => row[k])]);
     res.json(updated);
+  });
+  // il responsabile non approva finché i pesi superano 100 (sotto 100 sì: obiettivi ancora da aggiungere)
+  async function checkWeights(userId, id, newWeight) {
+    const { rows: [t] } = await db.query('SELECT COALESCE(SUM(CASE WHEN id = $3 AND $4::int IS NOT NULL THEN $4::int ELSE weight END), 0)::int AS tot FROM pm_objectives WHERE user_id = $1 AND year = $2',
+      [userId, YEAR, id, newWeight ?? null]);
+    if (t.tot > 100) throw new HttpError(400, `I pesi fanno ${t.tot}%: portali a 100 prima di approvare`);
+  }
+  // «Ripartisci»: pesi riportati a 100 in proporzione
+  app.post('/api/pm/objectives/rebalance', async (req, res) => {
+    const userId = req.body?.user_id ? v.int(req.body.user_id, 'persona', { min: 1 }) : req.user.id;
+    if (!canEditObjectives(await rights(req, userId))) throw new HttpError(403, 'Non puoi modificare gli obiettivi di questa persona');
+    const objectives = await db.tx(async q => {
+      const { rows } = await q.query('SELECT id, weight FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id FOR UPDATE', [userId, YEAR]);
+      const next = PO.rebalance(rows.map(o => o.weight));
+      for (const [i, o] of rows.entries()) if (next[i] !== o.weight) await q.query('UPDATE pm_objectives SET weight = $2 WHERE id = $1', [o.id, next[i]]);
+      return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, YEAR])).rows;
+    });
+    res.json(objectives);
+  });
+  // la scheda nel formato del file HR «Performance Management» (3 fogli, riepilogo con formule)
+  app.get('/api/pm/export.xlsx', async (req, res) => {
+    const userId = req.query.user ? v.int(req.query.user, 'persona', { min: 1 }) : req.user.id;
+    if (!(await rights(req, userId)).see) throw new HttpError(403, 'Puoi scaricare solo la tua scheda e quella delle persone sotto di te');
+    const { buffer, filename } = await exportScheda(db, userId, YEAR, SOFT_SKILLS);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    res.send(buffer);
   });
   app.delete('/api/pm/objectives/:id', async (req, res) => {
     const id = v.int(req.params.id, 'id', { min: 1 });
@@ -478,7 +547,8 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     await seed(db);
     const { rows: people } = await db.query(
       `SELECT u.id, u.name, pp.team, pp.manager_id, r.title AS role, rv.status AS review_status, rv.self_scores, rv.manager_scores,
-              COALESCE((SELECT json_agg(json_build_object('weight', o.weight, 'achievement', o.achievement, 'approved', o.approved, 'source', o.source, 'hk_kpi_id', o.hk_kpi_id))
+              COALESCE((SELECT json_agg(json_build_object('weight', o.weight, 'achievement', o.achievement, 'approved', o.approved, 'source', o.source, 'hk_kpi_id', o.hk_kpi_id,
+                                                'target', o.target, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual))
                           FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1), '[]') AS objectives
          FROM users u LEFT JOIN pm_profiles pp ON pp.user_id = u.id LEFT JOIN pm_roles r ON r.id = pp.role_id
          LEFT JOIN pm_reviews rv ON rv.user_id = u.id AND rv.year = $1
