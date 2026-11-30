@@ -232,7 +232,7 @@ a.al-li:hover .al-t5 { color: var(--cv-orange-d); }
 
 /* Voce (17/11/2026): microfono nel compositore, «Ascolta» nel piede */
 .al-mic.rec { background: var(--cv-orange); color: #fff; animation: al-pulse 1.2s ease-in-out infinite; }
-.al-mictime { color: var(--cv-orange); white-space: nowrap; }
+.al-mictime { color: var(--cv-orange); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @keyframes al-pulse { 50% { box-shadow: 0 0 0 6px var(--cv-or-t); } }
 @media (prefers-reduced-motion: reduce) { .al-mic.rec { animation: none; } }
 
@@ -365,3 +365,12 @@ body:has(.backdrop) .al-fab, body:has(.sheet-backdrop) .al-fab { display: none; 
 }
 .al-budpop.unl .al-bp-bars i { background: var(--cv-line-strong); }
 .al-budpop.unl .al-bp-bars i.now { background: var(--cv-text-2); }
+
+/* ALM2-114: sul telefono, mentre si detta, «0:07 · tocca per mandare» va su una riga sua sopra i pulsanti.
+   Prima la riga dei pulsanti diventava larga 451 px su 375, il tasto Invia usciva e il pannello scorreva a destra. */
+.al-composer { grid-template-columns: minmax(0, 1fr); }
+.al-composer .al-row { min-width: 0; }
+@media (max-width: 760px) {
+  .al-composer .al-row { flex-wrap: wrap; row-gap: 6px; }
+  .al-composer .al-mictime:not([hidden]) { order: -1; flex-basis: 100%; font-weight: 500; }
+}
