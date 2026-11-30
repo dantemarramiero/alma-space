@@ -83,11 +83,12 @@ test('nota del progetto: chi non vede il progetto riceve la menzione appena vien
   assert.deepEqual(n2.mentions.notified, [sId]);
 });
 
-test('commento: chi è menzionato riceve la menzione anche se è l\'autore del post', async () => {
+test('commento: chi è menzionato riceve la menzione; l\'autore del post una notifica sola, «commento»', async () => {
   const post = (await F('POST', '/api/posts', { body: 'Foto del cantiere' })).body;
-  await D('POST', `/api/posts/${post.id}/comments`, { body: 'Bella @fabio.basile!' });
-  const m = (await bells('fabio.basile@almacis.it', 'mention')).filter(x => x.post_id === post.id);
+  await D('POST', `/api/posts/${post.id}/comments`, { body: 'Bella @fabio.basile! Guarda anche tu @simone.mancinelli' });
+  const m = (await bells('simone.mancinelli@almacis.it', 'mention')).filter(x => x.post_id === post.id);
   assert.equal(m.length, 1);
   assert.ok(m[0].comment_id);
-  assert.equal((await bells('fabio.basile@almacis.it', 'comment')).filter(x => x.post_id === post.id).length, 0, 'una notifica sola, la menzione');
+  assert.equal((await bells('fabio.basile@almacis.it', 'comment')).filter(x => x.post_id === post.id).length, 1);
+  assert.equal((await bells('fabio.basile@almacis.it', 'mention')).filter(x => x.post_id === post.id).length, 0, 'una notifica sola');
 });

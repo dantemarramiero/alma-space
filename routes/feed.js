@@ -199,11 +199,10 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
       if (kind === 'mention' && alerts) await alerts.mention({ userIds: fresh, actor: req.user, bellKind: 'mention', bell: { postId, commentId: c.id }, where: 'in un commento', preview: body, link: `/p/${postId}` }).catch(err => console.warn('[avvisi] menzione', err.message));
       else await notifier.notify({ userIds: fresh, actorId: req.user.id, kind, postId, commentId: c.id });
     };
-    // chi è menzionato riceve la menzione (con telefono ed email) anche se è l'autore del post o del commento a cui rispondo
-    const tagged = await notifier.mentionedIds(body);
-    await tell(tagged, 'mention');
+    // una notifica per persona: risposta, poi commento al suo post, poi menzione (con telefono ed email, ALM2-119)
     if (parentAuthor) await tell([parentAuthor], 'reply');
     await tell([p.author_id], 'comment');
+    await tell(await notifier.mentionedIds(body), 'mention');
     res.status(201).json({ ...c, like_count: 0, liked: false });
   });
 
