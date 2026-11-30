@@ -727,3 +727,52 @@ td.center { text-align: center; }
 .pm-objs td > select.hk-in { margin-top: 2px; width: 100%; }
 .pm-objs input.hk-in[type=number] { -moz-appearance: textfield; padding-inline: 4px; }
 .pm-objs input.hk-in[type=number]::-webkit-inner-spin-button, .pm-objs input.hk-in[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* «Nuovo A3» (ALM2-118): finestra guidata */
+.a3n { display: grid; gap: 14px; min-width: 0; }
+.a3n .select, .a3n .input { min-width: 0; }
+.modal:has(.a3n) { width: min(560px, calc(100vw - 32px)); }
+.modal:has(.a3n) .modal-body { overflow-x: hidden; }
+.a3n-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.a3n-kpi { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.a3n .field small { font-size: 13px; line-height: 1.4; }
+.a3n-sponsor { margin: 0; font-size: 14px; color: var(--ink); }
+.a3n-sponsor:empty, .a3n-err:empty { display: none; }
+.a3n-todo { color: #B54E0A; }
+.a3n-err { margin: 0; font-size: 14px; color: var(--red); }
+.modal-head .hk-eyebrow + h2 { font-size: 24px; font-weight: 300; margin: 2px 0 0; }
+.modal-head .hk-eyebrow + h2 b { font-weight: 700; }
+@media (max-width: 640px) { .a3n-two, .a3n-kpi { grid-template-columns: 1fr; } }
+
+/* I miei obiettivi a 4 colonne + pannello (ALM2-117) */
+.pm-split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.pm-objs4 .hk-grid { width: 100%; }
+.pm-objs4 th:nth-child(2) { width: 150px; } .pm-objs4 th:nth-child(3) { width: 70px; } .pm-objs4 th:nth-child(4) { width: 190px; }
+.pm-row { cursor: pointer; }
+.pm-row:hover td { background: var(--hover); }
+.pm-row.on td { background: color-mix(in srgb, var(--orange) 8%, white); }
+.pm-row.on td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
+.pm-row:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.pm-row td { font-size: 14px; color: var(--ink); vertical-align: middle; }
+.pm-oname { display: block; font-weight: var(--ap-fw-medium); line-height: 1.35; }
+.pm-row small { display: block; font-size: 13px; margin-top: 2px; }
+.pm-row small.pm-okmark { display: inline-flex; align-items: center; gap: 4px; color: var(--green); }
+.pm-missing { display: inline-block; font-size: 12px; font-weight: var(--ap-fw-medium); color: var(--orange-dark); background: var(--orange-soft); border-radius: var(--radius-pill); padding: 3px 10px; white-space: nowrap; }
+.pm-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 18px; padding: 18px; display: grid; gap: 12px; }
+.pm-panel-empty { min-height: 120px; align-content: center; }
+.pm-panel .hk-in { width: 100%; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 12px; padding: 8px 10px; background: var(--card); font-size: 14px; color: var(--ink); }
+.pm-panel .hk-in:focus { border-color: var(--orange); outline: none; box-shadow: 0 0 0 3px var(--orange-soft); }
+.pm-panel .pm-pf > * + * { margin-top: 4px; }
+.pm-panel > .pm-missing { justify-self: start; }
+.pm-panel .pm-ptitle { border-color: transparent !important; padding-inline: 0 !important; }
+.pm-panel textarea.pm-grow { resize: none; overflow: hidden; min-height: 0; line-height: 1.4; white-space: pre-wrap; overflow-wrap: break-word; }
+.pm-panel .pm-ptitle { font-size: 20px; font-weight: 300; }
+.pm-pf { display: grid; gap: 4px; }
+.pm-pf > span { font-size: 13px; color: var(--muted); }
+.pm-ptwo { display: grid; grid-template-columns: 1fr 96px; gap: 12px; align-items: start; }
+.pm-pfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--rule); }
+.pm-approve { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.pm-approvebar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: var(--ap-space-3); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); font-size: 14px; }
+.pm-approvebar .pm-block { flex: 1; min-width: 220px; color: var(--orange-dark); font-size: 13px; }
+.pm-approvebar .btn { margin-left: auto; }
+@media (max-width: 1100px) { .pm-split { grid-template-columns: minmax(0, 1fr); } .pm-panel { position: static; max-height: none; } }

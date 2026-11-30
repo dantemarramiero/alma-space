@@ -692,6 +692,80 @@ function funcStats(f) {
   const avg = key => (st.length ? Math.round(st.reduce((s, x) => s + x[key], 0) / st.length) : 0);
   return { ps, n: ps.length, ok: st.filter(x => x.ok).length, act: avg('act'), exp: avg('exp') };
 }
+// «Nuovo A3» (ALM2-118, tavola 5 del canvas «Controproposte usabilità», 30/11): una finestra guidata invece della griglia
+// di Gestione. Aree e KPI sono dell'anno scelto; gli anni sono quelli con un Hoshin Kanri aperto, dall'anno in corso in
+// avanti (un anno nuovo compare da solo quando si crea il suo Hoshin). Lo sponsor sta su area/funzione: qui si vede soltanto.
+function a3Options(dd) {
+  const fn = id => dd.functions.find(f => f.id === id);
+  const fpos = f => (f ? (f.kind === 'staff' ? 0 : 1000) + f.position : 9999);
+  const kids = id => dd.areas.filter(a => a.parent_id === id).sort(byPos);
+  return dd.areas.filter(a => !a.parent_id).sort((a, b) => fpos(fn(a.function_id)) - fpos(fn(b.function_id)) || byPos(a, b))
+    .flatMap(m => (kids(m.id).length ? kids(m.id) : [m]).map(a => ({ a, m, f: fn(m.function_id) })));
+}
+const newA3Button = (funcId, areaId) => h('button.btn.btn-primary', { type: 'button', on: { click: () => newA3Dialog({ funcId, areaId }) } }, icon('plus'), 'Nuovo A3');
+function newA3Dialog({ funcId = null, areaId = null } = {}) {
+  const thisYear = Number(D.today.slice(0, 4));
+  const years = [...new Set((YEARS || []).map(y => y.year).concat(YEAR))].filter(y => y >= Math.min(thisYear, YEAR)).sort();
+  const cache = { [YEAR]: D };
+  const name = h('input.input', { autofocus: true, maxlength: 300, placeholder: 'Es. Impianti FV su capannoni industriali' });
+  const owner = h('input.input', { list: 'a3n-people', maxlength: 120, placeholder: 'Cerca una persona…' });
+  const people = h('datalist#a3n-people', store.users.filter(u => u.name && u.active !== false).map(u => h('option', { value: u.name })));
+  const area = h('select.select', { 'aria-label': 'Area' });
+  const kpi = h('select.select', { 'aria-label': 'KPI' });
+  const target = h('input.input', { maxlength: 300, placeholder: 'Es. 5 MW installati' });
+  const year = h('select.select', { 'aria-label': 'Anno' }, years.map(y => h('option', { value: String(y), selected: y === YEAR }, String(y))));
+  const sponsor = h('p.a3n-sponsor');
+  const err = h('p.a3n-err', { role: 'alert' });
+  let opts = [];
+  const showSponsor = () => {
+    const o = opts.find(x => String(x.a.id) === area.value);
+    const who = o && (o.a.sponsor || o.m.sponsor || o.f?.sponsor);
+    fill(sponsor, !o ? '' : who ? ['Sponsor: ', h('b', who)] : h('span.a3n-todo', 'Sponsor da nominare: lo nomina un amministratore in Gestione › Aree'));
+  };
+  const fillYear = async () => {
+    const y = Number(year.value);
+    if (!cache[y]) cache[y] = await get(`/api/strategy?year=${y}`);
+    const dd = cache[y];
+    const prev = Number(area.value) || areaId;
+    opts = a3Options(dd);
+    const pick = opts.find(o => o.a.id === prev || o.m.id === prev) || opts.find(o => o.f?.id === funcId);
+    fill(area, h('option', { value: '' }, 'Scegli l’area'), opts.map(o => h('option', { value: String(o.a.id), selected: o === pick },
+      `${o.f?.name || ''} · ${o.a === o.m ? o.a.name : `${o.m.name} › ${o.a.name}`}`)));
+    fill(kpi, h('option', { value: '' }, 'Nessun KPI per ora'), [...dd.kpis].sort((a, b) => a.letter.localeCompare(b.letter)).map(k => h('option', { value: String(k.id) }, `${k.letter} · ${k.name}`)));
+    showSponsor();
+  };
+  area.addEventListener('change', showSponsor);
+  year.addEventListener('change', () => fillYear().catch(() => {}));
+  const field = (label, el, ...more) => h('label.field', h('span', label), el, ...more);
+  const create = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    const miss = [!name.value.trim() && 'il nome', !area.value && 'l’area', !owner.value.trim() && 'l’owner'].filter(Boolean);
+    if (miss.length) return fill(err, `${miss.length > 1 ? 'Mancano' : 'Manca'} ${miss.join(', ').replace(/, ([^,]*)$/, ' e $1')}.`);
+    create.disabled = true;
+    try {
+      const y = Number(year.value);
+      const r = await post('/api/strategy/projects', { year: y, name: name.value.trim(), owner: owner.value.trim(), area_id: Number(area.value),
+        kpi_ids: kpi.value ? [Number(kpi.value)] : [], target: target.value.trim() });
+      m.close();
+      YEAR = y;
+      try { localStorage.setItem(YEAR_KEY, String(YEAR)); } catch { /* niente */ }
+      toast('A3 creato');
+      location.hash = `#/strategy/a3/${r.id}?y=${y}`;
+    } catch { create.disabled = false; }
+  } } }, 'Crea A3');
+  const m = modal({
+    title: h('div', h('div.hk-eyebrow', 'Alma Strategy'), h('h2', 'Nuovo ', h('b', 'A3'))),
+    body: h('div.a3n',
+      field('Nome', name),
+      h('div.a3n-two', field('Area', area), field('Owner', owner, people)),
+      h('div.a3n-kpi', field('KPI', kpi), field('Target', target)),
+      field('Anno', year, h('small.muted', 'Gli anni con un Hoshin Kanri aperto. Quello nuovo compare quando si crea.')),
+      sponsor, err),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), create],
+  });
+  m.box.addEventListener('input', () => fill(err));
+  fillYear().catch(() => {});
+}
+
 function a3List(container) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const sel = D.functions.find(f => f.id === Number(params.get('f')));
@@ -711,7 +785,7 @@ function a3List(container) {
     sel ? [h('span', '/'), h('b', sel.name)] : null);
   if (!sel) {
     const kind = k => D.functions.filter(f => f.kind === k).sort((a, b) => a.position - b.position);
-    return fill(container, head('A3 dei progetti', D.can_admin ? h('a.btn', { href: '#/strategy/gestione' }, icon('plus'), 'Nuovo progetto') : null), crumb,
+    return fill(container, head('A3 dei progetti', D.can_admin ? newA3Button() : null), crumb,
       h('div.a3f-label', 'Funzioni di staff'), h('div.a3f-grid', kind('staff').map(card)),
       h('div.a3f-label', 'Business unit'), h('div.a3f-grid', kind('bu').map(card)),
       yearEnding() && D.projects.some(undecided) ? h('section.hk-card.hk-carry-list',
@@ -724,7 +798,7 @@ function a3List(container) {
   const s = funcStats(sel);
   const areas = orderedMacros().filter(a => a.function_id === sel.id);
   const list = s.ps.filter(p => !areaSel || inArea(p, areaSel));
-  fill(container, head(`A3 · ${sel.name}`, D.can_admin ? h('a.btn', { href: '#/strategy/gestione' }, icon('plus'), 'Nuovo progetto') : null), crumb,
+  fill(container, head(`A3 · ${sel.name}`, D.can_admin ? newA3Button(sel.id, areaSel) : null), crumb,
     h('div.row.wrap.a3f-areas', [{ id: null, name: 'Tutte le aree' }, ...areas].map(a => {
       const n = a.id ? s.ps.filter(p => inArea(p, a.id)).length : s.n;
       return h('button.hk-chip', { type: 'button', class: areaSel === a.id ? 'on' : '', 'aria-pressed': String(areaSel === a.id), on: { click: () => go(sel.id, a.id) } }, a.name, h('span.a3f-cn', ` ${n}`));
