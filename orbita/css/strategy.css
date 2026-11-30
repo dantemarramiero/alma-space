@@ -776,3 +776,17 @@ td.center { text-align: center; }
 .pm-approvebar .pm-block { flex: 1; min-width: 220px; color: var(--orange-dark); font-size: 13px; }
 .pm-approvebar .btn { margin-left: auto; }
 @media (max-width: 1100px) { .pm-split { grid-template-columns: minmax(0, 1fr); } .pm-panel { position: static; max-height: none; } }
+
+/* ALM2-120 · riepilogo per pilastro: riga del pilastro + una riga per KPI; selettore dell'anno */
+.pm-pillars .hk-grid td { vertical-align: middle; }
+.pm-pillars tr.pm-prow td { background: var(--orange-soft); border-top: 2px solid var(--rule); color: var(--ink); }
+.pm-pillars tr.pm-prow td:first-child { border-radius: 10px 0 0 10px; }
+.pm-pillars tr.pm-prow td:last-child { border-radius: 0 10px 10px 0; font-weight: var(--ap-fw-medium); }
+.pm-pillars tr.pm-krow td { font-size: 12.5px; }
+.pm-pillars tr.pm-krow td:first-child { padding-left: 22px; color: var(--mid); }
+.pm-pillars .pm-achrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pm-pillars .pm-achin { display: inline-flex; align-items: center; gap: 8px; }
+.pm-pillars .pm-bar { flex: 0 0 90px; width: 90px; }
+.pm-miss { display: inline-block; padding: 1px 9px; border-radius: var(--radius-pill); border: 1px dashed var(--orange); color: var(--orange-dark); font-size: 11px; }
+.pm-year { min-width: 140px; }
+.pm-empty .row { justify-content: center; gap: 12px; align-items: center; margin-top: 8px; }

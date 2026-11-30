@@ -155,3 +155,40 @@ test('la scheda si scarica nel formato del file HR, con il riepilogo in formule'
   assert.match(get('xl/workbook.xml'), /fullCalcOnLoad/);
   assert.equal((await L('GET', `/api/pm/export.xlsx?user=${ids.dante}`)).status, 403);
 });
+
+test('anno: si sceglie, il passato è chiuso, l’anno nuovo si copia (ALM2-120)', async () => {
+  const cur = (await D('GET', '/api/pm/person')).body;
+  assert.equal(cur.year, cur.current);
+  assert.ok(cur.years.includes(cur.current + 1), 'c’è anche il prossimo anno');
+  const next = cur.current + 1;
+  let r = await D('GET', `/api/pm/person?year=${next}`);
+  assert.equal(r.body.year, next);
+  assert.equal(r.body.objectives.length, 0);
+  assert.equal(r.body.closed, false);
+  assert.equal((await D('GET', `/api/pm/person?year=${next + 5}`)).status, 400, 'non oltre il prossimo anno');
+  // copia: obiettivi, pesi e competenze sì, consuntivi e approvazioni no
+  r = await D('POST', '/api/pm/objectives/copy', { from: cur.year, to: next });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.length, cur.objectives.length);
+  assert.equal(r.body.reduce((t, o) => t + o.weight, 0), cur.objectives.reduce((t, o) => t + o.weight, 0));
+  assert.ok(r.body.every(o => !o.approved && o.actual === null && o.achievement === null && o.year === next));
+  assert.deepEqual(r.body.map(o => o.objective), cur.objectives.map(o => o.objective));
+  assert.equal((await D('POST', '/api/pm/objectives/copy', { from: cur.year, to: next })).status, 400, 'non due volte');
+  assert.equal((await L('POST', '/api/pm/objectives/copy', { user_id: ids.dante, from: cur.year, to: next })).status, 403);
+  // l'export segue l'anno
+  const x = await D('GET', `/api/pm/export.xlsx?year=${next}`);
+  assert.match(x.headers.get('content-disposition'), new RegExp(String(next)));
+  // anno passato: in sola lettura per chi non è amministratore
+  const past = cur.current - 1;
+  await db.query('INSERT INTO pm_objectives (user_id, year, position, objective, weight) VALUES ($1, $2, 0, $3, 100)', [ids.dante, past, 'Obiettivo vecchio']);
+  const old = (await D('GET', `/api/pm/person?year=${past}`)).body;
+  assert.equal(old.closed, true);
+  assert.ok(old.years.includes(past));
+  assert.equal((await D('PATCH', `/api/pm/objectives/${old.objectives[0].id}`, { actual: 3 })).status, 403);
+  assert.equal((await D('POST', '/api/pm/objectives', { year: past })).status, 403);
+  assert.equal((await X('PATCH', `/api/pm/objectives/${old.objectives[0].id}`, { actual: 3 })).status, 200, 'l’amministratore sì');
+  // dashboard team per anno
+  const t = (await X('GET', `/api/pm/team?year=${next}`)).body;
+  assert.equal(t.year, next);
+  assert.equal(t.people.find(p => p.id === ids.dante).objectives.length, cur.objectives.length);
+});
