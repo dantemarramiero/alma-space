@@ -75,14 +75,14 @@ export async function newSignalDialog(data, onDone, { open = false } = {}) {
   const bu = h('select.select', { 'aria-label': 'BU' }, h('option', { value: '' }, 'La sceglie il radar dal profilo'), (data.asa || []).map(a => h('option', { value: a.key }, a.label)));
   const amount = h('input.input', { placeholder: 'es. 1.200.000', inputmode: 'decimal', 'aria-label': 'Importo (€)' });
   const deadline = h('input.input', { type: 'date', 'aria-label': 'Quando' });
-  const summary = h('textarea.input', { rows: 3, placeholder: 'Dettagli (facoltativi)', 'aria-label': 'Dettagli' });
+  const summary = h('textarea.input', { rows: 4, maxlength: 30000, placeholder: 'Incolla qui l\'articolo intero, anche lungo (facoltativo)', 'aria-label': 'Testo o articolo' }); // ALM2-96: fino a 30.000 caratteri
   const detSum = h('span.rs-det-sum');
   const drawDet = () => fill(detSum, ['tipo ' + KINDS[kind.value], bu.value ? (data.asa.find(a => a.key === bu.value)?.label || bu.value) : 'BU dal radar', amount.value ? `importo ${amount.value} €` : 'importo', deadline.value ? day(deadline.value) : 'data'].join(' · '));
   [kind, bu, amount, deadline].forEach(x => x.addEventListener('input', drawDet));
   drawDet();
   const fld = (label, control) => h('label.cv-fld', h('span', label), control);
   const details = h('details.rs-det', h('summary', h('span', 'Dettagli · facoltativi'), detSum),
-    h('div.rs-det-body', h('div.cv-grid2', fld('Tipo', kind), fld('BU', bu)), h('div.cv-grid2', fld('Importo (€)', amount), fld('Quando (gara o lavori)', deadline)), fld('Dettagli', summary)));
+    h('div.rs-det-body', h('div.cv-grid2', fld('Tipo', kind), fld('BU', bu)), h('div.cv-grid2', fld('Importo (€)', amount), fld('Quando (gara o lavori)', deadline)), fld('Testo o articolo', summary)));
 
   // chi deve decidere
   const askRest = h('div.rs-ask-rest', { hidden: true });
@@ -304,3 +304,73 @@ export function filesBox(g, refresh) {
 
 // Nella riga del Radar: «1 di 2 hanno risposto»
 export const asksPill = sig => (sig.asks_total ? pill(`${sig.asks_done} di ${sig.asks_total} ${sig.asks_done === 1 ? 'ha' : 'hanno'} risposto`, sig.asks_done === sig.asks_total ? 'gr' : 'or') : null);
+
+// ── testo con i passaggi evidenziati (==…==) e «Leggi tutto» (ALM2-96, tavola F2) ────────────────────────────
+export function richSummary(text, { short = 700 } = {}) {
+  const s = String(text || '');
+  const parts = (t) => t.split(/(==[^=\n]{1,2000}?==)/g).filter(Boolean).map(p => (/^==[\s\S]+==$/.test(p) ? h('mark.rs-mark', p.slice(2, -2)) : p));
+  const box = h('div.rs-text');
+  const draw = (all) => {
+    if (all || s.length <= short) { fill(box, ...parts(s)); return; }
+    let cut = s.slice(0, short);
+    if ((cut.match(/==/g) || []).length % 2) cut = cut.slice(0, cut.lastIndexOf('=='));
+    fill(box, ...parts(cut), '… ', h('button.cv-lnk', { type: 'button', on: { click: () => draw(true) } }, `Leggi tutto (${s.length.toLocaleString('it-IT')} caratteri)`));
+  };
+  draw(false);
+  return box;
+}
+
+// ── «Modifica la segnalazione» (ALM2-96, ALM2-106, tavola F2) ────────────────────────────────────────────────
+export function editSignalDialog(g, data, onSaved) {
+  const MAX = 30000;
+  const title = h('input.input', { value: g.title || '', maxlength: 500, 'aria-label': 'Cosa è successo' });
+  const text = h('textarea.input.rs-long', { rows: 10, maxlength: MAX, 'aria-label': 'Testo o articolo', placeholder: 'Incolla qui l\'articolo intero, anche lungo' }, g.summary || '');
+  const count = h('span');
+  const updCount = () => { count.textContent = `${text.value.length.toLocaleString('it-IT')} / ${MAX.toLocaleString('it-IT')} caratteri`; };
+  text.addEventListener('input', updCount);
+  updCount();
+  // Evidenzia: mette ==…== attorno a quello che hai selezionato; Togli evidenziato: li toglie dalla selezione (o da tutto)
+  const mark = () => {
+    const a = text.selectionStart, b = text.selectionEnd;
+    if (a === b) { toast('Seleziona prima il pezzo da evidenziare'); return; }
+    const v = text.value, sel = v.slice(a, b).replace(/==/g, '');
+    text.value = `${v.slice(0, a)}==${sel}==${v.slice(b)}`;
+    text.focus(); text.setSelectionRange(a, a + sel.length + 4); updCount();
+  };
+  const unmark = () => {
+    const a = text.selectionStart, b = text.selectionEnd, v = text.value;
+    if (a === b) text.value = v.replace(/==/g, '');
+    else text.value = `${v.slice(0, a)}${v.slice(a, b).replace(/==/g, '')}${v.slice(b)}`;
+    text.focus(); updCount();
+  };
+  const entity = h('input.input', { value: g.entity || '', maxlength: 300, 'aria-label': 'Ente o azienda' });
+  const amount = h('input.input', { value: g.amount ? Number(g.amount).toLocaleString('it-IT') : '', 'aria-label': 'Importo (€)', inputmode: 'decimal' });
+  const kind = h('select.select', { 'aria-label': 'Tipo' }, Object.entries(KINDS).map(([k, l]) => h('option', { value: k, selected: k === g.kind }, l)));
+  const bu = h('select.select', { 'aria-label': 'BU' }, h('option', { value: '' }, '—'), (data?.asa || store.crmData?.asa || []).map(a => h('option', { value: a.key, selected: a.key === g.bu }, a.label)));
+  const deadline = h('input.input', { type: 'date', value: g.deadline ? String(g.deadline).slice(0, 10) : '', 'aria-label': 'Quando' });
+  const url = h('input.input', { type: 'url', value: g.url || '', maxlength: 500, 'aria-label': 'Link' });
+  const fld = (label, el) => h('label.cv-fld', h('span', label), el);
+  const save = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    if (!title.value.trim()) return toast('Scrivi cosa è successo', 'err');
+    save.disabled = true;
+    try {
+      await api('PATCH', `/api/crm/radar/signals/${g.id}`, { title: title.value, summary: text.value, entity: entity.value, kind: kind.value, bu: bu.value || null,
+        amount: amount.value.trim() || null, deadline: deadline.value || null, url: url.value.trim() });
+      m.close(); toast('Segnalazione aggiornata'); onSaved?.();
+    } catch { save.disabled = false; }
+  } } }, 'Salva le modifiche');
+  const m = cvModal({
+    size: 'lg',
+    title: h('div', h('h2', 'Modifica la segnalazione'), h('div.cv-subh', 'La modifica chi l\'ha segnalata o la direzione. Chi deve decidere riceve l\'avviso «aggiornata».')),
+    body: h('div.en-form',
+      fld('Cosa è successo · il titolo, in una riga', title),
+      h('div.cv-fld', h('div.rs-tools', h('span.cv-grow', 'Testo o articolo · incollalo tutto'),
+        h('button.btn.btn-sm.rs-mark-btn', { type: 'button', on: { mousedown: e => e.preventDefault(), click: mark } }, ic('highlighter', 14), 'Evidenzia'),
+        h('button.btn.btn-sm', { type: 'button', on: { mousedown: e => e.preventDefault(), click: unmark } }, 'Togli evidenziato')),
+      text, h('div.rs-hint', h('span', 'Seleziona un pezzo e premi «Evidenzia»: lo vedono così anche gli altri.'), count)),
+      h('div.cv-grid2', fld('Ente o azienda', entity), fld('Importo (€)', amount)),
+      h('div.cv-grid2', fld('Tipo', kind), fld('BU', bu)),
+      h('div.cv-grid2', fld('Quando (gara o lavori)', deadline), fld('Link', url))),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), save],
+  });
+}

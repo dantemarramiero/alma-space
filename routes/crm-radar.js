@@ -228,7 +228,45 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
     const myAsk = asks.find(k => k.user_id === req.user.id) || null;
     res.json({ ...g, design, works, weights: c.settings.scoring.weights, discardReasons: c.settings.rules.discard_reasons,
       files, asks, my_ask: myAsk, can_decide: g.status === 'nuovo' && !g.to_gare && (req.crm.admin || c.myBus.includes(g.bu)),
-      can_ask: req.crm.admin || g.created_by === req.user.id || c.myBus.includes(g.bu) || Boolean(myAsk) });
+      can_ask: req.crm.admin || g.created_by === req.user.id || c.myBus.includes(g.bu) || Boolean(myAsk),
+      can_edit: canEditSignal(req, g),
+      edited_by_name: g.edited_by ? (await db.query('SELECT name FROM users WHERE id = $1', [g.edited_by])).rows[0]?.name || '' : '' });
+  });
+
+  // ── «Modifica la segnalazione» (ALM2-96, ALM2-106, tavola F2) ─────────────────────────────────────────────
+  // La corregge chi l'ha segnalata o la direzione; chi deve ancora decidere riceve l'avviso «aggiornata».
+  const canEditSignal = (req, g) => Boolean(req.crm.admin || (g.created_by && g.created_by === req.user.id));
+  app.patch('/api/crm/radar/signals/:id', async (req, res) => {
+    const g = await signalById(v.int(req.params.id, 'id', { min: 1 }));
+    if (!canEditSignal(req, g)) throw new HttpError(403, 'La modifica chi l\'ha segnalata o la direzione');
+    const c = await ctx(req);
+    const b = req.body || {};
+    const f = {};
+    if (b.title !== undefined) f.title = v.text(b.title, 'Cosa è successo', { max: 500, required: true });
+    if (b.summary !== undefined) f.summary = v.text(b.summary, 'Testo o articolo', { max: 30000 }) || '';
+    if (b.entity !== undefined) f.entity = v.text(b.entity, 'Ente o azienda', { max: 300 }) || '';
+    if (b.kind !== undefined && b.kind) f.kind = v.oneOf(b.kind, 'Tipo', KINDS);
+    if (b.bu !== undefined) f.bu = b.bu ? v.oneOf(b.bu, 'BU', Object.keys(c.settings.profiles)) : null;
+    if (b.amount !== undefined) {
+      f.amount = b.amount === null || b.amount === '' ? null : Number(String(b.amount).replace(/\./g, '').replace(',', '.'));
+      if (f.amount !== null && !Number.isFinite(f.amount)) throw new HttpError(400, 'L\'importo non è valido');
+    }
+    if (b.deadline !== undefined) f.deadline = v.date(b.deadline || null, 'Quando');
+    if (b.url !== undefined) {
+      f.url = v.text(b.url, 'Link', { max: 500 }) || '';
+      if (f.url && !/^https?:\/\//i.test(f.url)) throw new HttpError(400, 'Il link deve iniziare con http');
+    }
+    const keys = Object.keys(f);
+    if (!keys.length) return res.json(g);
+    const { rows: [out] } = await db.query(`UPDATE crm_signals SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, edited_at = now(), edited_by = $${keys.length + 2}
+      WHERE id = $1 RETURNING *`, [g.id, ...keys.map(k => f[k]), req.user.id]);
+    res.json(out);
+    // chi deve ancora decidere: «ha aggiornato la segnalazione»
+    const { rows: waiting } = await db.query("SELECT DISTINCT user_id FROM crm_signal_asks WHERE signal_id = $1 AND decision = '' AND user_id <> $2", [g.id, req.user.id]);
+    if (notifier && waiting.length) {
+      notifier.notify({ userIds: waiting.map(w => w.user_id), actorId: req.user.id, kind: 'crm', body: `ha aggiornato la segnalazione «${out.title.slice(0, 160)}» su cui devi decidere`, link: `/crm/segnale/${g.id}` })
+        .catch(err => console.warn('[radar] avviso della modifica non inviato', err.message));
+    }
   });
   // segnalazione a mano (anche dal telefono): passa dal punteggio come le altre
   app.post('/api/crm/radar/signals', async (req, res) => {
@@ -238,7 +276,7 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
     const sig = {
       source: 'manuale', external_id: '', kind: b.kind ? v.oneOf(b.kind, 'Tipo', KINDS) : 'notizia',
       bu: b.bu ? v.oneOf(b.bu, 'BU', asaKeys) : null, title: v.text(b.title, 'Cosa è successo', { max: 500, required: true }),
-      summary: v.text(b.summary, 'Dettagli', { max: 3000 }) || '', entity: v.text(b.entity, 'Ente o azienda', { max: 300 }) || '',
+      summary: v.text(b.summary, 'Testo o articolo', { max: 30000 }) || '', entity: v.text(b.entity, 'Ente o azienda', { max: 300 }) || '',
       subject_id: b.subject_id ? v.int(b.subject_id, 'Azienda', { min: 1 }) : null,
       amount: b.amount === undefined || b.amount === null || b.amount === '' ? null : Number(String(b.amount).replace(/\./g, '').replace(',', '.')),
       url: v.text(b.url, 'Link', { max: 500 }) || '', deadline: v.date(b.deadline || null, 'Quando'), region: v.text(b.region, 'Regione', { max: 60 }) || '',

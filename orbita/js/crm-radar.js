@@ -10,7 +10,7 @@ import { garaBox } from './crm-concorrenza.js';
 import { garaProgettisti } from './crm-progettisti.js';
 import { linksBox, touchBox, touchBadges } from './crm-progetti.js';
 import { regionPicker } from './crm-regioni-pick.js';
-import { newSignalDialog, askBanner, asksBox, filesBox, asksPill, decide } from './radar-segnala.js';
+import { newSignalDialog, askBanner, asksBox, filesBox, asksPill, decide, richSummary, editSignalDialog } from './radar-segnala.js';
 const STAGE_LABEL = { programmata: 'Programmata', finanziata: 'Finanziata', progetto: 'Progetto approvato', determina: 'Determina o avviso', vinta_altri: 'Vinta da altri' };
 
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro', sopralluogo: 'Sopralluogo', altro: 'Altro' };
@@ -105,9 +105,13 @@ export async function openSignal(id, onDone, data, list = [], opts = {}) {
         h('button.btn.btn-sm.btn-ghost.cv-ico', { type: 'button', 'aria-label': 'Segnale dopo', disabled: idx < 0 || idx >= list.length - 1 || undefined, on: { click: () => move(1) } }, ic('chevron-right', 15))) : null),
     body: h('div', { style: { display: 'grid', gap: '20px' } },
       askBanner(g, reopen), // «X ti chiede di decidere»: Tienila / Scartala (ALM2-94)
+      // ALM2-96: chi l'ha segnalata (o la direzione) la corregge; sotto, chi l'ha modificata e quando
+      g.can_edit || g.edited_at ? h('div.cv-row.cv-wrap', { style: { gap: '8px' } },
+        g.edited_at ? h('span.cv-small.cv-muted.cv-grow', `Modificata${g.edited_by_name ? ` da ${g.edited_by_name}` : ''} il ${day(g.edited_at)}`) : h('span.cv-grow'),
+        g.can_edit ? h('button.btn.btn-sm.rs-edit', { type: 'button', on: { click: () => editSignalDialog(g, data, reopen) } }, ic('pencil', 14), 'Modifica') : null) : null,
       h('div.cv-facts', facts.map(([l, val, i]) => h('div.cv-fact', h('div.cv-row.cv-small.cv-muted', { style: { gap: '6px' } }, ic(i, 14), l), h('div.cv-t5', val)))),
       designTrail(g, () => m.close(), onDone), // dalla progettazione ai lavori (ALM2-76)
-      g.summary ? h('div', h('div.cv-lbl', 'Cosa dice la notizia'), h('p', { style: { margin: '6px 0 0' } }, g.summary)) : null,
+      g.summary ? h('div', h('div.cv-lbl', 'Cosa dice la notizia'), richSummary(g.summary)) : null,
       asksBox(g, reopen), // chi deve decidere, con le risposte (tavola S4)
       filesBox(g, reopen), // screenshot e allegati
       h('div.cv-box.big', h('div.cv-row', h('div.cv-lbl.cv-grow', `Come si arriva a ${g.score}`), h('span.cv-small.cv-muted', 'pesi in Impostazioni')),
