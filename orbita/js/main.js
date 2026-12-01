@@ -260,7 +260,12 @@ async function route() {
 
   switch (section) {
     case 'home':
+      // sul telefono Agorà e Bacheca sono una pagina sola (ALM2-123): i filtri passano ad Agorà, gli argomenti restano qui
+      if (isMobile() && !params.get('tag')) { location.replace(`#/benvenuto${params.get('filtro') ? `?filtro=${params.get('filtro') === 'news' ? 'comunicazioni' : params.get('filtro')}` : ''}`); return; }
       cleanup = keep(seq, homeView(view, params));
+      break;
+    case 'almacis': // pagina «Almacis» del telefono (ALM2-123): cultura, documenti, link
+      await (await import('./agora-almacis.js')).almacisView(view);
       break;
     case 'p':
       cleanup = keep(seq, homeView(view, new URLSearchParams()));

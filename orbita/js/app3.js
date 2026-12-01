@@ -8,6 +8,7 @@ import { get, post, patch } from './api.js';
 import { store, userById, firstName, activeProjects } from './store.js';
 import { icon } from './icons.js';
 import { homeView } from './feed.js';
+import { placeOf } from './settimana.js';
 import { fotoButton, siteStories } from './cantieri.js';
 import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
 import { getMic, releaseMic } from './microfono.js';
@@ -86,7 +87,8 @@ export function voiceButton({ onText, label = 'Tocca e parla', big = false }) {
 // ═══ Agorà come piazza (controproposta approvata da Dante il 21/11/2026, artboard AgoraB/AgoraB2) ═════════════
 // In alto: saluto, il mio QR, una riga sottile per il lavoro, storie, filtri che restano in alto, la news in evidenza
 // grande e «Oggi in Almacis» (compleanni, nuovi arrivi, anniversari con un pulsante); poi il sondaggio e la bacheca.
-const AGORA_FILTERS = [['', 'Per te'], ['news', 'News'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie']];
+// ALM2-123: comunicazioni aziendali, forum e mercatino dalla vecchia intranet
+const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Cantieri'], ['mercatino', 'Mercatino'], ['grazie', 'Grazie']];
 export function agoraView(view, params) {
   const filter = AGORA_FILTERS.some(([k]) => k && k === params.get('filtro')) ? params.get('filtro') : '';
   const cleanup = homeView(view, filter ? new URLSearchParams({ filtro: filter }) : new URLSearchParams());
@@ -97,7 +99,10 @@ export function agoraView(view, params) {
   const head = h('header.a3-head',
     h('div.a3-head-t', h('span.a3-eyebrow', `ALMA AGORÀ · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)))),
     h('div.a3-head-r', store.me.posta_voce ? roundLink('#/posta-voce', 'Posta in macchina', 'car') : null, roundLink('#/biglietto', 'Il mio biglietto da visita', 'qr-code'), meBtn()));
-  const today = h('a.a3-oggi', { href: '#/compiti' }, h('span.a3-oggi-dot'), h('span.a3-oggi-t', '…'), h('span.a3-oggi-n'));
+  const today = h('section.a3-day',
+    h('span.a3-day-k', 'LA TUA GIORNATA'),
+    h('div.a3-day-next', h('span.a3-day-t', '…'), h('span.a3-day-go')),
+    h('div.a3-day-chips', h('a.a3-day-chip.red', { href: '#/compiti', hidden: true }), h('a.a3-day-chip', { href: '#/compiti' }, '…')));
   const pills = h('nav.a3-pills.a3-sticky', { 'aria-label': 'Filtro' },
     AGORA_FILTERS.map(([k, l]) => h('a.a3-pill', { href: k ? `#/benvenuto?filtro=${k}` : '#/benvenuto', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l)),
     h('a.a3-pill', { href: '#/persone' }, 'Persone'),
@@ -125,46 +130,48 @@ export function agoraView(view, params) {
     const n = (tickets || []).filter(t => (!t.rda_state || t.rda_state === 'accepted') && due(t) && due(t) <= day).length
       + (steps?.steps || []).filter(s => s.due_date <= day).length;
     const late = (tickets || []).some(t => due(t) && due(t) < day) || (steps?.steps || []).some(s => s.late);
-    fill(today.querySelector('.a3-oggi-t'), next ? [h('strong', hhmm(next.start)), ` ${next.title || 'Incontro'}`] : (cal && !cal.outlookError ? 'Nessun incontro oggi' : 'La mia giornata'));
-    const nEl = today.querySelector('.a3-oggi-n');
-    nEl.textContent = n ? `${n} ${n === 1 ? 'compito' : 'compiti'} ›` : 'Tutto fatto ›';
-    nEl.classList.toggle('red', late);
+    const rest = (cal?.events || []).filter(e => !e.allDay && next && String(e.start) > String(next.start)).length;
+    fill(today.querySelector('.a3-day-t'), next
+      ? [h('small', `PROSSIMO · ${hhmm(next.start)}`), h('strong', next.title || 'Incontro'), h('small.a3-muted', [placeOf(next.location), rest ? `poi ${rest === 1 ? 'un altro' : `altri ${rest}`}` : null].filter(Boolean).join(' · ') || ' ')]
+      : [h('small', 'OGGI'), h('strong', cal && !cal.outlookError ? 'Nessun altro incontro oggi' : 'La mia giornata')]);
+    fill(today.querySelector('.a3-day-go'), next?.onlineUrl ? h('a.a3-day-enter', { href: next.onlineUrl, target: '_blank', rel: 'noopener' }, 'Entra') : null);
+    const nLate = (tickets || []).filter(t => (!t.rda_state || t.rda_state === 'accepted') && due(t) && due(t) < day).length + (steps?.steps || []).filter(s => s.late).length;
+    const [redChip, nChip] = today.querySelectorAll('.a3-day-chip');
+    redChip.hidden = !nLate;
+    fill(redChip, h('strong', String(nLate)), ' in ritardo');
+    const nToday = Math.max(0, n - nLate); // quelli in ritardo sono già nel riquadro rosso
+    fill(nChip, nToday ? [h('strong', String(nToday)), ` ${nToday === 1 ? 'compito' : 'compiti'} oggi`] : 'Niente in scadenza oggi');
+    void late;
     setCompitiBadge(n);
   })();
 
   // in evidenza, oggi in Almacis, sondaggio (solo su «Per te»)
   if (!filter) (async () => {
-    const [home, evs, hk] = await Promise.all([
+    const [home, evs, hk, ag] = await Promise.all([
       get('/api/welcome/home', { quiet: true }).catch(() => null),
       get('/api/eventi', { quiet: true }).catch(() => null), // carta dell'evento con «Vengo / Non vengo» (ALM2-102, tavola F4)
       get(`/api/strategy?year=${new Date().getFullYear()}`, { quiet: true }).catch(() => null), // riga dell'Hoshin Kanri
+      get('/api/agora/home', { quiet: true }).catch(() => null), // ALM2-123: la comunicazione dall'azienda
     ]);
     if (!home || !top.isConnected) return;
     const [{ mediaUrl }, { openPost, openComposer }] = await Promise.all([import('./media.js'), import('./feed.js')]);
-    // senza post fissati dalla direzione: gli ultimi post con foto (la piazza non resta mai vuota)
-    const pinnedNews = home.news || [];
-    const news = pinnedNews.length ? pinnedNews : (home.posts || []).filter(p => p.media_id).slice(0, 3);
-    const fromFeed = !pinnedNews.length;
+    // ALM2-123: in cima la comunicazione dall'azienda più recente (o il post in evidenza), una volta sola: nel flusso
+    // sotto la stessa non si ripete. Senza comunicazioni non c'è nessun riquadro grande (prima ripeteva un post).
+    const com = ag?.azienda?.[0] || null;
     let hero = null;
-    if (news.length) {
-      if (pinned && !fromFeed) pinned.hidden = true; // i post in evidenza sono già nel riquadro grande
-      const track = h('div.a3-hero-track');
-      const dots = h('span.a3-dots', { 'aria-hidden': 'true' }, news.map((_, i) => h('i', { class: i ? '' : 'on' })));
-      for (const p of news) {
-        const author = userById(p.author_id);
-        const text = String(p.body || '').replace(/\s+/g, ' ').trim();
-        track.append(h('button.a3-hero', { type: 'button', on: { click: () => openPost(p.id) } },
-          h('span.a3-hero-img', p.media_id ? h('img', { src: mediaUrl(p.media_id), alt: '', loading: 'lazy' }) : ic('megaphone', 28), h('span.a3-hero-badge', fromFeed ? 'DALLA BACHECA' : 'IN EVIDENZA')),
-          h('span.a3-hero-b',
-            kicker([fromFeed ? (p.kind === 'grazie' ? 'GRAZIE A…' : p.kind === 'cantiere' ? 'DAI CANTIERI' : 'POST') : 'NEWS AZIENDALE', p.kind === 'cantiere' ? null : author?.name?.toUpperCase(), timeAgo(p.created_at).toUpperCase()].filter(Boolean).join(' · '), 'or'),
-            h('strong', text.length > 110 ? `${text.slice(0, 110)}…` : text),
-            h('small', `${p.likes || 0} mi piace · ${p.comments || 0} ${p.comments === 1 ? 'commento' : 'commenti'}`))));
-      }
-      track.addEventListener('scroll', () => {
-        const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-        [...dots.children].forEach((d, j) => d.classList.toggle('on', j === i));
-      }, { passive: true });
-      hero = h('section.a3-hero-wrap', track, news.length > 1 ? dots : null);
+    if (com) {
+      const text = String(com.body || '').replace(/\s+/g, ' ').trim();
+      hero = h('button.a3-card.a3-com', { type: 'button', on: { click: () => openPost(com.id) } },
+        com.media_id ? h('span.a3-com-img', h('img', { src: mediaUrl(com.media_id), alt: '', loading: 'lazy' })) : null,
+        kicker(com.pinned_at ? 'IN EVIDENZA' : 'COMUNICAZIONE AZIENDALE', 'or'),
+        h('strong', com.title || (text.length > 120 ? `${text.slice(0, 120)}…` : text)),
+        com.title && text ? h('span.a3-com-t', text.length > 140 ? `${text.slice(0, 140)}…` : text) : null,
+        h('small', `${com.likes || 0} mi piace · ${com.comments || 0} ${com.comments === 1 ? 'commento' : 'commenti'}`));
+      // la stessa nel flusso sotto (post in evidenza o comunicazione) non si ripete
+      const hideDup = () => { for (const el of col?.querySelectorAll('article.post') || []) if (el._post?.id === com.id) el.remove(); };
+      hideDup();
+      if (col) new MutationObserver(hideDup).observe(col, { childList: true, subtree: true });
+      if (pinned) pinned.hidden = false;
     }
     const handle = id => userById(id)?.handle || String(userById(id)?.email || '').split('@')[0];
     const ppl = home.people || {};
@@ -186,7 +193,9 @@ export function agoraView(view, params) {
     const anyToday = (ppl.birthdays || []).some(p => p.in_days === 0) || (ppl.anniversaries || []).some(p => p.in_days === 0);
     const people = cards.length ? h('section.a3-sec', h('span.a3-sec-t', anyToday ? 'OGGI IN ALMACIS' : 'QUESTA SETTIMANA IN ALMACIS'), h('div.a3-prow', cards)) : null;
     const poll = home.poll ? pollCard(home.poll) : null;
-    fill(top, hero, await eventCard(evs).catch(() => null), hoshinPulse(hk, todayISO()), people, poll);
+    // canvas ALM2-123: comunicazione, evento e sondaggio; persone e Hoshin Kanri stanno nella pagina «Almacis»
+    void people; void hk;
+    fill(top, hero, await eventCard(evs).catch(() => null), poll);
   })();
   return cleanup;
 }

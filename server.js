@@ -76,6 +76,7 @@ const { registerPerformance } = require('./routes/performance');
 const { registerIdeas } = require('./routes/ideas');
 const { registerEventi, createEventReminders } = require('./routes/eventi');
 const { registerWelcome } = require('./routes/welcome');
+const { registerAgora } = require('./routes/agora');
 const { createEnergyAccess } = require('./lib/energy');
 const { createEnergyReminders } = require('./lib/energy-reminders');
 const { createScreeningRunner } = require('./lib/energy-screening');
@@ -328,6 +329,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerIdeas(app, deps); // Alma Agorà: Laboratorio delle idee e pagina di benvenuto
   registerEventi(app, deps); // Alma Agorà: Eventi interni con adesioni, promemoria e foto (ALM2-102)
   deps.eventReminders = createEventReminders(deps);
+  registerAgora(app, deps); // Alma Agorà v2 (ALM2-123): bacheca divisa, forum, documenti aziendali, Vision · Mission · Valori
   registerWelcome(app, deps); // Alma Agorà: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)
   registerAlerts(app, deps); // preferenze delle notifiche e telefoni iscritti
   // Alma, l'assistente (nei test il Claude è finto: assistantClient); la modalità finta solo con DEV_LOGIN

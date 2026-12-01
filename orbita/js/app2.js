@@ -536,7 +536,7 @@ export function esploraView(view) {
     h('label.a2-search', icon('search', { size: 16 }), q),
     h('span.a2-section', 'Almacis'),
     h('nav.a2-tiles',
-      tile('#/', 'Bacheca', 'layout-dashboard', '#FFF1E5', '#B54E0A'),
+      tile('#/almacis', 'Almacis', 'building', '#FFF1E5', '#B54E0A'), // ALM2-123: cultura, documenti, link (la Bacheca è in Agorà)
       tile('#/persone', 'Persone', 'users', '#E8F0F7', '#2F6FA3'),
       tile('#/idee', 'Idee', 'lightbulb', '#F3ECFA', '#6A4A96'),
       tile('#/eventi', 'Eventi', 'calendar', '#E9F1FB', '#24658C'), // ALM2-102
@@ -604,6 +604,7 @@ export async function ioView(view) {
       h('span', h('strong.orange', String(grazie)), h('small', 'grazie in 30 giorni'))),
     h('nav.a2-card.a2-lines',
       line('#/esplora', 'Tutte le funzioni', 'grid-3x3'), // app 3.0: Esplora non è più nella barra in basso
+      line('#/almacis', 'Almacis: cultura, documenti, link', 'building'), // ALM2-123
       line(`#/u/${store.me.id}`, 'Il mio profilo', 'user'),
       store.me.posta_voce ? line('#/posta-voce', 'Posta in macchina', 'car') : null,
       line('#/biglietto', 'Il mio biglietto (QR)', 'qr-code'),

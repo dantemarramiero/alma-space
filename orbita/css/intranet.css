@@ -267,3 +267,17 @@
   /* la × per togliere una persona assegnata: più facile da toccare */
   .person-chip button { padding: 6px 8px; margin: -4px -2px -4px 0; font-size: var(--ap-fs-md); }
 }
+
+/* storie: rispondi e «mi piace» (01/12/2026) */
+.story-answer { display: flex; align-items: center; gap: 10px; width: 100%; }
+.story-reply { flex: 1; min-width: 0; height: 44px; border-radius: var(--radius-pill); border: 1px solid rgba(255,255,255,.55); background: rgba(0,0,0,.25); color: var(--ap-white); padding: 0 16px; font: inherit; font-size: 15px; }
+.story-reply::placeholder { color: rgba(255,255,255,.8); }
+.story-reply:focus { outline: none; border-color: var(--ap-white); background: rgba(0,0,0,.45); }
+.story-like { width: 44px; height: 44px; flex: none; border: 0; background: none; color: var(--ap-white); display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.story-like.on { color: var(--orange); }
+.story-like.on svg { fill: currentColor; }
+.story-like:active { transform: scale(.9); }
+.story-sub { font-size: var(--ap-fs-sm); font-weight: 700; margin: 0 0 6px; }
+.story-reply-text { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.story-liked { color: var(--orange); display: grid; place-items: center; }
+.story-liked svg { fill: currentColor; }

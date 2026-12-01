@@ -8,7 +8,7 @@ const TAG_RE = /^[\p{L}\p{N}_]{1,50}$/u;
 
 // $1 = utente che guarda.
 const POST_SELECT = `
-  SELECT p.id, p.author_id, p.body, p.pinned_at, p.created_at, p.kind, p.thanked_id, p.pillar, p.cantiere_id, p.cantiere_day,
+  SELECT p.id, p.author_id, p.title, p.body, p.pinned_at, p.created_at, p.kind, p.thanked_id, p.pillar, p.cantiere_id, p.cantiere_day,
          (SELECT c.name FROM cantieri c WHERE c.id = p.cantiere_id) AS cantiere_name,
          (SELECT COUNT(DISTINCT f.author_id)::int FROM cantiere_foto f WHERE f.post_id = p.id AND f.hidden_at IS NULL) AS cantiere_people,
          COALESCE((SELECT json_agg(json_build_object('id', m.id, 'w', m.width, 'h', m.height) ORDER BY pm.position)
@@ -39,15 +39,20 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
   // ── bacheca ────────────────────────────────────────────────────────────────
   // colonna a lato della Bacheca: le news fissate (titolo = prima riga) e gli argomenti più usati negli ultimi 60 giorni
   app.get('/api/feed/side', async (_req, res) => {
-    const [{ rows: pinned }, { rows: tags }] = await Promise.all([
+    const [{ rows: pinned }, { rows: tags }, { rows: market }, { rows: [cnt] }] = await Promise.all([
       db.query('SELECT id, body FROM posts WHERE pinned_at IS NOT NULL ORDER BY pinned_at DESC LIMIT 5'),
       db.query(`SELECT lower(m[1]) AS tag, COUNT(DISTINCT p.id)::int AS n
                   FROM posts p, regexp_matches(p.body, '#([[:alnum:]_]+)', 'g') AS m
                  WHERE p.created_at > now() - interval '60 days'
                  GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8`),
+      // ALM2-123: l'ultimo annuncio del mercatino e quante comunicazioni aziendali ci sono
+      db.query(`SELECT p.id, p.author_id, p.title, left(p.body, 160) AS body, p.created_at,
+                       (SELECT COUNT(*)::int FROM post_comments c WHERE c.post_id = p.id) AS comments
+                  FROM posts p WHERE p.kind = 'mercatino' ORDER BY p.id DESC LIMIT 2`),
+      db.query("SELECT COUNT(*)::int AS n FROM posts WHERE kind = 'comunicazione' OR pinned_at IS NOT NULL"),
     ]);
     const title = b => { const l = String(b || '').split('\n').find(x => x.trim()) || 'Post in evidenza'; return l.length > 80 ? `${l.slice(0, 80)}…` : l; };
-    res.json({ pinned: pinned.map(p => ({ id: p.id, title: title(p.body) })), tags });
+    res.json({ pinned: pinned.map(p => ({ id: p.id, title: title(p.body) })), tags, mercatino: market, comunicazioni: cnt.n });
   });
 
   app.get('/api/feed', async (req, res) => {
@@ -59,8 +64,12 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     const tag = req.query.tag === undefined ? undefined : String(req.query.tag);
     if (tag !== undefined && !TAG_RE.test(tag)) throw new HttpError(400, 'Hashtag non valido');
     // filtri della Bacheca: solo i «Grazie a…», o solo i colleghi del mio reparto (organigramma di Microsoft)
-    const filter = v.oneOf(req.query.filter, 'filtro', ['grazie', 'reparto', 'cantieri']);
+    const filter = v.oneOf(req.query.filter, 'filtro', ['grazie', 'reparto', 'cantieri', 'comunicazioni', 'forum', 'mercatino']);
     if (filter === 'grazie') where.push("p.kind = 'grazie'");
+    // Alma Agorà v2 (ALM2-123): comunicazioni aziendali (con i post in evidenza), discussioni del forum, mercatino
+    if (filter === 'comunicazioni') where.push("(p.kind = 'comunicazione' OR p.pinned_at IS NOT NULL)");
+    if (filter === 'forum') where.push("p.kind = 'forum'");
+    if (filter === 'mercatino') where.push("p.kind = 'mercatino'");
     // «Dai cantieri»: post con #cantiere/#cantieri, o di chi lavora in un reparto di cantiere
     if (filter === 'cantieri') {
       where.push(`(p.kind = 'cantiere' OR p.body ~* '(^|[^[:alnum:]_])#cantier[ei]([^[:alnum:]_]|$)' OR EXISTS (SELECT 1 FROM users au JOIN org_people ao ON ao.oid = au.oid OR lower(ao.email) = lower(au.email)
@@ -102,11 +111,16 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     const b = req.body || {};
     const body = v.text(b.body, 'testo', { max: 5000 }) || '';
     const mediaIds = v.ids(b.media_ids, 'foto') || [];
-    if (!body && !mediaIds.length) throw new HttpError(400, 'Scrivi qualcosa o aggiungi una foto');
+    // tipo di post (ALM2-123): post, discussione del forum (con titolo), annuncio del mercatino, comunicazione aziendale
+    const kind = v.oneOf(b.kind, 'tipo', ['post', 'forum', 'mercatino', 'comunicazione']) || 'post';
+    if (kind === 'comunicazione' && !isAdmin(req)) throw new HttpError(403, 'Le comunicazioni aziendali le scrivono gli amministratori');
+    const title = v.text(b.title, 'titolo', { max: 160 }) || '';
+    if (kind === 'forum' && !title) throw new HttpError(400, 'Dai un titolo alla discussione');
+    if (!body && !mediaIds.length && !title) throw new HttpError(400, 'Scrivi qualcosa o aggiungi una foto');
     if (mediaIds.length > MAX_PHOTOS) throw new HttpError(400, `Al massimo ${MAX_PHOTOS} foto per post`);
     const id = await db.tx(async q => {
       await checkOwnMedia(q, mediaIds, req.user.id);
-      const { rows } = await q.query('INSERT INTO posts (author_id, body) VALUES ($1, $2) RETURNING id', [req.user.id, body]);
+      const { rows } = await q.query('INSERT INTO posts (author_id, body, kind, title) VALUES ($1, $2, $3, $4) RETURNING id', [req.user.id, body, kind, title]);
       for (const [i, mid] of mediaIds.entries()) {
         await q.query('INSERT INTO post_media (post_id, media_id, position) VALUES ($1, $2, $3)', [rows[0].id, mid, i]);
       }
@@ -121,7 +135,7 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     live.broadcast('post', { id, author_id: req.user.id }, { except: req.user.id });
     res.status(201).json(await getPost(id, req.user.id));
     // «Nuovo post in bacheca» a tutti (chi è menzionato ha già la sua notifica)
-    alerts?.newPost({ id, body }, req.user, { except: mentioned || [] }).catch(err => console.warn('[avvisi] nuovo post', err.message));
+    alerts?.newPost({ id, body: title ? `${title}${body ? ` · ${body}` : ''}` : body }, req.user, { except: mentioned || [] }).catch(err => console.warn('[avvisi] nuovo post', err.message));
   });
 
   app.delete('/api/posts/:id', async (req, res) => {

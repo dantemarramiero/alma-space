@@ -34,7 +34,7 @@ function shortcutCard(s, canEdit, edit) {
 }
 
 // Editor delle scorciatoie (amministratori).
-function editShortcuts(list, onSaved) {
+export function editShortcuts(list, onSaved) {
   const rows = h('div.wl-edit');
   const items = list.map(s => ({ ...s }));
   const draw = () => fill(rows, items.map((s, i) => h('div.wl-edit-row',
@@ -75,7 +75,7 @@ const surname = n => String(n || '').trim().split(/\s+/).pop().toLowerCase();
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const kb = n => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toLocaleString('it-IT', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const inDays = d => (d === 0 ? 'oggi' : d === 1 ? 'domani' : `fra ${d} giorni`);
-function progressAt(p, iso) {
+export function progressAt(p, iso) {
   let act = 0, exp = 0;
   for (const t of p.tasks || []) {
     if (t.closed_date && t.closed_date <= iso) act += t.weight;
@@ -85,7 +85,7 @@ function progressAt(p, iso) {
 }
 
 
-function newPoll(onDone) {
+export function newPoll(onDone) {
   const q = h('input.input', { maxlength: 200, placeholder: 'Es. Dove facciamo la cena di Natale?' });
   const opts = [0, 1, 2, 3].map(i => h('input.input', { maxlength: 120, placeholder: `Risposta ${i + 1}${i > 1 ? ' (facoltativa)' : ''}` }));
   const closes = h('input.input', { type: 'date' });
@@ -102,15 +102,19 @@ function newPoll(onDone) {
 }
 
 // elenco di una «storia»: persone, eventi, ringraziamenti, novità dagli A3
-function storyModal(title, items, extra) {
+export function storyModal(title, items, extra) {
   const m = modal({ title, body: [items.length ? h('div.wl-list', items) : h('p.muted', 'Niente da mostrare per ora.'), extra || null],
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Chiudi')] });
   return m;
 }
-const personRow = (p, note) => h('a.wl-person', { href: `#/u/${p.id}` }, avatar(userById(p.id) || p, 40),
+export const personRow = (p, note) => h('a.wl-person', { href: `#/u/${p.id}` }, avatar(userById(p.id) || p, 40),
   h('span', h('strong', p.name), h('small', note || p.job_title || '')));
 
+// Alma Agorà v2 (ALM2-123, 01/12/2026): la Home sul computer è in agora-home.js; questa resta come riserva
 export async function welcomeView(view) {
+  return (await import('./agora-home.js')).agoraHomeView(view);
+}
+export async function welcomeViewOld(view) {
   fill(view, loading());
   const year = new Date().getFullYear();
   const [d, home, hk] = await Promise.all([get('/api/welcome'), get('/api/welcome/home'),

@@ -112,8 +112,33 @@ export function openStories(userId, { onChange } = {}) {
     }))));
     const actions = [];
     if (own) {
+      const extra = [s.like_count ? `${s.like_count} mi piace` : null, s.reply_count ? `${s.reply_count} ${s.reply_count === 1 ? 'risposta' : 'risposte'}` : null].filter(Boolean).join(' · ');
       actions.push(h('button.story-seen', { type: 'button', on: { click: async () => { pause(); await showViewers(s); resume(); } } },
-        `Visto da ${s.view_count || 0}`));
+        `Visto da ${s.view_count || 0}${extra ? ` · ${extra}` : ''}`));
+    } else {
+      // rispondi e «mi piace» (01/12/2026): la risposta arriva solo a chi ha pubblicato la storia
+      const heart = h('button.story-like', { type: 'button', class: s.liked ? 'on' : '', 'aria-pressed': String(Boolean(s.liked)), 'aria-label': s.liked ? 'Togli il mi piace' : 'Mi piace',
+        on: { click: async () => {
+          s.liked = !s.liked;
+          heart.classList.toggle('on', s.liked);
+          heart.setAttribute('aria-pressed', String(s.liked));
+          heart.setAttribute('aria-label', s.liked ? 'Togli il mi piace' : 'Mi piace');
+          await (s.liked ? post(`/api/stories/${s.id}/like`, {}) : del(`/api/stories/${s.id}/like`)).catch(() => {});
+        } } }, icon('heart', { size: 26 }));
+      const reply = h('input.story-reply', { placeholder: `Rispondi a ${(u?.name || '').split(' ')[0] || 'questa storia'}…`, maxLength: 1000, 'aria-label': 'Rispondi alla storia',
+        on: {
+          focus: () => pause(),
+          blur: () => { if (!reply.value.trim()) resume(); },
+          keydown: async e => {
+            if (e.key !== 'Enter' || !reply.value.trim()) return;
+            e.preventDefault();
+            const text = reply.value.trim();
+            reply.value = '';
+            reply.disabled = true;
+            try { await post(`/api/stories/${s.id}/replies`, { body: text }); toast('Risposta inviata'); } finally { reply.disabled = false; reply.blur(); resume(); }
+          },
+        } });
+      actions.push(h('div.story-answer', reply, heart));
     }
     fill(frame, 
       bars,
@@ -139,6 +164,7 @@ export function openStories(userId, { onChange } = {}) {
   root.addEventListener('mousedown', e => { if (e.target === root) close(); });
 
   const onKey = e => {
+    if (e.target?.closest?.('.story-reply') && e.key !== 'Escape') return; // si sta scrivendo una risposta
     if (e.key === 'Escape') close();
     else if (e.key === 'ArrowRight') next();
     else if (e.key === 'ArrowLeft') prev();
@@ -148,13 +174,21 @@ export function openStories(userId, { onChange } = {}) {
 }
 
 async function showViewers(s) {
-  const list = await get(`/api/stories/${s.id}/viewers`);
+  const { viewers: list, replies } = await get(`/api/stories/${s.id}/viewers?risposte=1`);
   await new Promise(resolve => modal({
     title: `Visto da ${list.length}`,
-    body: list.length ? h('div.people-list', list.map(v => {
-      const u = userById(v.user_id);
-      return h('div.people-row', avatar(u, 36), h('div.grow', h('strong', u?.name || ''), h('small', timeAgo(v.viewed_at))));
-    })) : h('p.muted', 'Ancora nessuno.'),
+    body: [
+      // risposte alla storia (le vede solo chi l'ha pubblicata)
+      replies.length ? [h('h3.story-sub', replies.length === 1 ? '1 risposta' : `${replies.length} risposte`), h('div.people-list', replies.map(r => {
+        const u = userById(r.user_id);
+        return h('div.people-row', avatar(u, 36), h('div.grow', h('strong', u?.name || ''), h('p.story-reply-text', r.body), h('small', timeAgo(r.created_at))));
+      }))] : null,
+      list.length ? h('div.people-list', list.map(v => {
+        const u = userById(v.user_id);
+        return h('div.people-row', avatar(u, 36), h('div.grow', h('strong', u?.name || ''), h('small', timeAgo(v.viewed_at))),
+          v.liked ? h('span.story-liked', { title: 'Mi piace' }, icon('heart', { size: 18 })) : null);
+      })) : h('p.muted', 'Ancora nessuno.'),
+    ],
     onClose: resolve,
   }));
 }

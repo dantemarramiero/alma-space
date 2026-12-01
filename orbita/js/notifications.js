@@ -21,6 +21,8 @@ export function sentence(n) {
     case 'mention': return n.comment_id ? `ti ha menzionato in un commento:${quote(n.comment_body)}` : 'ti ha menzionato in un post.';
     case 'comment_like': return `ha messo mi piace al tuo commento:${quote(n.comment_body)}`;
     case 'pin': return 'ha messo in evidenza il tuo post.';
+    case 'story_like': return `ha messo mi piace alla tua storia${n.body ? `:${quote(n.body)}` : '.'}`;
+    case 'story_reply': return `ha risposto alla tua storia:${quote(n.body)}`;
     case 'mezzi': return n.body || '';
     case 'energy': return n.body || ''; // scadenze di Alma Energy
     case 'strategy': return n.body || '';

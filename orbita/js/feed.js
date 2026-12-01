@@ -15,8 +15,10 @@ const CAPTION_CUT = 220;
 
 export function homeView(view, params) {
   const tag = params.get('tag');
-  const FILTERS = [['', 'Tutto'], ['news', 'News aziendali'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie a…'], ['reparto', 'Del mio reparto']];
-  const filter = FILTERS.some(([k]) => k && k === params.get('filtro')) ? params.get('filtro') : '';
+  // Alma Agorà v2 (ALM2-123): comunicazioni aziendali, forum e mercatino dalla vecchia intranet («news» = comunicazioni)
+  const FILTERS = [['', 'Tutto'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie a…'], ['mercatino', 'Mercatino'], ['reparto', 'Del mio reparto']];
+  const asked = params.get('filtro') === 'news' ? 'comunicazioni' : params.get('filtro');
+  const filter = FILTERS.some(([k]) => k && k === asked) ? asked : '';
   const offs = [];
   let next = null, busy = false, observer = null;
 
@@ -30,10 +32,10 @@ export function homeView(view, params) {
     newPill,
     tag
       ? h('div.tag-head', h('h1', `#${tag}`), h('a.btn.btn-sm', { href: '#/' }, '← Tutta la bacheca'))
-      : [stories.el, isMobile() ? todayCard() : null, composerCard(() => reload())],
+      : [stories.el, isMobile() ? todayCard() : null, composerCard(() => reload(), filter)],
     pinnedBox, list, sentinel);
 
-  const feedHead = tag ? null : h('div.page-head.feed-head', h('div', h('h1', 'Bacheca'), h('div.sub', 'Tutti i post dei colleghi, le news e le storie di 24 ore.')),
+  const feedHead = tag ? null : h('div.page-head.feed-head', h('div', h('span.feed-eyebrow', 'ALMA AGORÀ'), h('h1', 'La ', h('strong', 'Bacheca'), ' di Almacis')),
     h('nav.seg.feed-filters', { 'aria-label': 'Filtro' }, FILTERS.map(([k, l]) => h('a', { href: k ? `#/?filtro=${k}` : '#/', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l))));
   fill(view, h('div.bacheca', feedHead, h('div.home', feedCol, sideColumn())));
 
@@ -54,13 +56,12 @@ export function homeView(view, params) {
     try {
       const q = new URLSearchParams();
       if (tag) q.set('tag', tag);
-      if (['grazie', 'reparto', 'cantieri'].includes(filter)) q.set('filter', filter);
+      if (filter) q.set('filter', filter);
       if (next) q.set('before', next);
       const data = await get(`/api/feed?${q}`);
       if (!next && data.pinned?.length) pinnedBox.append(...data.pinned.map(p => postCard(p, cardOpts)));
-      // «News aziendali» = solo i post messi in evidenza
-      if (filter !== 'news') list.append(...data.posts.map(p => postCard(p, cardOpts)));
-      next = filter === 'news' ? false : data.next || false;
+      list.append(...data.posts.map(p => postCard(p, cardOpts)));
+      next = data.next || false;
       if (!list.childElementCount && !pinnedBox.childElementCount) {
         list.append(h('div.card.empty', tag ? `Nessun post con #${tag}.` : filter ? 'Nessun post per questo filtro.' : 'Ancora nessun post: scrivi il primo!'));
       }
@@ -93,18 +94,41 @@ export function homeView(view, params) {
 }
 
 // ── nuovo post ──────────────────────────────────────────────────────────────
-function composerCard(onCreated) {
-  const open = () => openComposer({ onCreated });
+function composerCard(onCreated, filter = '') {
+  // dal filtro si parte già col tipo giusto (es. in «Mercatino» si scrive un annuncio)
+  const kind = filter === 'forum' ? 'forum' : filter === 'mercatino' ? 'mercatino' : filter === 'comunicazioni' && store.me.is_admin ? 'comunicazione' : 'post';
+  const open = () => openComposer({ onCreated, kind });
   const act = (ico, label, fn) => h('button.composer-act', { type: 'button', on: { click: e => { e.stopPropagation(); fn(); } } }, icon(ico, { size: 18 }), label);
   return h('div.card.composer.composer-v2', { on: { click: open } },
-    avatar(store.me, 40), h('div.composer-fake', 'Condividi una novità con i colleghi'),
+    avatar(store.me, 40), h('div.composer-fake', 'Condividi una novità, apri una discussione, metti un annuncio…'),
     act('image', 'Foto', () => openComposer({ onCreated, photos: true })),
+    act('comment', 'Discussione', () => openComposer({ onCreated, kind: 'forum' })),
     act('heart', 'Ringrazia', () => openGrazieLoading(() => onCreated?.())));
 }
 
-export function openComposer({ onCreated, photos: pickNow = false, text: initial = '' } = {}) {
+// tipi di post (ALM2-123): la comunicazione aziendale la scrivono solo gli amministratori
+export const POST_KINDS = [['post', 'Post'], ['forum', 'Discussione'], ['mercatino', 'Mercatino'], ['comunicazione', 'Comunicazione aziendale']];
+const KIND_HINT = {
+  post: 'Scrivi un post… usa @ per menzionare un collega e # per un argomento',
+  forum: 'Di cosa vuoi parlare? I colleghi rispondono nei commenti',
+  mercatino: 'Cosa offri o cerchi? Prezzo, condizioni, come contattarti',
+  comunicazione: "Il testo della comunicazione: la vedono tutti in «Dall'azienda»",
+};
+
+export function openComposer({ onCreated, photos: pickNow = false, text: initial = '', kind: kind0 = 'post' } = {}) {
   const photos = []; // { id?, url, uploading }
-  const text = h('textarea.input.composer-text', { placeholder: 'Scrivi un post… usa @ per menzionare un collega e # per un argomento', maxLength: 5000, autofocus: true });
+  let kind = POST_KINDS.some(([k]) => k === kind0) && (kind0 !== 'comunicazione' || store.me.is_admin) ? kind0 : 'post';
+  const text = h('textarea.input.composer-text', { placeholder: KIND_HINT[kind], maxLength: 5000, autofocus: true });
+  const title = h('input.input.composer-title', { maxLength: 160, 'aria-label': 'Titolo' });
+  const kinds = h('div.composer-kinds', { role: 'radiogroup', 'aria-label': 'Tipo di post' });
+  const drawKinds = () => {
+    fill(kinds, POST_KINDS.filter(([k]) => k !== 'comunicazione' || store.me.is_admin).map(([k, l]) => h('button.composer-kind', {
+      type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: k === kind ? 'on' : '',
+      on: { click: () => { kind = k; drawKinds(); } } }, l)));
+    title.hidden = kind === 'post';
+    title.placeholder = kind === 'forum' ? 'Titolo della discussione' : kind === 'mercatino' ? 'Cosa offri o cerchi (es. «Vendo bici da corsa»)' : 'Titolo (facoltativo)';
+    text.placeholder = KIND_HINT[kind];
+  };
   if (initial) text.value = initial; // app sul telefono: «Fai gli auguri», «Saluta»… partono con la @menzione
   const strip = h('div.photo-strip');
   const publish = h('button.btn.btn-primary', { type: 'button' }, 'Pubblica');
@@ -133,7 +157,8 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
 
   const body = h('div.composer-body',
     h('div.row', avatar(store.me, 36), h('strong', store.me.name)),
-    withMentions(text), strip);
+    kinds, title, withMentions(text), strip);
+  drawKinds();
   body.addEventListener('dragover', e => { e.preventDefault(); body.classList.add('drag'); });
   body.addEventListener('dragleave', () => body.classList.remove('drag'));
   body.addEventListener('drop', e => {
@@ -147,10 +172,11 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   m.box.classList.add('composer-modal');
   if (pickNow) addPhotos(); // da «Foto»: si sceglie subito la foto
   publish.addEventListener('click', async () => {
-    if (!text.value.trim() && !photos.length) return toast('Scrivi qualcosa o aggiungi una foto', 'err');
+    if (kind === 'forum' && !title.value.trim()) return toast('Dai un titolo alla discussione', 'err');
+    if (!text.value.trim() && !photos.length && !title.value.trim()) return toast('Scrivi qualcosa o aggiungi una foto', 'err');
     publish.disabled = true;
     try {
-      const p = await post('/api/posts', { body: text.value, media_ids: photos.map(x => x.id) });
+      const p = await post('/api/posts', { body: text.value, media_ids: photos.map(x => x.id), kind, title: kind === 'post' ? '' : title.value.trim() });
       m.close();
       toast('Post pubblicato');
       onCreated?.(p);
@@ -250,6 +276,12 @@ export function postCard(p, opts = {}) {
     p.pinned_at ? h('span.pinned', icon('pin', { size: 14 }), 'In evidenza') : null,
     more);
 
+  // comunicazione, discussione del forum, annuncio del mercatino (ALM2-123): etichetta e titolo sopra il testo
+  const KIND_TAG = { comunicazione: ['Comunicazione aziendale', 'k-com'], forum: ['Forum', 'k-forum'], mercatino: ['Mercatino', 'k-mkt'] };
+  const tagged = KIND_TAG[p.kind];
+  if (tagged) el.classList.add('post-kind', tagged[1]);
+  const kindHead = tagged ? h('div.post-kindhead', h('span.post-kindtag', tagged[0]),
+    p.title ? h('button.post-title', { type: 'button', on: { click: () => openPost(p.id, { onChange: refresh }) } }, p.title) : null) : null;
   const hasMedia = p.media.length > 0;
   const caption = p.body ? captionBlock(author, p.body, { withName: hasMedia && p.kind !== 'cantiere' }) : null; // nel post del cantiere ogni riga ha già il suo nome
 
@@ -274,13 +306,14 @@ export function postCard(p, opts = {}) {
 
   fill(el,
     head,
+    kindHead,
     hasMedia ? carousel(p.media, { onDoubleTap: () => toggleLike(true) }) : null,
     !hasMedia && caption ? h('div.post-text', caption) : null,
     actions,
     likesLine(p, () => showLikers(p.id)),
     hasMedia ? caption : null,
     p.comment_count > p.recent_comments.length
-      ? h('button.link-btn.muted.more-comments', { type: 'button', on: { click: () => openPost(p.id, { onChange: refresh }) } }, `Mostra tutti i ${p.comment_count} commenti`)
+      ? h('button.link-btn.muted.more-comments', { type: 'button', on: { click: () => openPost(p.id, { onChange: refresh }) } }, p.kind === 'forum' ? `Leggi tutte le ${p.comment_count} risposte` : `Mostra tutti i ${p.comment_count} commenti`)
       : null,
     p.recent_comments.length ? h('div.post-recent', p.recent_comments.map(c => h('div.recent-comment', userLink(userById(c.user_id)), ' ', richText(c.body)))) : null,
     form);
@@ -458,19 +491,30 @@ function todayCard() {
   return card;
 }
 
-// A lato: news fissate (i post in evidenza) e argomenti più usati. Profilo e ticket stanno nella Home.
+// A lato (ALM2-123): eventi aziendali, ultimi annunci del mercatino e argomenti più usati.
+// Le comunicazioni in evidenza stanno in cima al flusso, non qui.
 function sideColumn() {
-  const news = h('div.side-list', loading());
+  const events = h('div.side-list', loading());
+  const market = h('div.side-list', loading());
   const tags = h('div.side-tags');
+  const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
+  get('/api/eventi', { quiet: true }).then(d => {
+    const list = (d?.upcoming || []).slice(0, 3);
+    fill(events, list.length ? list.map(e => h('a.side-event', { href: `#/eventi/${e.id}` },
+      h('span.side-day', h('strong', String(Number(e.starts_on.slice(8, 10)))), h('small', MESI[Number(e.starts_on.slice(5, 7)) - 1])),
+      h('span', h('strong', e.title), h('small', [e.starts_time, e.place].filter(Boolean).join(' · ')))))
+      : h('div.muted.small', 'Nessun evento in programma.'));
+  }).catch(() => fill(events, h('div.muted.small', 'Nessun evento in programma.')));
   get('/api/feed/side', { quiet: true }).then(d => {
-    fill(news, d.pinned.length
-      ? d.pinned.map(p => h('button.side-news', { type: 'button', on: { click: () => openPost(p.id) } }, icon('pin', { size: 14 }), h('span', p.title)))
-      : h('div.muted.small', 'Nessuna news fissata.'));
+    fill(market, (d.mercatino || []).length ? d.mercatino.map(p => h('button.side-news', { type: 'button', on: { click: () => openPost(p.id) } },
+      h('span', h('strong', p.title || String(p.body || '').split('\n')[0].slice(0, 80) || 'Annuncio'), h('small.muted', ` · ${userById(p.author_id)?.name || 'un collega'}`))))
+      : h('div.muted.small', 'Nessun annuncio per ora.'));
     fill(tags, d.tags.length ? d.tags.map(t => h('a.side-tag', { href: `#/?tag=${encodeURIComponent(t.tag)}` }, `#${t.tag}`))
       : h('div.muted.small', 'Usa # nei post per creare un argomento.'));
-  }).catch(() => fill(news));
+  }).catch(() => fill(market));
 
   return h('aside.home-side',
-    h('section.side-box', h('h2', 'News fissate'), news),
+    h('section.side-box', h('div.side-head', h('h2', 'Eventi aziendali'), h('a.small', { href: '#/eventi' }, 'Tutti')), events),
+    h('section.side-box', h('div.side-head', h('h2', 'Mercatino'), h('button.link-btn.small', { type: 'button', on: { click: () => openComposer({ kind: 'mercatino', onCreated: () => { location.hash = '#/?filtro=mercatino'; } }) } }, '+ Annuncio')), market),
     h('section.side-box', h('h2', 'Argomenti'), tags));
 }
