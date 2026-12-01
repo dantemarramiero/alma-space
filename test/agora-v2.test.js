@@ -141,3 +141,14 @@ test('storie: «mi piace» e risposta arrivano a chi l\'ha pubblicata, che le ve
   assert.equal((await LUCA('GET', '/api/stories')).body.find(g => g.user_id === anna.id).items[0].liked, false);
   void dante;
 });
+
+test('sondaggio della settimana: pubblicandolo parte l\'avviso a tutti', async () => {
+  const r = await DANTE('POST', '/api/welcome/polls', { question: 'Dove facciamo la cena di Natale?', options: ['Centro', 'Collina', 'Mare'], closes_on: '2026-12-04' });
+  assert.equal(r.status, 201);
+  await new Promise(res => setTimeout(res, 200));
+  const { rows } = await db.query("SELECT user_id, body, link FROM notifications WHERE kind = 'new_post' AND body LIKE 'ha aperto il sondaggio%'");
+  const to = rows.map(x => x.user_id);
+  assert.ok(to.includes(anna.id) && to.includes(luca.id));
+  assert.ok(!to.includes(dante.id));
+  assert.equal(rows[0].link, '/benvenuto');
+});

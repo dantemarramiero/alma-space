@@ -165,6 +165,8 @@ function registerWelcome(app, { db, isAdmin, notifier, live, alerts }) {
     const { rows: [p] } = await db.query(`INSERT INTO polls (question, options, closes_on, created_by) VALUES ($1, $2, $3, $4) RETURNING id, question, options, to_char(closes_on, 'YYYY-MM-DD') AS closes_on, closed_at`,
       [question, JSON.stringify(options), closes, req.user.id]);
     res.status(201).json(await pollView(p, req.user.id));
+    // avviso a tutti (campanella, telefono, email secondo le preferenze del «nuovo post»)
+    alerts?.newPoll(p, req.user).catch(err => console.warn('[avvisi] sondaggio', err.message));
   });
   app.post('/api/welcome/polls/:id/vote', async (req, res) => {
     const id = v.int(req.params.id, 'sondaggio', { min: 1 });

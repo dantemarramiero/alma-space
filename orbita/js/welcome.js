@@ -85,7 +85,11 @@ export function progressAt(p, iso) {
 }
 
 
+// la finestra nuova (canvas approvato il 01/12/2026) è in poll-editor.js
 export function newPoll(onDone) {
+  import('./poll-editor.js').then(mod => mod.openPollEditor(onDone));
+}
+export function newPollOld(onDone) {
   const q = h('input.input', { maxlength: 200, placeholder: 'Es. Dove facciamo la cena di Natale?' });
   const opts = [0, 1, 2, 3].map(i => h('input.input', { maxlength: 120, placeholder: `Risposta ${i + 1}${i > 1 ? ' (facoltativa)' : ''}` }));
   const closes = h('input.input', { type: 'date' });
