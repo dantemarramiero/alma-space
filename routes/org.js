@@ -54,17 +54,29 @@ async function syncOrg({ db, auth, notifier, gov, actorId }) {
   return { people: people.length, with_manager: withManager, new_people: fresh.length, proposals };
 }
 
+// Da dove si aggiorna (ALM2-124): da BOSS dopo il primo passaggio confermato in Impostazioni, altrimenti da Microsoft
+// come prima. Se BOSS non è più collegato dopo il passaggio, si tiene l'ultima lettura: niente ritorno a Microsoft.
+async function syncOrgAuto({ db, auth, notifier, gov, actorId }) {
+  const ob = require('../lib/org-boss');
+  const src = (await db.query('SELECT source FROM org_sync WHERE id = 1')).rows[0]?.source;
+  if (src === 'boss') {
+    if (!ob.bossConfigured()) throw new HttpError(409, 'BOSS non è collegato: resta l\'ultima lettura. Servono BOSS_PERSONALE_URL e BOSS_PERSONALE_TOKEN', 'boss_off');
+    return ob.syncOrgFromBoss({ db, auth, gov, notifier, actorId, applyBoss: require('./hr').applyBossData });
+  }
+  return syncOrg({ db, auth, notifier, gov, actorId });
+}
+
 function registerOrg(app, { db, auth, notifier, gov }) {
   app.get('/api/org', async (_req, res) => {
     const [people, sync] = await Promise.all([
       db.query(
-        `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.office, o.manager_oid,
-                u.id AS user_id,
+        `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.office, o.manager_oid, o.boss_url,
+                u.id AS user_id, COALESCE(u.avatar_id, o.photo_id) AS photo_id,
                 (SELECT COUNT(*)::int FROM ticket_assignees a JOIN tickets t ON t.id = a.ticket_id
                   WHERE a.user_id = u.id AND t.status <> 'done') AS open_tickets
            FROM org_people o
            LEFT JOIN LATERAL (
-             SELECT x.id FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
+             SELECT x.id, x.avatar_id FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
               ORDER BY (x.oid = o.oid) DESC NULLS LAST LIMIT 1
            ) u ON true
           ORDER BY o.name`),
@@ -74,8 +86,8 @@ function registerOrg(app, { db, auth, notifier, gov }) {
   });
 
   app.post('/api/org/sync', async (req, res) => {
-    res.json(await syncOrg({ db, auth, notifier, gov, actorId: req.user.id }));
+    res.json(await syncOrgAuto({ db, auth, notifier, gov, actorId: req.user.id }));
   });
 }
 
-module.exports = { registerOrg, syncOrg, isPerson };
+module.exports = { registerOrg, syncOrg, syncOrgAuto, isPerson };

@@ -6,7 +6,8 @@ const { HttpError, v } = require('../lib/http');
 const { graph } = require('../lib/graph');
 const { getSetting, saveSetting } = require('../lib/settings');
 const { AREAS, LEVELS, RULES, ADMIN_EDITABLE } = require('../lib/impostazioni');
-const { syncOrg } = require('./org');
+const { syncOrgAuto } = require('./org');
+const orgBoss = require('../lib/org-boss');
 const QUOTA = require('../lib/alma-quota');
 
 const BASE = '/api/impostazioni';
@@ -52,7 +53,7 @@ function registerImpostazioni(app, { db, auth, gov, notifier, config }) {
   app.get(`${BASE}/panoramica`, async (req, res) => {
     adminOnly(req);
     const [sync, users, depts, cost, refused, exc] = await Promise.all([
-      one('SELECT synced_at, people FROM org_sync WHERE id = 1'),
+      one('SELECT synced_at, people, source FROM org_sync WHERE id = 1'),
       one(`SELECT COUNT(*) FILTER (WHERE last_login IS NOT NULL)::int AS entered,
                   COUNT(*) FILTER (WHERE suspended_at IS NOT NULL)::int AS suspended FROM users`),
       one(`SELECT COUNT(*)::int AS never FROM org_people o WHERE NOT EXISTS (
@@ -115,8 +116,28 @@ function registerImpostazioni(app, { db, auth, gov, notifier, config }) {
 
   app.post(`${BASE}/organigramma/sync`, async (req, res) => {
     adminOnly(req);
-    audit(req, 'Ha aggiornato l\'organigramma da Microsoft', 'Microsoft Entra');
-    res.json(await syncOrg({ db, auth, notifier, gov, actorId: req.user.id }));
+    const fromBoss = (await one('SELECT source FROM org_sync WHERE id = 1'))?.source === 'boss';
+    audit(req, fromBoss ? 'Ha aggiornato l\'organigramma da BOSS' : 'Ha aggiornato l\'organigramma da Microsoft', fromBoss ? 'BOSS' : 'Microsoft Entra');
+    res.json(await syncOrgAuto({ db, auth, notifier, gov, actorId: req.user.id }));
+  });
+
+  // Persone e organigramma da BOSS (ALM2-124): stato del collegamento, anteprima del primo passaggio, conferma.
+  app.get(`${BASE}/organigramma/boss`, async (req, res) => {
+    adminOnly(req);
+    const s = await one('SELECT s.synced_at, s.people, s.with_manager, s.source, s.last_error, s.last_error_at, s.changes, u.name AS synced_by_name FROM org_sync s LEFT JOIN users u ON u.id = s.synced_by WHERE s.id = 1');
+    const counts = await one(`SELECT (SELECT COUNT(*)::int FROM org_incarichi WHERE attivo) AS incarichi,
+      (SELECT COUNT(*)::int FROM org_incarichi WHERE attivo AND ricoperto_da IS NULL) AS vacanti,
+      (SELECT COUNT(*)::int FROM org_people WHERE oid LIKE 'boss:%') AS senza_account`);
+    res.json({ configured: orgBoss.bossConfigured(), app_url: process.env.BOSS_APP_URL || null, sync: s || null, ...counts });
+  });
+  app.post(`${BASE}/organigramma/boss/anteprima`, async (req, res) => {
+    adminOnly(req);
+    res.json(await orgBoss.previewFromBoss({ db, gov }));
+  });
+  app.post(`${BASE}/organigramma/boss/applica`, async (req, res) => {
+    adminOnly(req);
+    audit(req, 'Ha portato persone e organigramma su BOSS', 'BOSS');
+    res.json(await orgBoss.syncOrgFromBoss({ db, auth, gov, notifier, actorId: req.user.id, force: true, applyBoss: require('./hr').applyBossData }));
   });
 
   const RULE_KEYS = Object.keys(RULES);
@@ -129,7 +150,7 @@ function registerImpostazioni(app, { db, auth, gov, notifier, config }) {
     if (rule === 'default' || rule === 'guest') throw new HttpError(400, 'Questa regola ce l\'ha già un ruolo di sistema');
     const key = slug(label);
     if (!key) throw new HttpError(400, 'Nome del ruolo non valido');
-    const ruleValue = ['job_title', 'department'].includes(rule) ? v.text(b.rule_value, 'testo della regola', { max: 100, required: true }) : null;
+    const ruleValue = ['job_title', 'department'].includes(rule) ? v.text(b.rule_value, 'testo della regola', { max: 100, required: true }) : rule === 'level' ? String(v.int(b.rule_value, 'livello', { min: 1, max: 20 })) : null;
     const position = v.int(b.position, 'ordine', { min: 1, max: 89 }) ?? 50;
     const exists = await one('SELECT 1 FROM roles WHERE key = $1', [key]);
     if (exists) throw new HttpError(409, 'C\'è già un ruolo con questo nome');
@@ -148,7 +169,7 @@ function registerImpostazioni(app, { db, auth, gov, notifier, config }) {
     let rule = role.rule, ruleValue = role.rule_value, position = role.position;
     if (!role.system) {
       if (b.rule !== undefined) rule = v.oneOf(b.rule, 'regola', RULE_KEYS.filter(k => !['default', 'guest'].includes(k)));
-      if (b.rule_value !== undefined || b.rule !== undefined) ruleValue = ['job_title', 'department'].includes(rule) ? v.text(b.rule_value ?? role.rule_value, 'testo della regola', { max: 100, required: true }) : null;
+      if (b.rule_value !== undefined || b.rule !== undefined) ruleValue = ['job_title', 'department'].includes(rule) ? v.text(b.rule_value ?? role.rule_value, 'testo della regola', { max: 100, required: true }) : rule === 'level' ? String(v.int(b.rule_value ?? role.rule_value, 'livello', { min: 1, max: 20 })) : null;
       if (b.position !== undefined) position = v.int(b.position, 'ordine', { min: 1, max: 89 });
     }
     await db.query('UPDATE roles SET label = $2, rule = $3, rule_value = $4, position = $5 WHERE key = $1', [role.key, label, rule, ruleValue, position]);
@@ -519,7 +540,7 @@ function registerImpostazioni(app, { db, auth, gov, notifier, config }) {
   app.get(`${BASE}/integrazioni`, async (req, res) => {
     adminOnly(req);
     const [sync, tokens, lastLogin, radar, expires] = await Promise.all([
-      one('SELECT synced_at, people FROM org_sync WHERE id = 1'),
+      one('SELECT synced_at, people, source FROM org_sync WHERE id = 1'),
       one('SELECT COUNT(*)::int AS n FROM users WHERE token_cache IS NOT NULL'),
       one("SELECT MAX(created_at) AS at FROM audit_log WHERE action = 'login'"),
       one('SELECT MAX(at) AS at FROM crm_radar_runs').catch(() => ({ at: null })),
@@ -552,20 +573,25 @@ function startOrgNightly({ db, auth, gov, notifier = null }) {
   let running = false;
   const tick = async () => {
     const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false }));
-    if (hour !== 3 || running || !auth.msConfigured) return;
-    const last = (await db.query('SELECT synced_at, synced_by FROM org_sync WHERE id = 1')).rows[0];
+    if (hour !== 3 || running) return;
+    const last = (await db.query('SELECT synced_at, synced_by, source FROM org_sync WHERE id = 1')).rows[0];
+    const fromBoss = last?.source === 'boss';
+    if (!fromBoss && !auth.msConfigured) return;
     if (last && Date.now() - new Date(last.synced_at).getTime() < 20 * 3600 * 1000) return;
     running = true;
     try {
-      const users = (await db.query("SELECT id, email FROM users WHERE token_cache IS NOT NULL AND suspended_at IS NULL ORDER BY last_login DESC NULLS LAST LIMIT 50")).rows;
+      const users = auth.msConfigured ? (await db.query("SELECT id, email FROM users WHERE token_cache IS NOT NULL AND suspended_at IS NULL ORDER BY last_login DESC NULLS LAST LIMIT 50")).rows : [];
       const candidates = [last?.synced_by, ...users.filter(u => gov.isAdminEmail(u.email)).map(u => u.id)].filter(Boolean);
+      // da BOSS il token Microsoft serve solo per id degli account e foto: senza nessun token si legge BOSS lo stesso
+      if (fromBoss && !candidates.length) candidates.push(null);
       for (const actorId of [...new Set(candidates)]) {
         try {
-          const r = await syncOrg({ db, auth, notifier, gov, actorId });
+          const r = await syncOrgAuto({ db, auth, notifier, gov, actorId });
           console.log(`[organigramma] aggiornato di notte: ${r.people} persone, ${r.new_people} nuove`);
           return;
         } catch (err) {
           console.warn(`[organigramma] giro notturno con l'utente ${actorId} non riuscito: ${err.message}`);
+          if (fromBoss) return; // BOSS non risponde: l'errore è già segnato, si tiene l'ultima lettura e si riprova dopo
         }
       }
     } finally {

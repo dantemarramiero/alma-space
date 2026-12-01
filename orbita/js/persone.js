@@ -5,6 +5,7 @@ import { get } from './api.js';
 import { userById } from './store.js';
 import { icon } from './icons.js';
 import { orgView } from './org.js';
+import { renderOrganigramma } from './org-incarichi.js';
 import { orgChartBox } from './welcome.js';
 import { openChatWithEmails } from './teams.js';
 import { openGrazieLoading } from './grazie.js';
@@ -24,6 +25,9 @@ export async function personeView(container, params) {
     const pdf = h('div.ps-pdf');
     fill(body, pdf, tree);
     get('/api/welcome/home', { quiet: true }).then(home => { if (home) fill(pdf, orgChartBox(home, () => personeView(container, params))); }).catch(() => {});
+    // da BOSS (ALM2-124): le tre viste di BOSS in sola lettura, con le foto; finché non si passa a BOSS, l'albero di Microsoft
+    const modello = await get('/api/org/modello', { quiet: true }).catch(() => null);
+    if (modello?.fonte?.source === 'boss') return renderOrganigramma(tree, { pubblica: true, modello, vista: params.get('org') });
     return orgView(tree, params);
   }
 
@@ -54,7 +58,7 @@ export async function personeView(container, params) {
   function card(p) {
     const u = p.user_id ? userById(p.user_id) : null;
     return h('article.card.ps-card',
-      avatar(u || { name: p.name }, 64),
+      avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, 64),
       h('strong', p.name),
       h('span.small.muted', p.job_title || ' ', p.department ? [h('br'), p.department] : null),
       h('div.row',
@@ -83,7 +87,7 @@ export async function personeView(container, params) {
     fill(grid, rows.slice(0, 240).map(p => {
       const u = p.user_id ? userById(p.user_id) : null;
       return h('article.card.ps-card',
-        avatar(u || { name: p.name }, 64),
+        avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, 64),
         h('strong', p.name),
         h('span.small.muted', [p.job_title, p.department].filter(Boolean).join(' · ') || ' '),
         h('div.row',

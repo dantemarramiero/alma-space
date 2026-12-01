@@ -103,6 +103,9 @@ async function saveOrgFromBoss(q, data, people) {
     else { const { rows: [n] } = await q.query('INSERT INTO org_livelli (nome, ordine, approva, attivo, boss_id) VALUES ($1, $2, $3, $4, $5) RETURNING id', [l.nome, Number(l.ordine) || 1, Boolean(l.approva), l.attivo !== false, String(l.id)]); map.livello.set(String(l.id), n.id); }
   }
   const active = (data.incarichi || []).filter(i => i.attivo !== false);
+  // i livelli li decide BOSS (ALM2-124): quelli di partenza di Alma che BOSS non ha si spengono, se nessuno li usa
+  const bossLiv = [...map.livello.values()];
+  if (bossLiv.length) await q.query('UPDATE org_livelli SET attivo = false WHERE attivo AND boss_id IS NULL AND NOT (id = ANY($1::int[]))', [bossLiv]);
   for (const i of active) {
     const email = i.ricopertoDaPersonaleId ? emailByBoss.get(String(i.ricopertoDaPersonaleId)) || null : null;
     const areaId = i.businessUnitId ? map.area.get(String(i.businessUnitId)) ?? null : null;
@@ -127,6 +130,8 @@ async function saveOrgFromBoss(q, data, people) {
     await q.query('UPDATE org_incarichi SET riporta_a_id = $1 WHERE id = $2', [i.riportaAIncaricoId ? map.inc.get(String(i.riportaAIncaricoId)) ?? null : null, map.inc.get(String(i.id))]);
   }
   await q.query('UPDATE org_incarichi SET attivo = false WHERE attivo AND boss_id IS NOT NULL AND NOT (boss_id = ANY($1))', [active.map(i => String(i.id))]);
+  // BOSS fonte unica (ALM2-124): gli incarichi fatti a mano in Alma che BOSS non ha (né adottati sopra) si spengono
+  if (active.length) await q.query('UPDATE org_incarichi SET attivo = false WHERE attivo AND boss_id IS NULL');
 }
 
 // ── un solo mansionario con Alma Strategy ─────────────────────────────────────────────────────────────────

@@ -20,8 +20,11 @@ async function loadState(db) {
   const [aree, livelli, incarichi, entra, persone, accounts] = await Promise.all([
     db.query('SELECT id, nome, tipo, ordine, attiva, centro_costo FROM org_aree ORDER BY ordine, nome'),
     db.query('SELECT id, nome, ordine, approva, attivo FROM org_livelli ORDER BY ordine, id'),
-    db.query('SELECT id, nome, area_id, livello_id, riporta_a_id, ricoperto_da, responsabile_area, attivo, updated_at FROM org_incarichi ORDER BY id'),
-    db.query('SELECT oid, name, lower(email) AS email, job_title, department, manager_oid FROM org_people WHERE email IS NOT NULL'),
+    db.query('SELECT id, nome, area_id, livello_id, riporta_a_id, ricoperto_da, responsabile_area, attivo, updated_at, boss_url FROM org_incarichi ORDER BY id'),
+    // la foto: quella che la persona ha in Alma, altrimenti quella del profilo Microsoft letta di notte (ALM2-124)
+    db.query(`SELECT o.oid, o.name, lower(o.email) AS email, o.job_title, o.department, o.manager_oid, o.boss_url,
+                     COALESCE((SELECT u.avatar_id FROM users u WHERE (u.oid = o.oid OR lower(u.email) = lower(o.email)) AND u.avatar_id IS NOT NULL LIMIT 1), o.photo_id) AS photo_id
+                FROM org_people o WHERE o.email IS NOT NULL`),
     db.query('SELECT email, nome, esterno, riporta_a_incarico_id, incarico_principale_id, area_id FROM org_persone'),
     db.query('SELECT lower(email) AS email FROM users WHERE last_login IS NOT NULL AND suspended_at IS NULL'),
   ]);
@@ -71,12 +74,13 @@ function vista(state) {
   const ds = O.daSistemare(m);
   const incarichi = [...m.incarichi.values()].map(i => ({
     id: i.id, nome: i.nome, businessUnitId: i.area_id, livelloOrganigrammaId: i.livello_id, riportaAIncaricoId: i.riporta_a_id,
-    ricopertoDaPersonaleId: i.ricoperto_da, responsabileArea: !!i.responsabile_area, attivo: true,
+    ricopertoDaPersonaleId: i.ricoperto_da, responsabileArea: !!i.responsabile_area, attivo: true, bossUrl: i.boss_url || null,
     figli: i.figli, riporti: i.riporti, nelRamo: O.nelRamo(m, i.id), approva: m.approva(i.id), vertice: i.id === m.vertice,
     updatedAt: i.updated_at || null,
   }));
   const persone = [...m.persone.values()].filter(p => p.inEntra || p.esterno || p.incarichi.length).map(p => ({
     email: p.email, nome: p.nome, esterno: p.esterno, inEntra: p.inEntra, account: p.account, jobTitle: p.jobTitle || null, department: p.department || null,
+    oid: p.oid && !String(p.oid).startsWith('boss:') ? p.oid : null, foto: p.foto || null, bossUrl: p.bossUrl || null,
     incarichi: p.incarichi, incaricoPrincipaleId: m.principaleDi(p), riportaAIncaricoId: p.riporta_a_incarico_id, businessUnitId: p.area_id,
     chiApprova: O.chiApprova(m, p.email),
   })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
@@ -186,8 +190,33 @@ function registerOrganigramma(app, { db, gov, config = {} }) {
 
   app.get(BASE, async (req, res) => {
     adminOnly(req);
-    res.json({ ...vista(await loadState(db)), readonly: readOnly });
+    res.json({ ...vista(await loadState(db)), readonly: readOnly, fonte: await fonte() });
   });
+
+  // L'organigramma per tutti (ALM2-124, pagina Organigramma di Alma Agorà): stesso modello, solo da guardare.
+  // Sta sotto /api/org, così vale la guardia della privacy «Persone e organigramma» (server.js).
+  // «Da sistemare» lo vedono solo gli amministratori e il team HR (canvas, tavola 5).
+  app.get('/api/org/modello', async (req, res) => {
+    const m = vista(await loadState(db));
+    const f = await fonte();
+    const puoSistemare = gov.isAdmin(req) || gov.roleOf(req.user.email).key === 'hr';
+    // nella scheda: il ruolo che la persona ha in Alma Space e i suoi ticket aperti (tavola 3)
+    const [tickets, noAccount] = await Promise.all([
+      db.query(`SELECT lower(u.email) AS email, COUNT(*)::int AS n FROM ticket_assignees a JOIN tickets t ON t.id = a.ticket_id JOIN users u ON u.id = a.user_id
+                 WHERE t.status <> 'done' GROUP BY 1`),
+      db.query("SELECT name, lower(email) AS email FROM org_people WHERE oid LIKE 'boss:%' ORDER BY name"),
+    ]);
+    const open = new Map(tickets.rows.map(r => [r.email, r.n]));
+    const label = k => gov.state.roles.find(r => r.key === k)?.label || k;
+    const persone = m.persone.map(p => ({ ...p, ruolo: p.inEntra ? label(gov.isAdminEmail(p.email) ? 'admin' : gov.roleOf(p.email).key) : null, ticketAperti: open.get(p.email) || 0 }));
+    // da sistemare su BOSS anche chi è in BOSS ma senza account Microsoft (email diversa o account mancante)
+    const extra = f.source === 'boss' ? noAccount.rows.map(p => ({ tipo: 'persona', motivo: 'senza_account', testo: 'In BOSS ma senza account Microsoft', nome: p.name, email: p.email })) : [];
+    res.json({ ...m, persone, daSistemare: puoSistemare ? [...m.daSistemare, ...extra] : [], puoSistemare, readonly: true, fonte: f });
+  });
+  async function fonte() {
+    const s = (await db.query('SELECT synced_at, source, last_error, last_error_at FROM org_sync WHERE id = 1')).rows[0];
+    return { source: s?.source || 'microsoft', syncedAt: s?.synced_at || null, lastError: s?.last_error || null, lastErrorAt: s?.last_error_at || null, bossAppUrl: process.env.BOSS_APP_URL || null };
+  }
 
   app.post(`${BASE}/anteprima`, async (req, res) => {
     adminOnly(req);

@@ -3,19 +3,33 @@
 // «Cambia riporto e livello» con anteprima). API: /api/organigramma (routes/organigramma.js).
 // #/impostazioni/organigramma/<scheda>/<vista>: scheda = organigramma | persone | livelli | ruoli | storia;
 // vista = matrice | albero | area.
+// ALM2-124 (canvas approvato il 01/12/2026): le stesse viste anche in Persone › Organigramma per tutti (pubblica: sola
+// lettura, /api/org/modello), con la foto di ogni persona, la scheda della persona (Teams, email) e «Modifica su BOSS ↗».
 import { h, fill, toast, loading, confirmDialog, promptDialog, fmtDateTime, debounce } from './ui.js';
 import { api, get, post, patch } from './api.js';
 import { ic, pill, av, pageTop, title, emptyState, seg, cvModal } from './crm-v2.js';
+import { openChatWith, openChatWithEmails, openMailComposer } from './teams.js';
 
 const TABS = [['organigramma', 'Organigramma'], ['persone', 'Persone'], ['livelli', 'Livelli e aree'], ['ruoli', 'Ruoli e Microsoft Entra'], ['storia', 'Storia dei cambi']];
 const VISTE = [['matrice', 'Matrice'], ['albero', 'Albero'], ['area', 'Per area']];
-const NODO_L = 208, NODO_A = 60, GAP_O = 44, GAP_V = 76, GAP_PILA = 8, RIENTRO = 22, TESTA_PILA = 18;
+const NODO_L = 250, NODO_A = 60, GAP_O = 44, GAP_V = 76, GAP_PILA = 8, RIENTRO = 22, TESTA_PILA = 18;
 const norm = s => String(s || '').trim().toLowerCase();
 let M = null; // il modello caricato
 let sel = null; // incarico scelto
 // Alma HR fase 2 (ALM2-52, Dante 21/11/2026): l'organigramma si modifica su BOSS. In sola lettura spariscono le modifiche;
 // resta l'import dell'export di BOSS. Il server fa lo stesso controllo (ORG_EDITABLE=1 riapre le modifiche).
 let RO = false;
+let PUB = false; // Persone › Organigramma: per tutti, solo da guardare
+// La foto della persona (quella di Alma o del profilo Microsoft), altrimenti le iniziali. Vacante: cerchio tratteggiato.
+const foto = (email, size = 28) => {
+  if (!email) return h('span.oi-ph.vac', { style: { width: `${size}px`, height: `${size}px` }, 'aria-hidden': 'true' });
+  const p = persona(email);
+  const el = p?.foto ? h('span.oi-ph', { style: { width: `${size}px`, height: `${size}px` } }, h('img', { src: `/api/media/${p.foto}`, alt: '', loading: 'lazy' })) : av(p?.nome || email);
+  if (!p?.foto) Object.assign(el.style, { width: `${size}px`, height: `${size}px`, flex: 'none', fontSize: `${Math.round(size * 0.38)}px` });
+  return el;
+};
+const bossLink = (url, label = 'Modifica su BOSS') => (url ? h('a.oi-boss', { href: url, target: '_blank', rel: 'noopener' }, label, ' ', ic('external', 13)) : null);
+const quando = d => (d ? fmtDateTime(d) : 'mai');
 
 const colore = a => (a ? `oi-c${(M.aree.indexOf(a) % 5) + 1}` : 'oi-c0');
 const area = id => M.aree.find(a => a.id === id);
@@ -31,7 +45,21 @@ const dsIds = () => new Set(M.daSistemare.filter(d => d.tipo === 'incarico').map
 const fuoriIds = () => new Set(M.daSistemare.filter(d => d.tipo === 'incarico' && d.motivo === 'senza_riporto').map(d => d.id));
 const approvaTxt = r => (r.tipo === 'incarico' ? r.nome : r.tipo === 'vertice' ? 'nessuno: è il vertice, le richieste nascono approvate' : `al personale · ${r.motivo}`);
 
-export async function renderOrganigramma(body, { parts = [], ruoli } = {}) {
+export async function renderOrganigramma(body, { parts = [], ruoli, pubblica = false, modello = null, vista: vistaPub = null } = {}) {
+  PUB = pubblica;
+  sel = null;
+  if (PUB) {
+    const vista = VISTE.some(([k]) => k === vistaPub) ? vistaPub : 'matrice';
+    const go = (_t, v) => { location.hash = `#/persone?vista=organigramma${v ? `&org=${v}` : ''}`; };
+    if (!modello) { fill(body, loading()); modello = await get('/api/org/modello'); }
+    M = modello;
+    RO = true;
+    const f = M.fonte || {};
+    const area_ = h('div.oi-body');
+    fill(body, h('div.oi-fonte', h('span', f.source === 'boss' ? `Organigramma da BOSS · aggiornato ${quando(f.syncedAt)}` : `Organigramma · aggiornato ${quando(f.syncedAt)}`),
+      bossLink(f.bossAppUrl, 'Apri su BOSS')), area_);
+    return organigrammaTab(area_, vista, go, () => renderOrganigramma(body, { pubblica: true, vista }), M.daSistemare.length);
+  }
   const tab = TABS.some(([k]) => k === parts[2]) ? parts[2] : 'organigramma';
   const vista = VISTE.some(([k]) => k === parts[3]) ? parts[3] : 'matrice';
   const go = (t, v) => { location.hash = `#/impostazioni/organigramma/${t}${v ? `/${v}` : ''}`; };
@@ -40,15 +68,18 @@ export async function renderOrganigramma(body, { parts = [], ruoli } = {}) {
   RO = Boolean(M.readonly);
   const reload = () => renderOrganigramma(body, { parts, ruoli });
   const nds = M.daSistemare.length;
+  const daBoss = M.fonte?.source === 'boss';
   const top = pageTop({
-    eyebrow: 'Impostazioni · organigramma', heading: title('', 'Organigramma'),
+    eyebrow: 'Impostazioni · organigramma', heading: title('', daBoss ? 'Organigramma da BOSS' : 'Organigramma'),
     sub: RO ? 'Arriva da BOSS e qui si guarda soltanto: incarichi, riporti, aree e livelli si cambiano su BOSS. Le frecce uniscono gli incarichi, non le persone.' : 'Le frecce uniscono gli incarichi, non le persone: se cambia chi ricopre un incarico, chi gli riporta resta al suo posto. Le persone e gli account arrivano da Microsoft Entra.',
-    actions: RO ? [h('span.cv-small.cv-muted', 'Si modifica su BOSS'), h('button.btn', { type: 'button', on: { click: () => importDialog(reload) } }, ic('upload', 15), 'Importa l\'export di BOSS')] : [h('button.btn', { type: 'button', on: { click: () => importDialog(reload) } }, ic('upload', 15), 'Importa da foglio'),
+    actions: RO ? [bossLink(M.fonte?.bossAppUrl, 'Apri su BOSS'), daBoss ? null : h('button.btn', { type: 'button', on: { click: () => importDialog(reload) } }, ic('upload', 15), 'Importa l\'export di BOSS')].filter(Boolean) : [h('button.btn', { type: 'button', on: { click: () => importDialog(reload) } }, ic('upload', 15), 'Importa da foglio'),
       h('button.btn.btn-primary', { type: 'button', on: { click: () => incaricoDialog(null, reload) } }, ic('plus', 15), 'Nuovo incarico')],
   });
-  const tabs = h('nav.oi-tabs', { 'aria-label': 'Sezioni dell\'organigramma' }, TABS.map(([k, l]) => h('a', { href: `#/impostazioni/organigramma/${k}`, class: k === tab ? 'on' : '', 'aria-current': k === tab ? 'page' : undefined }, l)));
+  const tabs = h('nav.oi-tabs', { 'aria-label': 'Sezioni dell\'organigramma' }, TABS.map(([k, l]) => h('a', { href: `#/impostazioni/organigramma/${k}`, class: k === tab ? 'on' : '', 'aria-current': k === tab ? 'page' : undefined }, k === 'ruoli' ? 'Ruoli' : l)));
   const area_ = h('div.oi-body');
-  fill(body, top, tabs, area_);
+  const stato = h('div');
+  fill(body, top, stato, tabs, area_);
+  bossStato(stato, reload);
   if (tab === 'organigramma') return organigrammaTab(area_, vista, go, reload, nds);
   if (tab === 'persone') return personeTab(area_, reload);
   if (tab === 'livelli') return livelliTab(area_, reload);
@@ -73,8 +104,10 @@ function organigrammaTab(box, vista, go, reload, nds) {
     h('div.oi-row', seg(VISTE, vista, k => go('organigramma', k), { label: 'Vista' }),
       h('input.input', { type: 'search', placeholder: 'Cerca un incarico o una persona', 'aria-label': 'Cerca', style: { width: '260px' }, on: { input: debounce(e => { cerca = norm(e.target.value); draw(); }, 150) } }),
       h('select.input', { 'aria-label': 'Area', on: { change: e => { filtroArea = e.target.value; draw(); } } }, h('option', { value: '' }, 'Tutte le aree'), h('option', { value: 'none' }, 'Senza area'), M.aree.filter(a => a.attiva).map(a => h('option', { value: a.id }, a.nome)))),
-    nds ? h('button.oi-ds', { type: 'button', on: { click: () => go('organigramma', 'area') } }, ic('alert-triangle', 15), `${nds} da sistemare`) : pill('Niente da sistemare', 'gr'));
-  fill(box, bar, M.incarichi.length ? h('div.oi-split', viewBox, scheda) : emptyState('network', 'Ancora nessun incarico. Crea il primo, importa un foglio o parti dai responsabili di Entra (Importa da foglio).'));
+    h('div.oi-row', h('span.cv-small.cv-muted', `${M.persone.filter(p => p.inEntra).length} persone · ${M.incarichi.length} incarichi`),
+      nds ? h('button.oi-ds', { type: 'button', on: { click: () => go('organigramma', 'area') } }, ic('alert-triangle', 15), PUB ? `${nds} da sistemare su BOSS` : `${nds} da sistemare`)
+        : PUB && !M.puoSistemare ? null : pill('Niente da sistemare', 'gr')));
+  fill(box, bar, M.incarichi.length ? h('div.oi-split', viewBox, scheda) : emptyState('network', PUB ? 'L\'organigramma non è ancora arrivato da BOSS.' : 'Ancora nessun incarico. Crea il primo, importa un foglio o parti dai responsabili di Entra (Importa da foglio).'));
   if (M.incarichi.length) { draw(); drawScheda(); }
 }
 
@@ -96,7 +129,7 @@ function matrice(box, f) {
   const chip = i => {
     const cls = [i.id === sel ? 'sel' : path.has(i.id) ? 'path' : figli.has(i.id) ? 'rep' : '', !i.ricopertoDaPersonaleId ? 'vac' : '', ds.has(i.id) ? 'bad' : ''].join(' ');
     return h('button.oi-chip', { type: 'button', class: cls, 'aria-pressed': String(i.id === sel), on: { click: () => f.select(i.id === sel ? null : i.id) } },
-      h('b', i.nome), h('span', i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : 'Vacante'),
+      h('span.oi-chip-row', foto(i.ricopertoDaPersonaleId, 30), h('span.oi-chip-t', h('b', i.nome), h('span', i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : 'Vacante'))),
       i.approva && i.ricopertoDaPersonaleId ? h('span.oi-ap', ic('check', 11), 'Approva') : null);
   };
   const cell = (lv, col) => M.incarichi.filter(i => match(i, f) && (i.livelloOrganigrammaId ?? null) === lv && (i.businessUnitId ?? null) === (col.id ?? null) && !fuori.has(i.id));
@@ -217,8 +250,10 @@ function albero(box, f) {
     const nk = (i.figli || []).length;
     world.append(h('div.oi-n-wrap', { style: { left: `${p.x}px`, top: `${p.y}px` } },
       h('button.oi-n', { type: 'button', class: cls, 'aria-pressed': String(id === sel), 'aria-label': `${i.nome}, ${i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : 'vacante'}`, on: { click: () => { if (!dragged) f.select(id); } } },
-        h('span.l1', h('b', i.nome), i.approva && i.ricopertoDaPersonaleId ? h('span.oi-ap', ic('check', 11), 'Approva') : null),
-        h('span.l2', { class: fuoriCatena ? 'rd' : !i.ricopertoDaPersonaleId ? 'am' : '' }, sq(a), `${i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : 'Vacante'} · ${a?.nome || 'senza area'}`)),
+        foto(i.ricopertoDaPersonaleId, 34),
+        h('span.oi-n-t',
+          h('span.l1', h('b', i.nome), i.approva && i.ricopertoDaPersonaleId ? h('span.oi-ap', ic('check', 11), 'Approva') : null),
+          h('span.l2', { class: fuoriCatena ? 'rd' : !i.ricopertoDaPersonaleId ? 'am' : '' }, sq(a), `${i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : 'Vacante'} · ${a?.nome || 'senza area'}`))),
       nk && !fuoriCatena ? h('button.oi-plus', { type: 'button', 'data-cmd': '1', class: espansi.has(id) && L.impilati.has(id) ? 'left' : '', 'aria-expanded': String(espansi.has(id)),
         'aria-label': espansi.has(id) ? `Comprimi il ramo di ${i.nome}` : `Espandi il ramo di ${i.nome}`, on: { click: () => { if (espansi.has(id)) espansi.delete(id); else espansi.add(id); albero(box, f); } } },
       espansi.has(id) ? '−' : `+${i.nelRamo}`) : null));
@@ -267,13 +302,17 @@ function perArea(box, f) {
     const det = h('details.oi-acc', { open: open.has(key) || key === 'ds' }, h('summary', ic('chevron-down', 15), testa), corpo);
     return det;
   };
-  const incRow = i => h('div.oi-li', h('button.oi-li-main', { type: 'button', on: { click: () => f.select(i.id) } }, lvPill(i.livelloOrganigrammaId), h('span', `${i.nome} · `, i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : pill('vacante', 'am'))),
-    h('span.cv-small.cv-muted', i.riportaAIncaricoId ? `riporta a ${incarico(i.riportaAIncaricoId)?.nome}` : i.vertice ? 'vertice' : 'non riporta a nessuno'));
+  const incRow = i => h('div.oi-li', h('button.oi-li-main', { type: 'button', on: { click: () => f.select(i.id) } }, foto(i.ricopertoDaPersonaleId, 32), lvPill(i.livelloOrganigrammaId), h('span', `${i.nome} · `, i.ricopertoDaPersonaleId ? nomeP(i.ricopertoDaPersonaleId) : pill('vacante', 'am'))),
+    h('span.cv-row', { style: { gap: '12px' } }, h('span.cv-small.cv-muted', i.riportaAIncaricoId ? `riporta a ${nomeP(incarico(i.riportaAIncaricoId)?.ricopertoDaPersonaleId) || incarico(i.riportaAIncaricoId)?.nome}` : i.vertice ? 'vertice' : 'non riporta a nessuno'),
+      RO ? bossLink(i.bossUrl) : null));
   const ds = M.daSistemare;
   const out = [];
   if (ds.length) {
-    out.push(h('section.cv-card.oi-dscard', blocco('ds', 'Da sistemare', [h('b.rd', 'Da sistemare'), pill(String(ds.length), 'rd')],
-      h('div.oi-acc-b', ds.map(d => h('div.oi-li', h('span', h('b', d.testo), ` · ${d.nome}`),
+    const perTipo = [...ds.reduce((m, d) => m.set(d.testo, (m.get(d.testo) || 0) + 1), new Map())];
+    out.push(h('section.cv-card.oi-dscard', blocco('ds', 'Da sistemare', [h('b.rd', RO ? 'Da sistemare su BOSS' : 'Da sistemare'), pill(String(ds.length), 'rd')],
+      h('div.oi-acc-b', h('div.cv-row', { style: { flexWrap: 'wrap', gap: '6px' } }, perTipo.map(([t, n]) => pill(`${t} · ${n}`, 'rd'))),
+        RO ? h('p.cv-small.cv-muted', { style: { margin: '4px 0' } }, 'Li vedono gli amministratori e il team HR. Si sistemano su BOSS; alla lettura successiva spariscono da qui.') : null,
+        ds.map(d => h('div.oi-li', h('span', h('b', d.testo), ` · ${d.nome}`),
         d.tipo === 'persona' ? (RO ? pill('da sistemare su BOSS', 'am') : h('button.btn.btn-sm', { type: 'button', on: { click: () => riportoPersonaDialog(d.email, () => location.reload()) } }, 'Scegli a chi riporta'))
           : d.motivo === 'esterno_senza_account' ? pill('invitalo da Utenti', 'am') : h('button.btn.btn-sm', { type: 'button', on: { click: () => f.select(d.id) } }, 'Apri')))))));
   }
@@ -283,11 +322,11 @@ function perArea(box, f) {
     if (a && !incs.length && !pers.length) return null;
     const resp = incs.find(i => i.responsabileArea);
     const nds = ds.filter(d => d.tipo === 'incarico' && incs.some(i => i.id === d.id)).length;
-    return blocco(String(a?.id ?? 'none'), a?.nome || 'Senza area', [sq(a), h('b', a?.nome || 'Senza area'), h('span.cv-small.cv-muted', `${incs.length} incarichi${a ? ` · ${pers.length} persone` : ''}`), nds ? pill(`${nds} da sistemare`, 'am') : null],
+    return blocco(String(a?.id ?? 'none'), a?.nome || 'Senza area', [sq(a), h('b', a?.nome || 'Senza area'), h('span.cv-small.cv-muted', `${incs.length} incarichi${a ? ` · ${new Set([...incs.map(i => i.ricopertoDaPersonaleId).filter(Boolean), ...pers.map(p => p.email)]).size} persone` : ''}`), nds ? pill(`${nds} da sistemare`, 'am') : null],
       h('div.oi-acc-b', resp ? h('div.cv-small', 'Responsabile dell\'area: ', h('b', `${resp.nome} · ${nomeP(resp.ricopertoDaPersonaleId) || 'vacante'}`)) : null,
         incs.length ? h('div.cv-small.cv-muted', 'Incarichi') : null, incs.map(incRow),
         pers.length ? h('div.cv-small.cv-muted', 'Persone dell\'area (costo e commesse)') : null,
-        pers.slice(0, 12).map(p => h('div.oi-li', h('span.cv-row', av(p.nome), p.nome), h('span.cv-small.cv-muted', p.incarichi.length ? `${p.incarichi.length} incarichi` : p.riportaAIncaricoId ? `riporta a ${incarico(p.riportaAIncaricoId)?.nome}` : 'non riporta a nessuno'))),
+        pers.slice(0, 12).map(p => h('div.oi-li', h('span.cv-row', foto(p.email, 28), p.nome), h('span.cv-small.cv-muted', p.incarichi.length ? `${p.incarichi.length} incarichi` : p.riportaAIncaricoId ? `riporta a ${incarico(p.riportaAIncaricoId)?.nome}` : 'non riporta a nessuno'))),
         pers.length > 12 ? h('span.cv-small.cv-muted', `e altre ${pers.length - 12} persone (scheda Persone)`) : null));
   };
   out.push(h('div.oi-grp', 'Senza area'), h('section.cv-card', areaBox(null)));
@@ -305,23 +344,110 @@ async function schedaIncarico(box, id, reload, close) {
   const chi = persona(i.ricopertoDaPersonaleId);
   const altri = chi ? chi.incarichi.filter(x => x !== id).map(x => incarico(x)?.nome).filter(Boolean) : [];
   const ds = M.daSistemare.filter(d => d.tipo === 'incarico' && d.id === id);
+  if (PUB) return schedaPersona(box, i, a, chi, altri, ds, close);
   fill(box,
     h('div.cv-row', { style: { justifyContent: 'space-between' } }, h('span.cv-small.cv-muted', 'Incarico'), h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: close } }, 'Chiudi')),
     h('h3.oi-h3', i.nome),
     h('div.cv-row', { style: { flexWrap: 'wrap', gap: '8px' } }, lvPill(i.livelloOrganigrammaId), h('span.cv-row.cv-small', sq(a), a?.nome || 'Senza area', i.responsabileArea ? ' · responsabile dell\'area' : '')),
     ds.length ? h('div.oi-warn', ic('alert-triangle', 14), ds.map(d => d.testo).join(' · ')) : null,
-    chi ? h('div.cv-row', av(chi.nome), h('div', h('b', chi.nome), h('div.cv-small.cv-muted', [chi.esterno ? 'esterno' : chi.jobTitle, altri.length ? `ricopre anche ${altri.join(', ')}` : null].filter(Boolean).join(' · ')))) : h('div', pill('Vacante', 'am'), h('span.cv-small.cv-muted', ' le richieste salgono')),
+    chi ? h('div.cv-row', foto(chi.email, 40), h('div', h('b', chi.nome), h('div.cv-small.cv-muted', [chi.esterno ? 'esterno' : chi.jobTitle, altri.length ? `ricopre anche ${altri.join(', ')}` : null].filter(Boolean).join(' · ')))) : h('div', pill('Vacante', 'am'), h('span.cv-small.cv-muted', ' le richieste salgono')),
     h('div.oi-kv', h('span.cv-small.cv-muted', 'Riporta a'), h('span', i.riportaAIncaricoId ? `${incarico(i.riportaAIncaricoId)?.nome} · ${nomeP(incarico(i.riportaAIncaricoId)?.ricopertoDaPersonaleId) || 'vacante'}` : i.vertice ? 'nessuno: è il vertice' : 'nessuno')),
     chi ? h('div.oi-kv.col', h('span.cv-small.cv-muted', `Chi approva le richieste di ${chi.nome.split(' ')[0]}`), h('span', approvaTxt(chi.chiApprova))) : null,
     h('div.oi-kv', h('span.cv-small.cv-muted', 'Riporti diretti'), h('span', `${i.figli.length} incarichi · ${i.riporti.length} persone`)),
     h('div.oi-kv', h('span.cv-small.cv-muted', 'Nel ramo'), h('span', `${i.nelRamo} persone`)),
-    RO ? h('div.oi-acts', h('p.cv-small.cv-muted', { style: { margin: 0 } }, 'L\'organigramma si modifica su BOSS: qui si guarda soltanto.')) : h('div.oi-acts',
+    RO ? h('div.oi-acts', h('p.cv-small.cv-muted', { style: { margin: 0 } }, 'L\'organigramma si modifica su BOSS: qui si guarda soltanto.'), bossLink(i.bossUrl || chi?.bossUrl)) : h('div.oi-acts',
       h('button.btn.btn-primary', { type: 'button', on: { click: () => riportoIncaricoDialog(i, reload) } }, 'Cambia riporto e livello'),
       h('button.btn', { type: 'button', on: { click: () => ricopertoDialog(i, reload) } }, 'Cambia chi lo ricopre'),
       h('div.cv-row', { style: { gap: '6px' } },
         h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: () => incaricoDialog(i, reload) } }, 'Modifica'),
         chi && chi.incarichi.length > 1 && chi.incaricoPrincipaleId !== id ? h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: () => azione({ azione: 'impostaPrincipale', email: chi.email, incaricoId: id }, reload, 'Incarico principale cambiato') } }, 'Rendilo principale') : null,
         h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: async () => { if (await confirmDialog(`Disattivare «${i.nome}»? Per l'organigramma non esisterà più.`, { ok: 'Disattiva', danger: true })) azione({ azione: 'disattivaIncarico', incaricoId: id }, reload, 'Incarico disattivato'); } } }, 'Disattiva'))));
+}
+
+// ── stato del collegamento con BOSS (tavole 2 e 7 del canvas ALM2-124) ──────────────────────────────────
+async function bossStato(box, reload) {
+  let s;
+  try { s = await get('/api/impostazioni/organigramma/boss', { quiet: true }); } catch { return; }
+  const sy = s.sync || {};
+  const daBoss = sy.source === 'boss';
+  const errore = daBoss && sy.last_error && (!sy.synced_at || new Date(sy.last_error_at) >= new Date(sy.synced_at));
+  const num = (n, l) => h('div.oi-num', h('b', String(n ?? 0)), h('span', l));
+  const aggiorna = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    aggiorna.disabled = true;
+    try { const r = await post('/api/impostazioni/organigramma/sync', {}); toast(`Organigramma aggiornato da BOSS: ${r.people} persone${r.changes ? `, ${r.changes} cambi` : ''}`); reload(); } catch { aggiorna.disabled = false; }
+  } } }, ic('refresh', 15), errore ? 'Riprova' : 'Aggiorna da BOSS');
+  let badge, testo, azioni = [];
+  if (!daBoss && !s.configured) {
+    badge = pill('BOSS non collegato', '');
+    testo = 'Finché BOSS non è collegato l\'organigramma resta quello di Microsoft. Servono l\'endpoint di BOSS pubblicato (BSAL-1773) e BOSS_PERSONALE_URL e BOSS_PERSONALE_TOKEN su Railway.';
+  } else if (!daBoss) {
+    badge = pill('BOSS pronto', 'or');
+    testo = 'BOSS risponde. Prima di passare guarda chi cambia ruolo: da lì in poi persone e organigramma arrivano solo da BOSS, ogni notte.';
+    azioni = [h('button.btn.btn-primary', { type: 'button', on: { click: () => anteprimaBoss(reload) } }, 'Passa a BOSS…')];
+  } else if (!s.configured) {
+    badge = h('span.oi-err', h('i', '!'), 'BOSS non collegato');
+    testo = `Resta l'ultima lettura (${quando(sy.synced_at)}). Su Railway mancano BOSS_PERSONALE_URL e BOSS_PERSONALE_TOKEN.`;
+  } else if (errore) {
+    badge = h('span.oi-err', h('i', '!'), 'BOSS non risponde');
+    testo = `Ultima lettura riuscita ${quando(sy.synced_at)} · ${sy.last_error}. Nessuno sparisce dall'organigramma per un errore di BOSS.`;
+    azioni = [aggiorna];
+  } else {
+    badge = pill('BOSS collegato', 'gr');
+    testo = `Ultima lettura ${quando(sy.synced_at)}${sy.synced_by_name ? ` · ${sy.synced_by_name}` : ' · da sola, di notte'}.`;
+    azioni = [aggiorna];
+  }
+  fill(box, h('section.cv-card.oi-stato',
+    h('div.oi-stato-l', badge, h('p.cv-small', { style: { margin: 0 } }, testo)),
+    daBoss ? h('div.oi-nums', num(sy.people, 'persone attive'), num(s.incarichi, 'incarichi'), num(s.vacanti, 'vacanti'), num(sy.changes, 'cambi dall\'ultima lettura')) : null,
+    h('div.oi-stato-a', azioni)),
+  daBoss ? h('div.oi-ro', ic('lock', 15), 'In sola lettura. Incarichi, persone, riporti, aree e livelli si cambiano su BOSS; qui arrivano con la lettura successiva.') : null);
+}
+
+async function anteprimaBoss(reload) {
+  const body = h('div.oi-form', loading());
+  const ok = h('button.btn.btn-primary', { type: 'button', disabled: true }, 'Passa a BOSS');
+  const m = cvModal({ title: h('div', h('div.cv-small.cv-muted', 'Persone e organigramma'), h('h2', 'Passare a BOSS')), body, size: 'lg',
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok] });
+  let a;
+  try { a = await post('/api/impostazioni/organigramma/boss/anteprima', {}); } catch (err) { fill(body, h('p', err.message || 'BOSS non risponde')); return; }
+  const lista = (arr, f) => (arr.length ? h('ul.oi-prev', arr.slice(0, 40).map(x => h('li', f(x))), arr.length > 40 ? h('li.cv-muted', `e altri ${arr.length - 40}`) : null) : h('p.cv-small.cv-muted', 'nessuno'));
+  fill(body,
+    h('p', `BOSS manda ${a.persone} persone e ${a.incarichi} incarichi (oggi in Alma ${a.prima} persone, da Microsoft).`),
+    a.sospetto ? h('div.oi-warn', ic('alert-triangle', 14), 'BOSS manda meno della metà delle persone di oggi: controlla prima di passare.') : null,
+    h('h4', `Cambiano ruolo (${a.cambiano.length})`), lista(a.cambiano, x => [h('b', x.name), ` · ${x.prima} → ${x.dopo}`]),
+    h('h4', `Non sono in BOSS (${a.escono.length})`), h('p.cv-small.cv-muted', 'Escono dall\'organigramma; se entrano in Alma Space sono Ospite. Un amministratore può dare un ruolo a mano.'), lista(a.escono, x => x.name),
+    h('h4', `Nuovi rispetto a Microsoft (${a.entrano.length})`), lista(a.entrano, x => x.name),
+    h('p.cv-small.cv-muted', 'I ruoli dati a mano restano. La Direzione si riconosce dal livello dell\'incarico in BOSS (Vertice e Direzione).'));
+  ok.disabled = false;
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    try { const r = await post('/api/impostazioni/organigramma/boss/applica', {}); toast(`Fatto: ${r.people} persone da BOSS`); m.close(); reload(); } catch { ok.disabled = false; }
+  });
+}
+
+// Persone › Organigramma: la scheda parla della persona (tavola 3 del canvas ALM2-124).
+function schedaPersona(box, i, a, chi, altri, ds, close) {
+  const l = livello(i.livelloOrganigrammaId);
+  const su = incarico(i.riportaAIncaricoId);
+  const sopra = su ? (su.ricopertoDaPersonaleId ? `${nomeP(su.ricopertoDaPersonaleId)} · ${su.nome}` : `${su.nome} · vacante`) : i.vertice ? 'nessuno: è il vertice' : 'nessuno';
+  const sotto = [...i.figli.map(c => incarico(c)).filter(Boolean).map(c => (c.ricopertoDaPersonaleId ? nomeP(c.ricopertoDaPersonaleId) : `${c.nome} (vacante)`)), ...i.riporti.map(nomeP)];
+  const kv = (k, val) => h('div.oi-kv', h('span.cv-small.cv-muted', k), h('span', val));
+  fill(box,
+    h('div.cv-row', { style: { justifyContent: 'space-between', alignItems: 'flex-start' } },
+      h('div.cv-row', { style: { gap: '14px' } }, foto(chi?.email, 64), h('div', h('h3.oi-h3', chi ? chi.nome : 'Vacante'), h('div.cv-small.cv-muted', i.nome))),
+      h('button.btn.btn-ghost.btn-sm', { type: 'button', 'aria-label': 'Chiudi', on: { click: close } }, ic('x', 15))),
+    ds.length ? h('div.oi-warn', ic('alert-triangle', 14), ds.map(d => d.testo).join(' · ')) : null,
+    kv('Area', h('span.cv-row', sq(a), a ? `${a.nome}${a.tipo === 'operativa' ? ' · Business Unit' : ''}` : 'Senza area')),
+    kv('Livello', l ? `${l.ordine} · ${l.nome}${l.approva ? ' · approva' : ''}` : 'senza livello'),
+    kv('Riporta a', sopra),
+    kv('Riporti', sotto.length ? (sotto.length > 4 ? `${sotto.slice(0, 4).join(', ')} e altri ${sotto.length - 4}` : sotto.join(', ')) : 'nessuno'),
+    chi ? kv('Altri incarichi', altri.length ? altri.join(', ') : 'nessuno') : null,
+    chi ? kv('Email', chi.email) : null,
+    chi?.ruolo ? h('div.oi-alma', h('b', 'In Alma Space'), h('span', `Ruolo: ${chi.ruolo}`), h('span', `Ticket aperti: ${chi.ticketAperti || 0}`)) : null,
+    chi ? h('div.oi-acts.row2',
+      h('button.btn.btn-primary', { type: 'button', on: { click: () => (chi.oid ? openChatWith([chi.oid]) : openChatWithEmails([chi.email])) } }, ic('message', 15), 'Scrivi su Teams'),
+      h('button.btn', { type: 'button', on: { click: () => openMailComposer({ to: [chi.email] }) } }, ic('mail', 15), 'Email')) : null,
+    h('div.oi-foot', h('span.cv-small.cv-muted', chi?.foto ? 'Da BOSS · foto dal profilo Microsoft' : 'Da BOSS'), bossLink(chi?.bossUrl || i.bossUrl)));
 }
 
 // ── azioni con anteprima ─────────────────────────────────────────────────────────────────────────────

@@ -574,7 +574,12 @@ async function syncPeopleFromBoss(db, { url = process.env.BOSS_PERSONALE_URL, to
   if (!url || !token) return { ok: false, reason: 'BOSS non è ancora collegato: si usa l\'import dell\'export mensile' };
   const r = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) throw new HttpError(502, `BOSS ha risposto ${r.status}`);
-  const data = await r.json();
+  return applyBossData(db, await r.json());
+}
+
+// Applica l'export di BOSS già letto ad Alma HR: persone, incarichi, aree, livelli. Lo usa anche l'organigramma
+// (lib/org-boss.js, ALM2-124), che legge BOSS una volta sola per entrambi.
+async function applyBossData(db, data) {
   const people = (data.personale || []).filter(p => p.attivo !== false).map(p => {
     const contratto = H.contractOf(p.contratto);
     const x = { boss_id: String(p.id), nome: p.nome || '', cognome: p.cognome || '', email: p.email ? String(p.email).toLowerCase() : null, societa: p.societa || null,
@@ -599,4 +604,4 @@ async function syncPeopleFromBoss(db, { url = process.env.BOSS_PERSONALE_URL, to
   return { ok: true, n: people.length, incarichi: Array.isArray(data.incarichi) ? data.incarichi.length : null };
 }
 
-module.exports = { registerHr, syncPeopleFromBoss, ensureSeed, currentGrid, hrRoles, loadPeople, inScope, ambitoOf };
+module.exports = { registerHr, syncPeopleFromBoss, applyBossData,ensureSeed, currentGrid, hrRoles, loadPeople, inScope, ambitoOf };

@@ -11,7 +11,7 @@ import { renderManuali } from './manuali.js';
 
 const SECTIONS = [
   ['panoramica', 'Panoramica', 'tutto in un colpo d\'occhio', 'layout-dashboard'],
-  ['organigramma', 'Organigramma e ruoli', 'da Microsoft Entra', 'network'],
+  ['organigramma', 'Organigramma e ruoli', 'persone, incarichi e ruoli', 'network'],
   ['utenti', 'Utenti', 'chi è entrato, chi no', 'users'],
   ['costi', 'Costi AI', 'per persona e per azienda', 'coins'],
   ['privacy', 'Privacy e visibilità', 'cosa vede ogni ruolo', 'key-round'],
@@ -64,7 +64,7 @@ async function panoramica(body, { go }) {
   fill(body,
     head('amministratori', '', 'Impostazioni', 'Valgono per tutto il software: Agorà, Project, CRM, Mezzi, Energy, IT e Alma. Le impostazioni proprie di un modulo sono sotto «Moduli».'),
     h('div.imp-grid',
-      tile('organigramma', 'network', 'Organigramma e ruoli', `Incarichi, livelli e aree come in BOSS; le persone${org ? ` (${org.people})` : ''} da Microsoft Entra. I ruoli di Alma Space si legano a qualifiche e reparti.`,
+      tile('organigramma', 'network', 'Organigramma e ruoli', org?.source === 'boss' ? `Persone${org ? ` (${org.people})` : ''}, incarichi, livelli e aree da BOSS, ogni notte. I ruoli di Alma Space si legano all'organigramma.` : `Incarichi, livelli e aree come in BOSS; le persone${org ? ` (${org.people})` : ''} da Microsoft Entra. I ruoli di Alma Space si legano a qualifiche e reparti.`,
         org ? `Aggiornato ${ago(org.synced_at)}` : 'Mai letto da Microsoft', org ? 'gr' : 'am'),
       tile('utenti', 'users', 'Utenti', 'Chi è entrato in Alma Space, quando, con quale ruolo. Chi non è ancora entrato si invita da qui.',
         `${p.users.entered} entrati · ${p.users.never} non ancora`),
@@ -99,6 +99,7 @@ async function ruoliEntra(body) {
     } finally { syncBtn.disabled = false; }
   } } }, ic('refresh', 15), 'Aggiorna ora');
   const s = o.sync;
+  const daBoss = s?.source === 'boss';
   const fact = (label, value, extra) => h('div', h('div.cv-small.cv-muted', label), h('div.imp-strong', value, extra || null));
   const node = (n, depth = 0) => h('div.imp-node-wrap',
     h('div.imp-node', av(n.name, depth ? '' : 'or'), h('div', h('b', n.name), h('span.cv-small.cv-muted', [n.job_title, n.department].filter(Boolean).join(' · ') + (n.team ? ` · ${n.team} persone` : '')))),
@@ -106,14 +107,14 @@ async function ruoliEntra(body) {
   const roleLabel = k => o.roles.find(r => r.key === k)?.label || k;
   fill(body,
     h('div.cv-row', { style: { flexWrap: 'wrap', justifyContent: 'space-between', gap: '12px' } },
-      h('p.cv-small.cv-muted', { style: { margin: 0, maxWidth: '640px' } }, 'Le persone, le qualifiche e i reparti arrivano da Microsoft Entra ogni notte. Qui si decide anche quale ruolo di Alma Space ha ognuno (amministratori compresi).'),
-      h('div.cv-row', h('a.btn', { href: 'https://entra.microsoft.com/#view/Microsoft_AAD_UsersAndTenants/UserManagementMenuBlade/~/AllUsers', target: '_blank', rel: 'noopener' }, ic('external', 15), 'Apri in Entra'), syncBtn)),
+      h('p.cv-small.cv-muted', { style: { margin: 0, maxWidth: '640px' } }, daBoss ? 'Persone, incarichi e livelli arrivano da BOSS ogni notte (lo stato è in cima alla pagina). Qui si decide quale ruolo di Alma Space ha ognuno (amministratori compresi).' : 'Le persone, le qualifiche e i reparti arrivano da Microsoft Entra ogni notte. Qui si decide anche quale ruolo di Alma Space ha ognuno (amministratori compresi).'),
+      daBoss ? null : h('div.cv-row', h('a.btn', { href: 'https://entra.microsoft.com/#view/Microsoft_AAD_UsersAndTenants/UserManagementMenuBlade/~/AllUsers', target: '_blank', rel: 'noopener' }, ic('external', 15), 'Apri in Entra'), syncBtn)),
     h('section.cv-card.pad.imp-facts',
-      h('div.cv-row', { style: { gap: '10px' } }, pill(s ? 'Collegato' : 'Mai letto', s ? 'gr' : 'am'), h('span.cv-small.cv-muted', 'Microsoft Entra')),
+      h('div.cv-row', { style: { gap: '10px' } }, pill(s ? 'Collegato' : 'Mai letto', s ? 'gr' : 'am'), h('span.cv-small.cv-muted', daBoss ? 'BOSS' : 'Microsoft Entra')),
       fact('Ultimo aggiornamento', s ? `${fmtDateTime(s.synced_at)}${s.synced_by_name ? ` · ${s.synced_by_name}` : ''}` : '—', h('span.cv-small.cv-muted', ' · ogni notte alle 3')),
       fact('Persone', String(o.people)),
-      fact('Reparti', String(o.departments)),
-      fact('Senza responsabile in Entra', String(o.without_manager.length), o.without_manager.length ? link(' vedi chi', { on: { click: () => dialog({
+      fact(daBoss ? 'Aree' : 'Reparti', String(o.departments)),
+      fact(daBoss ? 'Senza responsabile' : 'Senza responsabile in Entra', String(o.without_manager.length), o.without_manager.length ? link(' vedi chi', { on: { click: () => dialog({
         title: 'Senza responsabile in Entra', body: h('div.imp-list', o.without_manager.map(p => h('div.cv-row', av(p.name), h('div', h('b', p.name), h('div.cv-small.cv-muted', p.job_title || p.email))))),
         actions: [{ label: 'Chiudi' }] }) } }) : null)),
     h('div.imp-two',
@@ -123,7 +124,7 @@ async function ruoliEntra(body) {
           h('thead', h('tr', h('th', 'Ruolo'), h('th', 'Chi lo ha'), h('th.num', 'Persone'))),
           h('tbody', o.roles.map(r => h('tr.cv-click', { tabindex: 0, on: { click: () => roleDialog(o, r, reload), keydown: e => { if (e.key === 'Enter') roleDialog(o, r, reload); } } },
             h('td', pill(r.label, roleTone(r.key))),
-            h('td', r.rule === 'job_title' || r.rule === 'department' ? `${r.rule_label} «${r.rule_value}»` : r.key === 'admin' ? `scelti a mano${o.env_admins.length ? ` + ${o.env_admins.length} su Railway` : ''}` : r.rule_label),
+            h('td', r.rule === 'job_title' || r.rule === 'department' ? `${r.rule_label} «${r.rule_value}»` : r.rule === 'level' ? `${r.rule_label} ${r.rule_value}` : r.key === 'admin' ? `scelti a mano${o.env_admins.length ? ` + ${o.env_admins.length} su Railway` : ''}` : r.rule_label),
             h('td.num', String(r.people))))))),
         h('div.cv-cardfoot.imp-foot',
           o.manual.filter(m => m.differs).length ? h('div.imp-note', ic('info', 15), `${o.manual.filter(m => m.differs).length} ${o.manual.filter(m => m.differs).length === 1 ? 'persona ha' : 'persone hanno'} un ruolo dato a mano diverso dalla regola`) : null,
@@ -144,7 +145,12 @@ function roleDialog(o, role, done) {
   const value = input({ value: role?.rule_value || '', maxlength: 100, placeholder: 'es. Amministrazione' });
   const pos = input({ type: 'number', min: 1, max: 89, value: role?.position ?? 50 });
   const valueRow = field('Testo da cercare', value, 'Senza distinguere maiuscole: basta che sia contenuto nella qualifica o nel reparto di Entra.');
-  const sync = () => { valueRow.hidden = !['job_title', 'department'].includes(rule.value); };
+  const sync = () => {
+    valueRow.hidden = !['job_title', 'department', 'level'].includes(rule.value);
+    const lv = rule.value === 'level';
+    valueRow.querySelector('.imp-lbl')?.replaceChildren(lv ? 'Fino al livello (1 = vertice)' : 'Testo da cercare');
+    value.placeholder = lv ? 'es. 2 (Vertice e Direzione)' : 'es. Amministrazione';
+  };
   rule.addEventListener('change', sync);
   sync();
   const m = dialog({
@@ -490,7 +496,7 @@ async function integrazioni(body) {
           } } }, 'Prova il collegamento') : null)),
       h('div.imp-svcs',
         svc('Accesso', 'Login con l\'account Microsoft, controllo ogni 12 ore', ms.last_login ? `Ultimo accesso ${ago(ms.last_login)}` : 'Nessun accesso ancora', ms.configured ? 'gr' : 'am'),
-        svc('Organigramma', 'Persone, responsabili, reparti da Entra, ogni notte', ms.org ? `Aggiornato ${ago(ms.org.synced_at)}` : 'Mai letto', ms.org ? 'gr' : 'am'),
+        svc('Organigramma', ms.org?.source === 'boss' ? 'Da BOSS ogni notte; da Microsoft solo account e foto' : 'Persone, responsabili, reparti da Entra, ogni notte', ms.org ? `Aggiornato ${ago(ms.org.synced_at)}` : 'Mai letto', ms.org ? 'gr' : 'am'),
         svc('OneDrive', 'Documenti dei progetti nella cartella «Alma Planet»', ms.configured ? 'Funziona' : 'Non configurato', ms.configured ? 'gr' : 'am'),
         svc('Outlook', 'Email nei progetti, calendario, incontri, promemoria', ms.configured ? 'Funziona' : 'Non configurato', ms.configured ? 'gr' : 'am'),
         svc('Teams', 'Chat in «Messaggi»', ms.configured ? 'Funziona' : 'Non configurato', ms.configured ? 'gr' : 'am'),
