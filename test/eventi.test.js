@@ -55,11 +55,11 @@ test('chiunque crea un evento e lo organizza; lo modifica solo chi organizza o l
 test('Vengo / Non vengo con ospiti e posti; i numeri a tutti, l\'elenco solo a chi organizza; esporta', async () => {
   const ev = (await E('POST', '/api/eventi', { title: 'Corso sicurezza in quota', starts_on: day(30), capacity: 3, rsvp_by: day(20) })).body;
   assert.equal((await F('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si', guests: 1 })).body.going, 1);
-  assert.equal((await G('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si', guests: 1 })).status, 409, 'posti finiti con l\'ospite');
+  assert.equal((await G('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si', guests: 1 })).body.my_answer, 'attesa', 'posti finiti con l\'ospite: lista d\'attesa');
   const g = await G('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si' });
   assert.equal(g.status, 200);
   assert.equal(g.body.my_answer, 'si');
-  assert.equal((await D('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si' })).status, 409, 'I posti sono finiti');
+  assert.equal((await D('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si' })).body.my_answer, 'attesa', 'posti finiti: lista d\'attesa');
   assert.equal((await D('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'no' })).status, 200);
   // chi cambia idea libera il posto
   assert.equal((await F('PUT', `/api/eventi/${ev.id}/risposta`, { answer: 'si', guests: 0 })).body.guests, 0);
