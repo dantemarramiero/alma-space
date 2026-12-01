@@ -326,9 +326,10 @@ export async function agoraHomeView(view) {
     pollBox = h('button.ag-poll-new', { type: 'button', on: { click: () => newPoll(reload) } }, icon('plus', { size: 14 }), 'Nuovo sondaggio della settimana');
   }
 
+  // il saluto sta sopra le due colonne: il calendario parte alla stessa altezza dei link rapidi (Dante, 01/12)
   fill(view, h('div.ag-home',
+    h('div.ag-hello', h('span.ag-eyebrow', dateLabel), h('h1', `${greeting()}, `, h('strong', firstName(store.me)))),
     h('div.ag-main',
-      h('div.ag-hello', h('span.ag-eyebrow', dateLabel), h('h1', `${greeting()}, `, h('strong', firstName(store.me)))),
       onbCard, links, tn, storiesRow, bacheca,
       h('div.ag-two', forum, docs)),
     h('aside.ag-side', { 'aria-label': 'La mia giornata' }, calendar, ticketsCard, pollBox)));

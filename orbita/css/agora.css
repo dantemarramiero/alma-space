@@ -7,7 +7,7 @@
 .ag-home { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 26vw, 460px); gap: 28px; align-items: start; max-width: 1840px; margin: 0 auto; }
 .ag-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .ag-side { display: flex; flex-direction: column; gap: 16px; }
-.ag-hello { display: flex; flex-direction: column; gap: 4px; }
+.ag-hello { display: flex; flex-direction: column; gap: 4px; grid-column: 1 / -1; margin-bottom: -10px; }
 .ag-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--orange-dark, #B54E0A); }
 .ag-hello h1 { margin: 0; font-size: 38px; font-weight: 300; color: var(--ink); }
 .ag-hello h1 strong { font-weight: 700; }
