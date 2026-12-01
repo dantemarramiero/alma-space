@@ -108,40 +108,67 @@ function composerCard(onCreated, filter = '') {
 
 // tipi di post (ALM2-123): la comunicazione aziendale la scrivono solo gli amministratori
 export const POST_KINDS = [['post', 'Post'], ['forum', 'Discussione'], ['mercatino', 'Mercatino'], ['comunicazione', 'Comunicazione aziendale']];
+const KIND_CARD = {
+  post: ['Post', 'Una novità, una foto'],
+  forum: ['Discussione', 'Nel Forum, con un titolo'],
+  mercatino: ['Mercatino', 'Offro o cerco'],
+  comunicazione: ['Comunicazione', "Dall'azienda · amministratori"],
+};
 const KIND_HINT = {
-  post: 'Scrivi un post… usa @ per menzionare un collega e # per un argomento',
+  post: 'Cosa vuoi raccontare ai colleghi?',
   forum: 'Di cosa vuoi parlare? I colleghi rispondono nei commenti',
   mercatino: 'Cosa offri o cerchi? Prezzo, condizioni, come contattarti',
   comunicazione: "Il testo della comunicazione: la vedono tutti in «Dall'azienda»",
 };
+const TEXT_MAX = 5000;
 
+// Nuovo post (canvas «Proposta · Nuovo post», approvato da Dante il 01/12/2026): chi pubblica in alto, il tipo come
+// quattro schede, il testo in grande senza riquadro, foto in miniature grandi con «Trascina qui», barra degli strumenti
+// (Foto, @ Menziona, # Argomento, Ringrazia, contatore) e a destra l'anteprima com'è nella Home.
 export function openComposer({ onCreated, photos: pickNow = false, text: initial = '', kind: kind0 = 'post' } = {}) {
   const photos = []; // { id?, url, uploading }
   let kind = POST_KINDS.some(([k]) => k === kind0) && (kind0 !== 'comunicazione' || store.me.is_admin) ? kind0 : 'post';
-  const text = h('textarea.input.composer-text', { placeholder: KIND_HINT[kind], maxLength: 5000, autofocus: true });
-  const title = h('input.input.composer-title', { maxLength: 160, 'aria-label': 'Titolo' });
-  const kinds = h('div.composer-kinds', { role: 'radiogroup', 'aria-label': 'Tipo di post' });
+  const text = h('textarea.pc-text', { placeholder: KIND_HINT[kind], maxLength: TEXT_MAX, autofocus: true, rows: 5, 'aria-label': 'Testo del post' });
+  const title = h('input.pc-title', { maxLength: 160, 'aria-label': 'Titolo' });
+  const kinds = h('div.pc-kinds', { role: 'radiogroup', 'aria-label': 'Che cosa pubblichi' });
+  const counter = h('span.pc-count');
+  const strip = h('div.pc-photos');
+  const preview = h('div.pc-card');
+  const publish = h('button.btn.btn-primary', { type: 'button' }, 'Pubblica');
+
   const drawKinds = () => {
-    fill(kinds, POST_KINDS.filter(([k]) => k !== 'comunicazione' || store.me.is_admin).map(([k, l]) => h('button.composer-kind', {
-      type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: k === kind ? 'on' : '',
-      on: { click: () => { kind = k; drawKinds(); } } }, l)));
+    fill(kinds, POST_KINDS.filter(([k]) => k !== 'comunicazione' || store.me.is_admin).map(([k]) => h('button.pc-kind', {
+      type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: `${k === kind ? 'on' : ''} k-${k}`,
+      on: { click: () => { kind = k; drawKinds(); drawPreview(); (title.hidden ? text : title).focus(); } } },
+    h('strong', KIND_CARD[k][0]), h('small', KIND_CARD[k][1]))));
     title.hidden = kind === 'post';
     title.placeholder = kind === 'forum' ? 'Titolo della discussione' : kind === 'mercatino' ? 'Cosa offri o cerchi (es. «Vendo bici da corsa»)' : 'Titolo (facoltativo)';
     text.placeholder = KIND_HINT[kind];
   };
   if (initial) text.value = initial; // app sul telefono: «Fai gli auguri», «Saluta»… partono con la @menzione
-  const strip = h('div.photo-strip');
-  const publish = h('button.btn.btn-primary', { type: 'button' }, 'Pubblica');
+
+  const drawPreview = () => {
+    const first = photos[0];
+    const body = text.value.replace(/\s+/g, ' ').trim();
+    const lead = (kind !== 'post' && title.value.trim()) ? title.value.trim() : body;
+    fill(preview,
+      first ? h('span.pc-card-img', h('img', { src: first.url, alt: '' }), photos.length > 1 ? h('span.pc-card-n', `1 / ${photos.length}`) : null)
+        : h('span.pc-card-cover', { class: `k-${kind}` }, h('span.pc-quote', { 'aria-hidden': 'true' }, '“'), h('span', lead ? (lead.length > 140 ? `${lead.slice(0, 140)}…` : lead) : 'Il tuo testo')),
+      h('span.pc-card-b',
+        h('span.pc-card-who', avatar(store.me, 22), h('strong', store.me.name), h('small', 'ora')),
+        first && lead ? h('span.pc-card-t', lead.length > 90 ? `${lead.slice(0, 90)}…` : lead) : null));
+    counter.textContent = `${text.value.length} / ${TEXT_MAX}`;
+  };
 
   const drawStrip = () => {
-    fill(strip, ...photos.map((p, i) => h('div.photo-thumb', { class: p.uploading ? 'uploading' : '' },
+    fill(strip, ...photos.map((p, i) => h('div.pc-thumb', { class: p.uploading ? 'uploading' : '' },
       h('img', { src: p.url, alt: '' }),
       p.uploading ? h('span.spinner') : null,
-      h('button.thumb-x', { type: 'button', title: 'Togli', on: { click: () => { photos.splice(i, 1); drawStrip(); } } }, icon('close', { size: 14 })))));
-    if (photos.length < MAX_PHOTOS) {
-      strip.append(h('button.photo-add', { type: 'button', on: { click: addPhotos } }, icon('image', { size: 22 }), h('span', photos.length ? 'Altre foto' : 'Aggiungi foto')));
-    }
+      h('button.pc-thumb-x', { type: 'button', 'aria-label': 'Togli la foto', on: { click: () => { photos.splice(i, 1); drawStrip(); } } }, icon('close', { size: 14 })))),
+    photos.length < MAX_PHOTOS ? h('button.pc-drop', { type: 'button', on: { click: addPhotos } },
+      h('strong', photos.length ? 'Aggiungi altre foto' : 'Trascina qui le foto'), h('small', `oppure clicca · fino a ${MAX_PHOTOS}`)) : null);
     publish.disabled = photos.some(p => p.uploading);
+    drawPreview();
   };
 
   async function addFiles(files) {
@@ -154,22 +181,50 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
     }
   }
   async function addPhotos() { addFiles(await pickImages({ multiple: true })); }
+  // @ e #: si inseriscono dove c'è il cursore, poi parte il suggerimento dei colleghi
+  const insert = ch => {
+    const at = text.selectionStart ?? text.value.length;
+    const before = text.value.slice(0, at), after = text.value.slice(text.selectionEnd ?? at);
+    const pad = before && !/\s$/.test(before) ? ' ' : '';
+    text.value = `${before}${pad}${ch}${after}`;
+    const pos = before.length + pad.length + 1;
+    text.focus();
+    text.setSelectionRange(pos, pos);
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const tool = (ico, label, fn, cls = '') => h('button.pc-tool', { type: 'button', class: cls, on: { click: fn } }, ico ? icon(ico, { size: 16 }) : null, label);
 
-  const body = h('div.composer-body',
-    h('div.row', avatar(store.me, 36), h('strong', store.me.name)),
-    kinds, title, withMentions(text), strip);
-  drawKinds();
+  text.addEventListener('input', drawPreview);
+  title.addEventListener('input', drawPreview);
+
+  const body = h('div.pc',
+    h('div.pc-who', avatar(store.me, 44), h('span', h('strong', store.me.name), h('small', 'Pubblica in Alma Agorà · lo vedono tutti'))),
+    kinds,
+    h('div.pc-grid',
+      h('div.pc-main', title, withMentions(text), strip,
+        h('div.pc-tools',
+          tool('image', 'Foto', addPhotos),
+          tool(null, '@ Menziona', () => insert('@')),
+          tool(null, '# Argomento', () => insert('#')),
+          tool('heart', 'Ringrazia un collega', () => { m.close(); openGrazieLoading(() => onCreated?.()); }, 'gr'),
+          counter)),
+      h('aside.pc-side',
+        h('span.pc-label', 'COSÌ COMPARE NELLA HOME'), preview,
+        h('p.pc-note', 'Chi menzioni con @ riceve un avviso. Con # il post finisce nell\'argomento.'))));
   body.addEventListener('dragover', e => { e.preventDefault(); body.classList.add('drag'); });
-  body.addEventListener('dragleave', () => body.classList.remove('drag'));
+  body.addEventListener('dragleave', e => { if (!body.contains(e.relatedTarget)) body.classList.remove('drag'); });
   body.addEventListener('drop', e => {
     e.preventDefault();
     body.classList.remove('drag');
     addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith('image/')));
   });
+  drawKinds();
   drawStrip();
 
-  const m = modal({ title: 'Nuovo post', body, actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), publish] });
-  m.box.classList.add('composer-modal');
+  const m = modal({ title: 'Nuovo post', wide: true, body,
+    left: [h('span.pc-foot', 'Puoi trascinare le foto anche sulla finestra')],
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), publish] });
+  m.box.classList.add('composer-modal', 'pc-modal');
   if (pickNow) addPhotos(); // da «Foto»: si sceglie subito la foto
   publish.addEventListener('click', async () => {
     if (kind === 'forum' && !title.value.trim()) return toast('Dai un titolo alla discussione', 'err');
