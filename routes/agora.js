@@ -49,7 +49,7 @@ function registerAgora(app, { db, isAdmin }) {
                        (SELECT pm.media_id FROM post_media pm WHERE pm.post_id = p.id ORDER BY pm.position LIMIT 1) AS media_id,
                        (SELECT COUNT(*)::int FROM post_media pm WHERE pm.post_id = p.id) AS media_count, ${counts}
                   FROM posts p WHERE p.kind IN ('post', 'grazie', 'cantiere', 'mercatino') AND p.pinned_at IS NULL
-                 ORDER BY p.id DESC LIMIT 2`, [me]).then(r => r.rows),
+                 ORDER BY p.id DESC LIMIT 4`, [me]).then(r => r.rows),
       db.query(`SELECT p.id, p.author_id, p.title, left(p.body, 200) AS body, p.created_at,
                        (SELECT COUNT(*)::int FROM post_comments c WHERE c.post_id = p.id) AS replies,
                        GREATEST(p.created_at, (SELECT MAX(c.created_at) FROM post_comments c WHERE c.post_id = p.id)) AS last_at

@@ -202,7 +202,9 @@ export async function agoraHomeView(view) {
         h('a.ag-all', { href: '#/?filtro=comunicazioni' }, 'Tutte le comunicazioni →')),
       h('div.ag-colleghi',
         h('span.ag-kicker.bl', 'DAI COLLEGHI'),
-        ag.colleghi.length ? h('div.ag-colleghi-grid', ag.colleghi.map(colleague)) : h('p.muted.small', 'Ancora nessun post: scrivi il primo.'))));
+        // con pochi post il posto vuoto invita a scrivere (non resta un buco)
+        h('div.ag-colleghi-grid', ag.colleghi.map(colleague), ag.colleghi.length < 4 ? h('button.ag-post-new', { type: 'button', on: { click: () => openComposer({ onCreated: reload }) } },
+          icon('image', { size: 26 }), h('strong', 'Condividi qualcosa con i colleghi'), h('span', 'Una foto dal cantiere, una novità, un grazie')) : null))));
 
   // ── forum + documenti aziendali ──
   const forum = h('section.ag-card',
