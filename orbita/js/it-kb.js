@@ -22,7 +22,7 @@ let metaCache = null;
 const meta = async () => (metaCache ||= await get('/api/it/kb/meta'));
 
 function head(container, title, sub, ...right) {
-  fill(container, h('div.page-head', h('div', h('h1', title), sub ? h('div.sub', sub) : null), right.length ? h('div.row', right) : null));
+  fill(container, h('div.page-head.itk-head', h('div', h('h1', title), sub ? h('div.sub', sub) : null), right.length ? h('div.row', right) : null));
   const body = h('div.itk-body', loading());
   container.append(body);
   return body;
@@ -208,7 +208,7 @@ export async function mapView(container, params) {
       h('h2', r.prodotto || r.elemento || r.etichetta || r.codice),
       r.note ? h('p.small', r.note) : null,
       h('dl.itk-dl', fields.map(([n, l, t]) => [h('dt', l), h('dd', t === 'date' ? itDay(r[n]) : val(r[n]))])),
-      s.dipendenze.collegamenti.length ? h('div', h('div.small.muted', 'Collegamenti'), h('ul.itk-links', s.dipendenze.collegamenti.map(l =>
+      s.dipendenze.collegamenti.length ? h('div.itk-group', h('div.itk-group-label', 'Collegamenti'), h('ul.itk-links', s.dipendenze.collegamenti.map(l =>
         h('li', h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] } }, TIPO[l.tipo][0]), ` ${l.da_nome || l.da} → ${l.a_nome || l.a}`, l.etichetta ? h('span.muted', ` · ${l.etichetta}`) : null)))) : null,
       h('div.itk-aside-actions',
         r.is_ai && r.ai_registro !== 'registrata' ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${codice}/ai`, { esito: 'approva' }); toast('AI registrata e approvata'); await draw(true); openCard(codice); } } }, 'Registra e approva') : null,
@@ -312,9 +312,9 @@ export async function registryView(container) {
     h('div.card.table-wrap', h('table.list', h('thead', h('tr', ['AI', 'Dove si usa e collegamenti', 'Dati che riceve', 'Responsabile', 'Stato', ''].map(t => h('th', t)))),
       h('tbody', rows.map(r => h('tr', { class: r.ai_registro !== 'registrata' ? 'itk-warn' : '' },
         h('td', h('a', { href: `#/it/scheda/${r.codice}` }, h('strong', r.prodotto)), h('div.small.muted', `${r.codice} · ${r.fornitore || 'fornitore da scrivere'}${r.ai_modello ? ` · ${r.ai_modello}` : ''}`)),
-        h('td', r.ai_scopo || missing(), linksOf(r.codice).length ? h('div.small', linksOf(r.codice).map(l => h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]))) : null),
-        h('td', r.ai_dati || missing(), r.ai_database ? h('div.small.muted', r.ai_database) : null),
-        h('td', r.owner || missing()),
+        h('td', r.ai_scopo || h('span.itk-muted', '—'), linksOf(r.codice).length ? h('div.small', linksOf(r.codice).map(l => h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]))) : null),
+        h('td', r.ai_dati || h('span.itk-muted', '—'), r.ai_database ? h('div.small.muted', r.ai_database) : null),
+        h('td', r.owner || h('span.itk-muted', '—')),
         h('td', aiPill(r.ai_registro), h('div', statoPill(r.stato))),
         h('td.itk-actions', store.me.software && r.ai_registro !== 'registrata' ? h('button.btn.btn-primary', { type: 'button', on: { click: () => decide(r, 'approva') } }, 'Approva') : null,
           store.me.software && ['in_attesa', 'non_registrata'].includes(r.ai_registro) ? h('button.btn', { type: 'button', on: { click: () => decide(r, 'rifiuta') } }, 'Non approvare') : null)))))),
@@ -332,14 +332,17 @@ export async function kbView(container, params) {
   const stato = h('select.select', { 'aria-label': 'Stato' }, h('option', { value: '' }, 'Tutti gli stati'), M.stati.map(s => h('option', { value: s }, s)));
   const area = h('select.select', { 'aria-label': 'Area' }, h('option', { value: '' }, 'Tutte le aree'));
   const out = h('div');
-  const cols = t.fields.filter(([n, , ty]) => ty !== 'long' && ty !== 'md' && n !== t.title).slice(0, 3);
+  const COLS = { referenti: ['referente', 'backup', 'chi_decide'], fornitori: ['ambito', 'referente', 'telefono'], applicativi: ['fornitore', 'area', 'scadenza'],
+    contratti: ['fornitore', 'scadenza', 'tacito_rinnovo'], infrastruttura: ['tipo', 'sede', 'fornitore'], credenziali: ['account', 'voce_vault', 'titolare'], procedure: ['area', 'owner'] };
+  const cols = (COLS[key] || []).map(n => t.fields.find(([x]) => x === n)).filter(Boolean);
+  const cell = (r, n, ty) => (r[n] === null || r[n] === undefined || r[n] === '' ? h('span.itk-muted', '—') : ty === 'date' ? itDay(r[n]) : val(r[n]));
   async function load() {
     const d = await get(`/api/it/kb/${key}?q=${encodeURIComponent(q.value)}&stato=${encodeURIComponent(stato.value)}&area=${encodeURIComponent(area.value)}`);
     if (area.options.length === 1) area.append(...d.areas.map(a => h('option', { value: a }, a)));
     fill(out, d.rows.length ? h('div.card.table-wrap', h('table.list.itk-table', h('thead', h('tr', h('th', 'Codice'), h('th', t.fields.find(([n]) => n === t.title)?.[1] || 'Nome'), cols.map(([, l]) => h('th', l)), h('th', 'Stato'))),
       h('tbody', d.rows.map(r => h('tr.itk-row', { tabindex: 0, on: { click: () => { location.hash = `#/it/scheda/${r.codice}`; }, keydown: e => { if (e.key === 'Enter') location.hash = `#/it/scheda/${r.codice}`; } } },
         h('td.muted', r.codice), h('td', h('strong', r[t.title] || r.codice), r.is_ai ? h('span.itk-ai', 'AI') : null, r.in_dismissione ? h('span.small.muted', ' · in dismissione') : null),
-        cols.map(([n, , ty]) => h('td', ty === 'date' ? (r[n] ? itDay(r[n]) : missing()) : val(r[n]))), h('td', statoPill(r.stato)))))))
+        cols.map(([n, , ty]) => h('td', cell(r, n, ty))), h('td', statoPill(r.stato)))))))
       : h('div.card.empty', q.value || stato.value || area.value ? 'Nessuna scheda con questi filtri.' : 'Ancora nessuna scheda: aggiungila o importa il censimento.'));
   }
   const reload = debounce(load, 250);
@@ -420,11 +423,12 @@ export async function recordView(container, codice, params) {
             h('tr', h('td', p.piano), h('td.small', `${val(p.acquistate)} acquistate · ${val(p.assegnate)} assegnate`), h('td', h('strong', p.libere === null ? '—' : `${p.libere} libere`))))))
             : h('p.small.muted', 'Il software c\'è nel censimento ma senza piani.')) : null,
           h('section.card', { id: 'dipendenze' }, h('h3', 'Collegamenti e dipendenze'),
-            deps.collegamenti.length ? h('ul.itk-links', deps.collegamenti.map(l => h('li', h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]),
-              ' ', h('a', { href: `#/it/scheda/${l.da}` }, l.da_nome || l.da), ' → ', h('a', { href: `#/it/scheda/${l.a}` }, l.a_nome || l.a), l.etichetta ? h('span.muted', ` · ${l.etichetta}`) : null,
-              h('a.small', { href: `#/it/scheda/${l.codice}` }, ` ${l.codice}`)))) : h('p.small.muted', 'Nessun collegamento registrato.'),
-            deps.a_cascata.length ? h('div', h('div.small.muted', `Se ${title} si ferma, ne risentono:`), h('ul.itk-links', deps.a_cascata.map(c => h('li', h('a', { href: `#/it/scheda/${c.codice}` }, c.nome || c.codice), h('span.small.muted', ` · ${c.passi === 1 ? 'diretto' : `${c.passi} passi`}`))))) : null,
-            deps.riferimenti.length ? h('div', h('div.small.muted', 'Ne parlano anche'), h('ul.itk-links', deps.riferimenti.map(x => h('li', h('a', { href: `#/it/scheda/${x.codice}` }, x.codice), ` ${x.titolo}`)))) : null,
+            deps.collegamenti.length ? h('ul.itk-links.itk-linkcards', deps.collegamenti.map(l => h('li',
+              h('div.itk-link-main', h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]),
+                h('span', h('a', { href: `#/it/scheda/${l.da}` }, l.da_nome || l.da), ' → ', h('a', { href: `#/it/scheda/${l.a}` }, l.a_nome || l.a))),
+              h('div.small.muted', [TIPO[l.tipo][1], l.etichetta, l.previsto ? 'non ancora attivo' : null].filter(Boolean).join(' · '), ' · ', h('a', { href: `#/it/scheda/${l.codice}` }, l.codice))))) : h('p.small.muted', 'Nessun collegamento registrato.'),
+            deps.a_cascata.length ? h('div.itk-group', h('div.itk-group-label', `Se si ferma, ne risentono`), h('ul.itk-links', deps.a_cascata.map(c => h('li', h('a', { href: `#/it/scheda/${c.codice}` }, c.nome || c.codice), h('span.small.muted', ` · ${c.passi === 1 ? 'diretto' : `${c.passi} passi`}`))))) : null,
+            deps.riferimenti.length ? h('div.itk-group', h('div.itk-group-label', 'Ne parlano anche'), h('ul.itk-links', deps.riferimenti.map(x => h('li', h('a', { href: `#/it/scheda/${x.codice}` }, x.codice), h('span.small', ` ${x.titolo}`))))) : null,
             ['applicativi', 'infrastruttura'].includes(s.key) ? h('button.btn.btn-ghost', { type: 'button', on: { click: () => linkForm({ da: r.codice }, reload) } }, icon('link'), ' Nuovo collegamento') : null),
           h('section.card', h('h3', 'Storico'), s.storico.length ? h('ul.itk-history', s.storico.map(x => h('li',
             h('div.small', h('strong', x.azione), ` · ${x.user_name || 'import'} · ${fmtDateTime(x.at)}`),
@@ -461,13 +465,19 @@ export async function questionsView(container, params) {
   const people = [...new Set(all.map(q => q.assegnatario).filter(Boolean))].sort();
   const rows = all.filter(q => !who || q.assegnatario === who);
   const open = rows.filter(q => !q.risposta), done = rows.filter(q => q.risposta);
+  // una riga per domanda; il campo della risposta si apre solo con «Rispondi»
   const item = q => {
-    const ta = h('textarea.input', { rows: 2, placeholder: 'Scrivi la risposta', 'aria-label': `Risposta a ${q.codice}` }, q.risposta || '');
+    const ta = h('textarea.input', { rows: 3, placeholder: 'Scrivi la risposta: aggiorna poi la scheda collegata', 'aria-label': `Risposta a ${q.codice}` }, q.risposta || '');
+    const save = h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await patch(`/api/it/scheda/${q.codice}`, { risposta: ta.value, stato: ta.value.trim() ? 'Verificato' : q.stato }); toast('Risposta salvata'); questionsView(container, params); } } }, 'Salva la risposta');
+    const editor = h('div.itk-q-editor', { hidden: true }, ta, h('div.row', save, h('button.btn.btn-ghost', { type: 'button', on: { click: () => { editor.hidden = true; } } }, 'Annulla')));
     return h('div.itk-q', { class: q.risposta ? 'done' : '' },
-      h('div.row', h('a.small.muted', { href: `#/it/scheda/${q.codice}` }, q.codice), h('strong.grow', q.domanda), h('span.small.muted', q.assegnatario || 'senza assegnatario')),
-      q.scheda ? h('div.small', 'Riguarda ', h('a', { href: `#/it/scheda/${q.scheda}` }, q.scheda)) : null,
-      ta, h('div.row', h('button.btn', { type: 'button', on: { click: async () => { await patch(`/api/it/scheda/${q.codice}`, { risposta: ta.value, stato: ta.value.trim() ? 'Verificato' : q.stato }); toast('Risposta salvata'); questionsView(container, params); } } }, 'Salva la risposta'),
-        q.risposta_il ? h('span.small.muted', `risposta del ${itDay(q.risposta_il)}`) : null));
+      h('div.itk-q-row',
+        h('a.itk-q-code', { href: `#/it/scheda/${q.codice}` }, q.codice),
+        h('div.itk-q-text', h('strong', q.domanda),
+          h('div.small.muted', [q.assegnatario || 'senza assegnatario', q.area].filter(Boolean).join(' · '), q.scheda ? [' · riguarda ', h('a', { href: `#/it/scheda/${q.scheda}` }, q.scheda)] : null),
+          q.risposta ? h('div.itk-q-answer', q.risposta, q.risposta_il ? h('span.small.muted', ` · ${itDay(q.risposta_il)}`) : null) : null),
+        h('button.btn', { type: 'button', on: { click: () => { editor.hidden = false; ta.focus(); } } }, q.risposta ? 'Modifica' : 'Rispondi')),
+      editor);
   };
   fill(body,
     h('div.itk-pills', h('a.pill', { href: '#/it/domande', class: who ? '' : 'on' }, `Tutti · ${all.filter(q => !q.risposta).length}`),
@@ -541,5 +551,5 @@ export async function teamView(container) {
   const pick = h('select.select', { 'aria-label': 'Persona da aggiungere' }, h('option', { value: '' }, 'Aggiungi una persona…'), people.sort((a, b) => a.name.localeCompare(b.name, 'it')).map(p => h('option', { value: p.email.toLowerCase() }, p.name)));
   pick.addEventListener('change', () => { if (pick.value && !emails.includes(pick.value)) { emails.push(pick.value); save(); } pick.value = ''; });
   draw();
-  fill(body, h('div.card', list, d.can_edit ? pick : h('p.small.muted', 'Il gruppo lo cambiano gli amministratori.')));
+  fill(body, h('div.card.itk-team-card', list, d.can_edit ? pick : h('p.small.muted', 'Il gruppo lo cambiano gli amministratori.')));
 }
