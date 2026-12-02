@@ -737,7 +737,7 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
     if (!shown.length) { fill(body, h('section.cv-card', emptyState('radar', r.signals.length ? 'Nessuna opportunità con questi filtri.' : 'Il radar non ha ancora trovato opportunità.'))); return; }
     if (st.view === 'elenco') { fill(body, h('section.cv-card', shown.map(g => signalRow(g, { highlight: r.highlight, reasons: r.discardReasons, onChange: again, data, list: shown })))); return; }
     const cols = f.col ? COLS.filter(([k]) => k === f.col) : COLS;
-    fill(body, h('div.rk-board', { style: { gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` } }, cols.map(([k, label, i, color]) => {
+    fill(body, h('div.rk-board', { style: { '--rk-cols': cols.length } }, cols.map(([k, label, i, color]) => {
       const list = shown.filter(g => g.column === k);
       const sum = list.reduce((s, g) => s + (g.amount || 0), 0);
       const limit = st.more[k] ? list.length : PER_COL;

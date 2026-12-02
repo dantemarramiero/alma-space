@@ -44,7 +44,7 @@
 .rk-card-src { display: flex; align-items: center; gap: 6px; }
 /* lavagna + colonna destra */
 .rk-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-.rk-main .rk-board { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rk-main .rk-board { grid-template-columns: repeat(var(--rk-cols, 4), minmax(0, 1fr)); }
 .rk-col-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .rk-side { display: grid; gap: 12px; }
 .rk-box { background: var(--cv-card); border: 1px solid var(--cv-line); border-radius: 18px; padding: 14px 16px; display: grid; gap: 10px; }

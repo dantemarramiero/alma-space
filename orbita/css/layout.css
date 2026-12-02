@@ -1,0 +1,35 @@
+/* ══ Larghezza delle pagine, dai portatili agli schermi grandi (02/12/2026, Dante: «in alcuni casi esce inguardabile») ══
+   Ultimo foglio di app.html. Prima ogni modulo decideva da sé: sugli schermi da 2560 px alcune pagine arrivavano a
+   2.400 px di riquadri vuoti, altre si fermavano a metà spostate di lato, la barra in alto andava sempre da bordo a bordo.
+   Ora: un tetto solo per tutte le pagine, centrato, con la barra in alto allineata al contenuto. Le pagine che vivono di
+   larghezza (Gantt, calendari, posta, chat, mappe, matrice Hoshin, organigramma) restano a tutto schermo.
+   main.js mette su <body> data-page="sezione/pagina/…/". Sotto i 760px vale l'app del telefono: qui non si tocca nulla. */
+:root { --page-max: 1680px; }
+
+@media (min-width: 761px) {
+  .main > .topbar,
+  .main > #view { max-width: var(--page-max); margin-left: auto; margin-right: auto; box-sizing: border-box; }
+  .main > #view { width: 100%; }
+
+  /* pagine larghe: niente tetto */
+  body:is(
+    [data-page^="gantt/"], [data-page*="/gantt/"], [data-page^="calendar/"], [data-page^="direct/"], [data-page^="chat/"],
+    [data-page^="crm/calendario/"], [data-page^="crm/posta/"], [data-page^="energy/posta/"], [data-page^="impianti/posta/"],
+    [data-page^="it/mappa/"], [data-page^="strategy/hoshin/"], [data-page^="strategy/matrix/"], [data-page^="strategy/gestione/"],
+    [data-page^="hr/organigramma/"], [data-page^="hr/matrice/"], [data-page^="persone/"], [data-page^="org/"]
+  ) .main > :is(.topbar, #view) { max-width: none; }
+
+  /* Bacheca (#/): le due colonne solo quando ci stanno; sotto i 1100 px una colonna sola e la colonna di lato sparisce
+     (prima a 800–1100 px la pagina usciva dallo schermo di 30–125 px) */
+  .bacheca .feed-col { grid-template-columns: minmax(0, 1fr); }
+  .bacheca .stories { min-width: 0; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .bacheca .home { grid-template-columns: minmax(0, 1fr); }
+  .bacheca .home-side { display: none; }
+}
+
+/* Radar del CRM: con quattro colonne strette (portatili) la scadenza «past/soon» non andava a capo e usciva dalla scheda
+   e dallo schermo (fino a 90 px a 800–1024 px) */
+.rk-card { min-width: 0; }
+.rk-due { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
