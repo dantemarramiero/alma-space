@@ -198,3 +198,44 @@ test('dispositivi: computer da Atera legati alla persona, accessori a mano', asy
   assert.equal((await A('DELETE', `/api/it/dispositivi/${pc.id}`)).status, 404);
   assert.equal((await A('DELETE', `/api/it/dispositivi/${acc.id}`)).status, 200);
 });
+
+test('strumenti di Alma per l\'IT: solo gruppo IT, citano codice e stato, niente password, domanda aperta con conferma', async () => {
+  const TOOLS = require('../lib/assistente-strumenti');
+  const ACTIONS = require('../lib/assistente-azioni');
+  const deps = app.locals.itDeps;
+  const tool = n => TOOLS.find(t => t.name === n);
+  const getA = async p => { const r = await A('GET', p); if (r.status >= 400) throw new Error(r.body.error || r.status); return r.body; };
+  const reqTeam = { user: { email: 'ester.dandrea@almacis.it' } }, reqOther = { user: { email: 'marco@almacis.it' } };
+  for (const n of ['it_cerca', 'it_scheda', 'it_referente', 'it_scadenze', 'it_dipendenze', 'it_procedura']) {
+    assert.equal(await tool(n).allowed(reqTeam, deps), true, n);
+    assert.equal(await tool(n).allowed(reqOther, deps), false, n);
+  }
+  assert.equal(await ACTIONS.find(a => a.name === 'it_crea_domanda').allowed(reqOther, deps), false);
+
+  // 1. Chi chiamo se la Cantina non raggiunge i server Almacis?
+  const ref = await tool('it_referente').run({ tema: 'Cantina' }, getA, {});
+  assert.ok(ref.fornitori.some(f => f.fornitore === 'Micso/Wifiber' && f.codice === 'FOR01' && f.stato));
+  // 2. Cosa scade nei prossimi 30 giorni?
+  const sc = await tool('it_scadenze').run({ giorni: 30 }, getA, {});
+  assert.ok(sc.scadenze.some(s => s.codice === 'APP02'));
+  // 3. Licenze: la scheda porta il censimento collegato (qui vuoto: nessun software nel censimento di test)
+  const m365 = await tool('it_scheda').run({ codice: 'app02' }, getA, {});
+  assert.equal(m365.codice, 'APP02');
+  assert.equal(m365.campi.licenze_acquistate, 18);
+  // 4. La password del Fortinet: solo dove sta, mai il segreto
+  const crd = await tool('it_scheda').run({ codice: 'CRD01' }, getA, {});
+  assert.ok(Object.keys(crd.campi).every(k => !require('../lib/it-kb').SEGRETI.test(k)));
+  assert.equal(crd.stato, 'Da completare');
+  // dipendenze e procedura
+  assert.ok((await tool('it_dipendenze').run({ codice: 'APP07' }, getA, {})).a_cascata.length >= 6);
+  assert.equal((await tool('it_procedura').run({ testo: 'registrare nuova AI' }, getA, {})).procedure[0].codice, 'PRC01');
+  // 5. Chi è il rivenditore Microsoft? → dato mancante, domanda aperta da confermare (Q01 esiste: lo dice)
+  const act = ACTIONS.find(a => a.name === 'it_crea_domanda');
+  const pv = await act.preview({ domanda: 'Chi è il rivenditore Microsoft?', area: 'Fornitori e contratti', scheda: 'APP02' }, getA);
+  assert.equal(pv.data.assegnatario, 'Ester D\'Andrea');
+  assert.ok(pv.warnings[0].includes('Q01'));
+  const call = async (method, p, body) => (await A(method, p, body)).body;
+  const done = await act.execute(pv.data, call);
+  assert.match(done.message, /Q1\d/);
+  await act.undo(done.undo, call);
+});

@@ -4,6 +4,7 @@
 import { h, fill, modal, toast, fmtDate, loading } from './ui.js';
 import { get, post } from './api.js';
 import { icon } from './icons.js';
+import { openAiForm } from './it-kb.js';
 
 const STATE = { da_rispondere: ['In attesa del team IT', 'it-st-wait'], accettata: ['Accettata', 'it-st-ok'], rifiutata: ['Non accettata', 'it-st-no'], annullata: ['Annullata', 'it-st-off'] };
 const KIND = { software: 'Richiesta', nuovo: 'Software nuovo', rilascio: 'Non mi serve più' };
@@ -72,6 +73,8 @@ export async function myToolsView(container) {
       h('div', h('h1', 'I miei strumenti'), h('div.sub', 'I software che hai, come entrarci, e cosa puoi chiedere al team IT.')),
       h('div.row',
         h('button.btn', { type: 'button', on: { click: () => reportProblem(reload) } }, 'Segnala un problema'),
+        // ALM2-131: chi crea un'AI la registra prima; il team IT la approva
+        h('button.btn', { type: 'button', title: 'Prima si registra, poi si crea', on: { click: () => openAiForm() } }, 'Registra una nuova AI'),
         h('button.btn.btn-primary', { type: 'button', on: { click: () => { form.scrollIntoView({ behavior: 'smooth', block: 'center' }); form.querySelector('select')?.focus(); } } }, 'Richiedi un software'))),
     cards,
     form,

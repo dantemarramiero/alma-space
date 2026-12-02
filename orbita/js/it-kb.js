@@ -1,0 +1,521 @@
+// Alma IT del team IT (ALM2-131, canvas AcLjddbmiEersEvyEyiotS approvato da Dante il 02/12/2026):
+// mappa (software e infrastruttura, frecce lettura/scrittura/entrambe, riquadri da spostare), registro delle AI,
+// base di conoscenza (otto tabelle, scheda con storico e «Segna come verificato»), scadenze, domande aperte,
+// dispositivi per persona (Atera + accessori) e il gruppo IT. «Registra una nuova AI» è di tutti (openAiForm).
+import { h, fill, modal, confirmDialog, toast, fmtDate, fmtDateTime, loading, debounce } from './ui.js';
+import { get, post, patch, put, del } from './api.js';
+import { store } from './store.js';
+import { icon } from './icons.js';
+
+const STATO_CLS = { 'Da verificare': 'itk-st-check', Verificato: 'itk-st-ok', 'Da completare': 'itk-st-todo', Obsoleto: 'itk-st-off' };
+const AI_LABEL = { non_registrata: ['Non registrata', 'itk-st-no'], in_attesa: ['In attesa del team IT', 'itk-st-todo'], registrata: ['Registrata', 'itk-st-ok'], rifiutata: ['Non approvata', 'itk-st-no'] };
+const TIPO = { lettura: ['L', 'lettura', '#2F6FA3'], scrittura: ['S', 'scrittura', '#E0731A'], entrambe: ['L+S', 'lettura e scrittura', '#2C2C2C'] };
+const KB_TABS = ['referenti', 'fornitori', 'applicativi', 'contratti', 'infrastruttura', 'credenziali', 'procedure'];
+const statoPill = s => h('span.pill.itk-st', { class: STATO_CLS[s] || '' }, s || 'Da verificare');
+const aiPill = r => { const [l, c] = AI_LABEL[r] || AI_LABEL.non_registrata; return h('span.pill.itk-st', { class: c }, l); };
+const missing = () => h('span.muted', 'manca');
+const val = v => (v === null || v === undefined || v === '' ? missing() : v === true ? 'Sì' : v === false ? 'No' : String(v));
+const day = d => (d ? String(d).slice(0, 10) : '');
+const itDay = d => (d ? day(d).split('-').reverse().join('/') : '');
+
+let metaCache = null;
+const meta = async () => (metaCache ||= await get('/api/it/kb/meta'));
+
+function head(container, title, sub, ...right) {
+  fill(container, h('div.page-head', h('div', h('h1', title), sub ? h('div.sub', sub) : null), right.length ? h('div.row', right) : null));
+  const body = h('div.itk-body', loading());
+  container.append(body);
+  return body;
+}
+
+// Markdown semplice delle procedure (titoli, elenchi, grassetto) come nodi: niente HTML dal testo.
+function markdown(text) {
+  const out = [];
+  let list = null;
+  const inline = s => String(s).split(/(\*\*[^*]+\*\*)/).map(p => (p.startsWith('**') && p.endsWith('**') ? h('strong', p.slice(2, -2)) : p));
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = /^(#{1,3})\s+(.*)$/.exec(line), li = /^\s*(?:\d+[.)]|[-*])\s+(.*)$/.exec(line);
+    if (li) { if (!list) { list = h(/^\s*\d/.test(line) ? 'ol' : 'ul'); out.push(list); } list.append(h('li', inline(li[1]))); continue; }
+    list = null;
+    if (m) out.push(h(m[1].length === 1 ? 'h3' : 'h4', inline(m[2])));
+    else if (line.trim()) out.push(h('p', inline(line)));
+  }
+  return h('div.itk-md', out);
+}
+
+// ── mappa ───────────────────────────────────────────────────────────────────────────────────────────────────
+const NODE_W = 200, NODE_H = 64;
+
+function autoLayout(nodes) {
+  const placed = new Map();
+  const soft = nodes.filter(n => n.livello === 'software');
+  const centre = soft.find(n => /alma space/i.test(n.nome));
+  // software: Alma Space al centro, gli altri in giro su una griglia di 4 colonne
+  const rest = soft.filter(n => n !== centre);
+  const cols = 4;
+  rest.forEach((n, i) => placed.set(n.codice, { x: 40 + (i % cols) * 260, y: 40 + Math.floor(i / cols) * 130 }));
+  const softRows = Math.ceil(rest.length / cols);
+  if (centre) placed.set(centre.codice, { x: 40 + 1.5 * 260, y: 40 + softRows * 130 });
+  // infrastruttura: una colonna per sede, sotto il software
+  const top = 40 + (softRows + (centre ? 1 : 0)) * 130 + 60;
+  const sedi = [...new Set(nodes.filter(n => n.livello === 'infrastruttura').map(n => n.sede || 'Altro'))];
+  sedi.forEach((sede, c) => nodes.filter(n => n.livello === 'infrastruttura' && (n.sede || 'Altro') === sede)
+    .forEach((n, r) => placed.set(n.codice, { x: 40 + c * 260, y: top + r * 110 })));
+  return placed;
+}
+
+// Punto sul bordo del riquadro verso un altro punto (la freccia parte e arriva sui bordi, non al centro).
+function border(p, toward) {
+  const cx = p.x + NODE_W / 2, cy = p.y + NODE_H / 2;
+  const dx = toward.x - cx, dy = toward.y - cy;
+  if (!dx && !dy) return { x: cx, y: cy };
+  const sx = (NODE_W / 2 + 4) / Math.abs(dx || 1e-9), sy = (NODE_H / 2 + 4) / Math.abs(dy || 1e-9);
+  const s = Math.min(sx, sy);
+  return { x: cx + dx * s, y: cy + dy * s };
+}
+
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+
+export async function mapView(container, params) {
+  let livello = params.get('livello') || 'software';
+  let filtro = params.get('filtro') || 'tutti';
+  const body = head(container, 'Mappa', 'Software, infrastruttura e come si parlano. Trascina i riquadri per ordinarli; clic per la scheda.',
+    h('button.btn', { type: 'button', on: { click: () => linkForm(null, () => draw(true)) } }, icon('link'), ' Nuovo collegamento'),
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => openAiForm(() => draw(true)) } }, icon('sparkles'), ' Registra una nuova AI'));
+  let data = null, selected = null;
+  const pos = new Map();
+  const board = h('div.itk-board');
+  const aside = h('aside.card.itk-aside', h('p.small.muted', 'Scegli un riquadro per vedere la sua scheda.'));
+  const bar = h('div.itk-mapbar');
+  fill(body, bar, h('div.itk-mapwrap', h('div.card.itk-boardcard', board), aside), legend());
+
+  const save = debounce(list => put('/api/it/mappa/posizioni', { posizioni: list }, { quiet: true }).catch(() => {}), 400);
+
+  async function draw(reload = false) {
+    if (reload || !data) {
+      data = await get('/api/it/mappa');
+      const auto = autoLayout(data.nodes);
+      pos.clear();
+      for (const n of data.nodes) pos.set(n.codice, n.pos || auto.get(n.codice));
+    }
+    const isAi = n => n.is_ai;
+    const visible = data.nodes.filter(n => (livello === 'tutto' || n.livello === livello)
+      && (filtro === 'tutti' || (filtro === 'ai' && isAi(n)) || (filtro === 'dismissione' && n.in_dismissione) || (filtro === 'verificare' && n.stato !== 'Verificato')));
+    const ids = new Set(visible.map(n => n.codice));
+    const pool = data.nodes.filter(n => livello === 'tutto' || n.livello === livello);
+    const count = f => pool.filter(f).length;
+    fill(bar,
+      h('div.seg', [['software', 'Software'], ['infrastruttura', 'Infrastruttura'], ['tutto', 'Tutto']].map(([k, l]) =>
+        h('button', { type: 'button', class: livello === k ? 'on' : '', 'aria-pressed': String(livello === k), on: { click: () => { livello = k; draw(); } } }, l))),
+      h('div.itk-pills', [['tutti', 'Tutti', count(() => true)], ['ai', 'Solo AI', count(isAi)], ['dismissione', 'In dismissione', count(n => n.in_dismissione)], ['verificare', 'Da verificare', count(n => n.stato !== 'Verificato')]]
+        .map(([k, l, n]) => h('button.pill', { type: 'button', class: filtro === k ? 'on' : '', 'aria-pressed': String(filtro === k), on: { click: () => { filtro = k; draw(); } } }, `${l} · ${n}`))));
+
+    let w = 0, ht = 0;
+    for (const c of ids) { const p = pos.get(c); w = Math.max(w, p.x + NODE_W + 60); ht = Math.max(ht, p.y + NODE_H + 60); }
+    board.style.width = `${Math.max(w, 900)}px`;
+    board.style.height = `${Math.max(ht, 520)}px`;
+    const svg = svgEl('svg', { class: 'itk-edges', width: board.style.width, height: board.style.height });
+    const defs = svgEl('defs');
+    for (const [k, [, , color]] of Object.entries(TIPO)) {
+      const mk = svgEl('marker', { id: `itk-head-${k}`, orient: 'auto-start-reverse', markerWidth: 8, markerHeight: 8, refX: 6, refY: 4, viewBox: '0 0 8 8' });
+      mk.append(svgEl('path', { d: 'M0 0 L8 4 L0 8 Z', fill: color }));
+      defs.append(mk);
+    }
+    svg.append(defs);
+    const labels = [];
+    const edges = [];
+    for (const l of data.links) {
+      if (!ids.has(l.da_codice) || !ids.has(l.a_codice)) continue;
+      const a = pos.get(l.da_codice), b = pos.get(l.a_codice);
+      const ac = { x: a.x + NODE_W / 2, y: a.y + NODE_H / 2 }, bc = { x: b.x + NODE_W / 2, y: b.y + NODE_H / 2 };
+      const p1 = border(a, bc), p2 = border(b, ac);
+      const [short, name, color] = TIPO[l.tipo] || TIPO.lettura;
+      const line = svgEl('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: color, 'stroke-width': 2, 'marker-end': `url(#itk-head-${l.tipo})`,
+        ...(l.tipo === 'entrambe' ? { 'marker-start': `url(#itk-head-${l.tipo})` } : {}), ...(l.previsto ? { 'stroke-dasharray': '6 6', opacity: 0.7 } : {}) });
+      const title = svgEl('title'); title.textContent = `${l.codice} · ${name}${l.etichetta ? ` · ${l.etichetta}` : ''}${l.previsto ? ' · non ancora attivo' : ''}`;
+      line.append(title);
+      svg.append(line);
+      edges.push(l);
+      labels.push(h('button.itk-edge', { type: 'button', style: { left: `${(p1.x + p2.x) / 2}px`, top: `${(p1.y + p2.y) / 2}px`, '--c': color },
+        title: title.textContent, on: { click: () => openCard(l.codice) } }, short, l.etichetta ? h('span', l.etichetta) : null));
+    }
+    const nodes = visible.map(n => {
+      const p = pos.get(n.codice);
+      const cls = [n.is_ai ? (n.ai_registro === 'registrata' ? 'ai' : 'ai-no') : '', n.in_dismissione ? 'off' : '', selected === n.codice ? 'sel' : '', n.livello === 'infrastruttura' ? 'infra' : ''].join(' ');
+      const el = h('div.itk-node', { class: cls, tabindex: 0, role: 'button', 'aria-label': `${n.nome}, ${n.codice}`, style: { left: `${p.x}px`, top: `${p.y}px` } },
+        h('strong', n.nome, n.is_ai ? h('span.itk-ai', 'AI') : null),
+        h('small', n.is_ai ? (AI_LABEL[n.ai_registro] || AI_LABEL.non_registrata)[0] : [n.livello === 'infrastruttura' ? [n.tipo, n.sede].filter(Boolean).join(' · ') : n.fornitore, n.in_dismissione ? 'in dismissione' : null].filter(Boolean).join(' · ') || n.codice));
+      drag(el, n.codice);
+      el.addEventListener('keydown', e => { if (e.key === 'Enter') openCard(n.codice); });
+      return el;
+    });
+    fill(board, svg, labels, nodes, visible.length ? null : h('p.small.muted.itk-empty', 'Niente da mostrare con questi filtri.'));
+  }
+
+  function drag(el, codice) {
+    el.addEventListener('pointerdown', e => {
+      const start = { x: e.clientX, y: e.clientY }, from = { ...pos.get(codice) };
+      let moved = false;
+      el.setPointerCapture(e.pointerId);
+      const move = ev => {
+        const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+        if (!moved && Math.hypot(dx, dy) < 4) return;
+        moved = true;
+        pos.set(codice, { x: Math.max(0, Math.round(from.x + dx)), y: Math.max(0, Math.round(from.y + dy)) });
+        el.style.left = `${pos.get(codice).x}px`; el.style.top = `${pos.get(codice).y}px`;
+      };
+      const up = () => {
+        el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
+        if (moved) { save([{ codice, ...pos.get(codice) }]); draw(); } else openCard(codice);
+      };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    });
+  }
+
+  async function openCard(codice) {
+    selected = codice;
+    draw();
+    fill(aside, loading());
+    const s = await get(`/api/it/scheda/${codice}`);
+    const r = s.row;
+    const fields = [...s.fields, ...(r.is_ai ? s.ai_fields || [] : [])].filter(([n]) => !['note'].includes(n) && r[n] !== '' && r[n] !== null && r[n] !== undefined).slice(0, 8);
+    fill(aside,
+      h('div.row', r.is_ai ? aiPill(r.ai_registro) : statoPill(r.stato), h('span.small.muted', `${r.codice} · ${s.tabella}`)),
+      h('h2', r.prodotto || r.elemento || r.etichetta || r.codice),
+      r.note ? h('p.small', r.note) : null,
+      h('dl.itk-dl', fields.map(([n, l, t]) => [h('dt', l), h('dd', t === 'date' ? itDay(r[n]) : val(r[n]))])),
+      s.dipendenze.collegamenti.length ? h('div', h('div.small.muted', 'Collegamenti'), h('ul.itk-links', s.dipendenze.collegamenti.map(l =>
+        h('li', h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] } }, TIPO[l.tipo][0]), ` ${l.da_nome || l.da} → ${l.a_nome || l.a}`, l.etichetta ? h('span.muted', ` · ${l.etichetta}`) : null)))) : null,
+      h('div.itk-aside-actions',
+        r.is_ai && r.ai_registro !== 'registrata' ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${codice}/ai`, { esito: 'approva' }); toast('AI registrata e approvata'); await draw(true); openCard(codice); } } }, 'Registra e approva') : null,
+        h('a.btn', { href: `#/it/scheda/${codice}` }, 'Apri la scheda'),
+        h('a.btn', { href: `#/it/scheda/${codice}?vista=dipendenze` }, `Cosa dipende da ${r.prodotto || r.elemento || codice}`)));
+  }
+
+  await draw(true);
+}
+
+function legend() {
+  return h('div.itk-legend.small.muted',
+    h('span', h('i.itk-sw'), 'Software'), h('span', h('i.itk-sw.ai'), 'AI registrata'), h('span', h('i.itk-sw.ai-no'), 'AI da registrare o non approvata'), h('span', h('i.itk-sw.off'), 'In dismissione'),
+    Object.values(TIPO).map(([s, l, c]) => h('span', h('i.itk-line', { style: { '--c': c } }), `${s} · ${l}`)), h('span', 'La punta va dove vanno i dati; tratteggio = non ancora attivo'));
+}
+
+// ── collegamento nuovo (API) ────────────────────────────────────────────────────────────────────────────────
+export async function linkForm(preset, done) {
+  const { sistemi } = await get('/api/it/sistemi');
+  const opts = sel => [h('option', { value: '' }, 'Scegli…'), ...sistemi.map(s => h('option', { value: s.codice, selected: s.codice === sel }, `${s.nome} · ${s.codice}`))];
+  const f = {};
+  const field = (key, label, el) => { f[key] = el; return h('label.field', h('span', label), el); };
+  const input = (key, label, ph = '') => field(key, label, h('input.input', { placeholder: ph }));
+  const select = (key, label, options) => field(key, label, h('select.select', options.map(o => h('option', { value: o }, o))));
+  const tipo = h('div.itk-tipi', Object.entries(TIPO).map(([k, [s, l, c]]) => h('label.itk-tipo-opt', { style: { '--c': c } },
+    h('input', { type: 'radio', name: 'itk-tipo', value: k, checked: k === 'lettura' }), h('i.itk-line', { style: { '--c': c } }), `${l[0].toUpperCase()}${l.slice(1)} (${s})`)));
+  const m = modal({
+    title: 'Nuovo collegamento (API)', wide: true,
+    body: h('div.itk-form',
+      h('h3', '1 · Tra chi'), h('div.itk-grid2', field('da_codice', 'Da dove partono i dati', h('select.select', opts(preset?.da))), field('a_codice', 'Dove arrivano', h('select.select', opts(preset?.a)))),
+      h('h3', '2 · Tipo di freccia'), tipo,
+      h('h3', '3 · Cosa passa'), h('div.itk-grid2', input('database_sorgente', 'Database o sorgente', 'Es. Postgres di Alma Space'), input('oggetti', 'Tabelle, oggetti o campi'),
+        select('dati_personali', 'Dati personali', ['Nessuno', 'Di dipendenti', 'Di clienti e fornitori', 'Particolari (salute, giudiziari)']),
+        select('frequenza', 'Quando', ['In diretta', 'Ogni giorno', 'A mano, con «Aggiorna»'])),
+      h('h3', '4 · Come si collega'), h('div.itk-grid2', select('protocollo', 'Protocollo', ['API REST', 'Microsoft Graph', 'SQL diretto', 'Webhook', 'File', 'VPN']),
+        select('accesso', 'Accesso', ['Token o chiave API', 'OAuth con consenso', 'Utente di servizio']), input('permessi', 'Permessi concessi', 'Es. Directory.Read.All, sola lettura'),
+        input('voce_vault', 'Voce nel vault', 'Dove sta la chiave, mai la chiave')),
+      h('h3', '5 · Se c\'è di mezzo un\'AI'), h('div.itk-grid4', input('ai_modello', 'Modello'), select('ai_dove_gira', 'Dove gira', ['', 'UE', 'USA', 'Non so']),
+        select('ai_conserva_dati', 'Conserva i dati', ['', 'No', 'Per un periodo', 'Non so']), select('ai_addestramento', 'Si addestra sui dati', ['', 'No', 'Sì', 'Non so'])),
+      h('div.itk-grid2', input('etichetta', 'Etichetta sulla freccia', 'Es. persone, fatture'), input('responsabile', 'Responsabile')),
+      h('p.small.muted', 'La chiave non si scrive mai qui: solo il nome della voce nel vault. Il collegamento nasce «Da verificare».')),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+        const body = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+        body.tipo = tipo.querySelector('input:checked')?.value || 'lettura';
+        if (!body.da_codice || !body.a_codice) return toast('Scegli da dove partono e dove arrivano i dati', 'err');
+        await post('/api/it/kb/collegamenti', body);
+        m.close(); toast('Collegamento salvato: la freccia è sulla mappa'); done?.();
+      } } }, 'Salva il collegamento')],
+  });
+}
+
+// ── «Registra una nuova AI» (per tutti) ─────────────────────────────────────────────────────────────────────
+export async function openAiForm(done) {
+  const { sistemi } = await get('/api/it/sistemi');
+  const f = {};
+  const field = (key, label, el) => { f[key] = el; return h('label.field', h('span', label), el); };
+  const input = (key, label, ph = '') => field(key, label, h('input.input', { placeholder: ph }));
+  const select = (key, label, options) => field(key, label, h('select.select', options.map(o => h('option', { value: o }, o))));
+  const links = h('div.itk-ailinks');
+  const addLink = () => links.append(h('div.itk-ailink',
+    h('select.select', { 'aria-label': 'Sistema' }, h('option', { value: '' }, 'Con quale sistema…'), sistemi.map(s => h('option', { value: s.codice }, s.nome))),
+    h('select.select', { 'aria-label': 'Tipo' }, Object.entries(TIPO).map(([k, [, l]]) => h('option', { value: k }, k === 'lettura' ? 'legge da lì' : k === 'scrittura' ? 'scrive lì' : 'legge e scrive'))),
+    h('input.input', { placeholder: 'Cosa (es. fatture)', 'aria-label': 'Cosa passa' })));
+  addLink();
+  const m = modal({
+    title: 'Registra una nuova AI', wide: true,
+    body: h('div.itk-form',
+      h('div.banner', h('strong', 'Prima si registra, poi si crea. '), 'Il team IT la approva o la rifiuta; finché non è approvata resta rossa sulla mappa e non si mette in uso.'),
+      h('h3', '1 · Cos\'è'), h('div.itk-grid2', input('prodotto', 'Nome', 'Es. agente che legge le fatture'), select('fornitore', 'Fornitore', ['Anthropic', 'OpenAI', 'Microsoft', 'Google', 'Altro'])),
+      field('ai_scopo', 'A cosa serve', h('textarea.input', { rows: 2, placeholder: 'Cosa fa e per chi' })), input('ai_modello', 'Modello, se lo sai'),
+      h('h3', '2 · Dati e database'), h('div.itk-grid2', input('ai_database', 'Database e tabelle che usa', 'Es. BOSS · fatture passive'), input('ai_dati', 'Dati che riceve o produce'),
+        select('ai_dati_personali', 'Dati personali', ['Nessuno', 'Di dipendenti', 'Di clienti e fornitori', 'Particolari (salute, giudiziari)']), select('ai_dove_gira', 'Dove gira', ['Non so', 'UE', 'USA']),
+        select('ai_conserva_dati', 'Conserva i dati', ['Non so', 'No', 'Per un periodo']), select('ai_addestramento', 'Si addestra sui dati', ['Non so', 'No', 'Sì'])),
+      h('h3', '3 · API: con cosa si collega'), links, h('button.btn.btn-ghost', { type: 'button', on: { click: addLink } }, icon('plus'), ' Un altro collegamento'),
+      h('h3', '4 · Chi ne risponde'), h('div.itk-grid2', input('owner', 'Responsabile', store.me?.name || ''), input('ai_backup', 'Backup del responsabile'))),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+        const body = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()]));
+        if (!body.prodotto || !body.ai_scopo) return toast('Scrivi il nome e a cosa serve', 'err');
+        if (!body.owner) body.owner = store.me?.name || '';
+        body.collegamenti = [...links.children].map(r => { const [s, t, e] = r.querySelectorAll('select, input'); return { con: s.value, tipo: t.value, etichetta: e.value }; }).filter(l => l.con);
+        const r = await post('/api/it/ai', body);
+        m.close(); toast(`«${r.prodotto}» registrata: il team IT la guarda e ti risponde`); done?.(r);
+      } } }, 'Invia al team IT')],
+  });
+}
+
+// ── registro delle AI ───────────────────────────────────────────────────────────────────────────────────────
+export async function registryView(container) {
+  const body = head(container, 'Registro delle AI', 'Ogni AI di Almacis, chi ne risponde e quali dati tocca.',
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => openAiForm(() => registryView(container)) } }, icon('sparkles'), ' Registra una nuova AI'));
+  const [{ rows }, links] = await Promise.all([get('/api/it/kb/applicativi?ai=1'), get('/api/it/kb/collegamenti')]);
+  const kpi = (l, n, warn) => h('div.card.itk-kpi', h('span.small.muted', l), h('strong', { class: warn && n ? 'ko' : '' }, String(n)));
+  const linksOf = c => links.rows.filter(l => l.da_codice === c || l.a_codice === c);
+  const decide = async (r, esito) => { await post(`/api/it/scheda/${r.codice}/ai`, { esito }); toast(esito === 'approva' ? 'AI approvata' : 'AI non approvata'); registryView(container); };
+  fill(body,
+    h('div.card.itk-rule', icon('shield-check'), h('div', h('strong', 'Prima si registra, poi si crea. '), 'Ogni AI nuova (un agente, un\'automazione, una chiave API, un\'app con AI dentro) passa da qui prima di essere usata: il team IT la approva o la rifiuta. ', h('a', { href: '#/it/scheda/PRC01' }, 'La procedura'))),
+    h('div.itk-kpis', kpi('AI in uso', rows.filter(r => r.ai_registro !== 'rifiutata').length), kpi('Non registrate', rows.filter(r => r.ai_registro === 'non_registrata').length, true),
+      kpi('In attesa del team IT', rows.filter(r => r.ai_registro === 'in_attesa').length, true), kpi('Senza responsabile', rows.filter(r => !r.owner).length, true)),
+    h('div.card.table-wrap', h('table.list', h('thead', h('tr', ['AI', 'Dove si usa e collegamenti', 'Dati che riceve', 'Responsabile', 'Stato', ''].map(t => h('th', t)))),
+      h('tbody', rows.map(r => h('tr', { class: r.ai_registro !== 'registrata' ? 'itk-warn' : '' },
+        h('td', h('a', { href: `#/it/scheda/${r.codice}` }, h('strong', r.prodotto)), h('div.small.muted', `${r.codice} · ${r.fornitore || 'fornitore da scrivere'}${r.ai_modello ? ` · ${r.ai_modello}` : ''}`)),
+        h('td', r.ai_scopo || missing(), linksOf(r.codice).length ? h('div.small', linksOf(r.codice).map(l => h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]))) : null),
+        h('td', r.ai_dati || missing(), r.ai_database ? h('div.small.muted', r.ai_database) : null),
+        h('td', r.owner || missing()),
+        h('td', aiPill(r.ai_registro), h('div', statoPill(r.stato))),
+        h('td.itk-actions', store.me.software && r.ai_registro !== 'registrata' ? h('button.btn.btn-primary', { type: 'button', on: { click: () => decide(r, 'approva') } }, 'Approva') : null,
+          store.me.software && ['in_attesa', 'non_registrata'].includes(r.ai_registro) ? h('button.btn', { type: 'button', on: { click: () => decide(r, 'rifiuta') } }, 'Non approvare') : null)))))),
+    h('p.small.muted', 'Ogni AI ha: fornitore e modello, a cosa serve, dati e database che tocca, dove gira, se conserva i dati o si addestra su di essi, le API con il loro tipo, responsabile e backup, chi l\'ha approvata e quando.'));
+}
+
+// ── base di conoscenza: elenco ─────────────────────────────────────────────────────────────────────────────
+export async function kbView(container, params) {
+  const M = await meta();
+  const key = KB_TABS.includes(params.get('tabella')) ? params.get('tabella') : 'applicativi';
+  const t = M.tabelle[key];
+  const body = head(container, 'Base di conoscenza', 'Tutto quello che il team IT sa, una scheda per cosa. Ogni scheda dice da dove viene e chi l\'ha verificata.',
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => newRecord(key, () => kbView(container, params)) } }, icon('plus'), ` Nuov${t.one.endsWith('a') ? 'a' : 'o'} ${t.one.toLowerCase()}`));
+  const q = h('input.input', { type: 'search', placeholder: 'Cerca in questa tabella', 'aria-label': 'Cerca', value: params.get('q') || '' });
+  const stato = h('select.select', { 'aria-label': 'Stato' }, h('option', { value: '' }, 'Tutti gli stati'), M.stati.map(s => h('option', { value: s }, s)));
+  const area = h('select.select', { 'aria-label': 'Area' }, h('option', { value: '' }, 'Tutte le aree'));
+  const out = h('div');
+  const cols = t.fields.filter(([n, , ty]) => ty !== 'long' && ty !== 'md' && n !== t.title).slice(0, 3);
+  async function load() {
+    const d = await get(`/api/it/kb/${key}?q=${encodeURIComponent(q.value)}&stato=${encodeURIComponent(stato.value)}&area=${encodeURIComponent(area.value)}`);
+    if (area.options.length === 1) area.append(...d.areas.map(a => h('option', { value: a }, a)));
+    fill(out, d.rows.length ? h('div.card.table-wrap', h('table.list.itk-table', h('thead', h('tr', h('th', 'Codice'), h('th', t.fields.find(([n]) => n === t.title)?.[1] || 'Nome'), cols.map(([, l]) => h('th', l)), h('th', 'Stato'))),
+      h('tbody', d.rows.map(r => h('tr.itk-row', { tabindex: 0, on: { click: () => { location.hash = `#/it/scheda/${r.codice}`; }, keydown: e => { if (e.key === 'Enter') location.hash = `#/it/scheda/${r.codice}`; } } },
+        h('td.muted', r.codice), h('td', h('strong', r[t.title] || r.codice), r.is_ai ? h('span.itk-ai', 'AI') : null, r.in_dismissione ? h('span.small.muted', ' · in dismissione') : null),
+        cols.map(([n, , ty]) => h('td', ty === 'date' ? (r[n] ? itDay(r[n]) : missing()) : val(r[n]))), h('td', statoPill(r.stato)))))))
+      : h('div.card.empty', q.value || stato.value || area.value ? 'Nessuna scheda con questi filtri.' : 'Ancora nessuna scheda: aggiungila o importa il censimento.'));
+  }
+  const reload = debounce(load, 250);
+  q.addEventListener('input', reload); stato.addEventListener('change', load); area.addEventListener('change', load);
+  fill(body,
+    h('div.itk-pills', KB_TABS.map(k => h('a.pill', { href: `#/it/conoscenza?tabella=${k}`, class: k === key ? 'on' : '' }, M.tabelle[k].label)), h('a.pill', { href: '#/it/domande' }, 'Domande aperte')),
+    h('div.itk-filters', q, stato, area), out);
+  await load();
+}
+
+async function newRecord(key, done) {
+  const M = await meta();
+  const t = M.tabelle[key];
+  const inputs = {};
+  const fieldEl = ([n, l, ty]) => {
+    const el = ty === 'long' || ty === 'md' ? h('textarea.input', { rows: ty === 'md' ? 8 : 2 }) : ty === 'bool' ? h('select.select', h('option', { value: '' }, '—'), h('option', { value: 'sì' }, 'Sì'), h('option', { value: 'no' }, 'No'))
+      : h('input.input', { type: ty === 'date' ? 'date' : ty === 'int' ? 'number' : 'text', min: ty === 'int' ? 0 : null });
+    inputs[n] = el;
+    return h('label.field', { class: ty === 'long' || ty === 'md' ? 'itk-wide' : '' }, h('span', l), el);
+  };
+  const m = modal({ title: `Nuova scheda · ${t.label}`, wide: true,
+    body: h('div.itk-form', h('div.itk-grid2', t.fields.filter(([n]) => !(key === 'collegamenti' && ['da_codice', 'a_codice', 'tipo'].includes(n))).map(fieldEl)),
+      h('label.field', h('span', 'Fonte'), inputs.fonte = h('input.input', { placeholder: 'Documento o persona da cui viene' }))),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+      const body = Object.fromEntries(Object.entries(inputs).filter(([, el]) => el.value !== '').map(([k, el]) => [k, el.value]));
+      if (!body[t.title]) return toast(`Scrivi ${t.fields.find(([n]) => n === t.title)?.[1].toLowerCase() || 'il nome'}`, 'err');
+      const r = await post(`/api/it/kb/${key}`, body);
+      m.close(); toast(`Scheda ${r.codice} creata`); location.hash = `#/it/scheda/${r.codice}`; done?.();
+    } } }, 'Crea')] });
+}
+
+// ── una scheda ─────────────────────────────────────────────────────────────────────────────────────────────
+export async function recordView(container, codice, params) {
+  fill(container, loading());
+  const s = await get(`/api/it/scheda/${encodeURIComponent(codice)}`);
+  const r = s.row;
+  const title = r.prodotto || r.elemento || r.fornitore || r.titolo || r.domanda || r.sistema || r.area || r.etichetta || r.oggetto || r.codice;
+  const back = s.key === 'domande' ? '#/it/domande' : s.key === 'collegamenti' ? '#/it/mappa' : `#/it/conoscenza?tabella=${s.key}`;
+  let editing = false;
+  const reload = () => recordView(container, codice, params);
+  const fields = [...s.fields, ...(r.is_ai ? s.ai_fields || [] : [])];
+  const inputs = {};
+  function render() {
+    const show = ([n, l, ty]) => {
+      if (editing) {
+        const v = r[n];
+        const el = ty === 'long' || ty === 'md' ? h('textarea.input', { rows: ty === 'md' ? 12 : 3 }, v || '')
+          : ty === 'bool' ? h('select.select', h('option', { value: '', selected: v === null }, '—'), h('option', { value: 'sì', selected: v === true }, 'Sì'), h('option', { value: 'no', selected: v === false }, 'No'))
+          : h('input.input', { type: ty === 'date' ? 'date' : ty === 'int' ? 'number' : 'text', value: ty === 'date' ? day(v) : v ?? '' });
+        inputs[n] = el;
+        return h('label.field', { class: ty === 'long' || ty === 'md' ? 'itk-wide' : '' }, h('span', l), el);
+      }
+      return h('div.itk-f', { class: ty === 'long' || ty === 'md' ? 'itk-wide' : '' }, h('span.small.muted', l),
+        ty === 'md' ? (r[n] ? markdown(r[n]) : missing()) : h('div', ty === 'date' ? (r[n] ? itDay(r[n]) : missing()) : val(r[n])));
+    };
+    const deps = s.dipendenze;
+    fill(container,
+      h('div.page-head', h('div', h('a.small', { href: back }, `‹ ${s.tabella}`), h('h1', title),
+        h('div.row', r.is_ai ? aiPill(r.ai_registro) : null, statoPill(r.stato), h('span.small.muted', `${r.codice}${r.verificato_il ? ` · verificata da ${r.verificato_da_nome || '—'} il ${itDay(r.verificato_il)}` : ''}`))),
+        h('div.row',
+          editing ? [h('button.btn', { type: 'button', on: { click: () => { editing = false; render(); } } }, 'Annulla'),
+            h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+              const body = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value]));
+              await patch(`/api/it/scheda/${r.codice}`, body); toast('Scheda salvata'); reload();
+            } } }, 'Salva')]
+            : [h('button.btn', { type: 'button', on: { click: () => { editing = true; render(); } } }, icon('pencil'), ' Modifica'),
+              r.is_ai && r.ai_registro !== 'registrata' ? h('button.btn', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${r.codice}/ai`, { esito: 'approva' }); toast('AI approvata'); reload(); } } }, 'Approva l\'AI') : null,
+              h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${r.codice}/verifica`); toast('Segnata come verificata'); reload(); } } }, icon('check'), ' Segna come verificato')])),
+      h('div.itk-record',
+        h('section.card.itk-fields',
+          h('div.itk-grid2', fields.map(show)),
+          editing ? h('div.itk-grid2', h('label.field', h('span', 'Stato'), inputs.stato = h('select.select', ['Da verificare', 'Verificato', 'Da completare', 'Obsoleto'].map(x => h('option', { value: x, selected: x === r.stato }, x)))),
+            h('label.field', h('span', 'Fonte'), inputs.fonte = h('input.input', { value: r.fonte || '' })))
+            : h('p.small.muted', `Fonte: ${r.fonte || '—'}${r.updated_by_nome ? ` · ultima modifica di ${r.updated_by_nome} il ${fmtDateTime(r.updated_at)}` : ''}`),
+          s.key === 'credenziali' ? h('p.small.itk-safe', icon('lock'), ' Qui c\'è solo dove sta la credenziale e chi ci accede: la password resta nel vault.') : null),
+        h('aside.itk-side',
+          s.licenze_censimento ? h('section.card', h('h3', 'Licenze dal censimento'), s.licenze_censimento.length ? h('table.list.itk-mini', h('tbody', s.licenze_censimento.map(p =>
+            h('tr', h('td', p.piano), h('td.small', `${val(p.acquistate)} acquistate · ${val(p.assegnate)} assegnate`), h('td', h('strong', p.libere === null ? '—' : `${p.libere} libere`))))))
+            : h('p.small.muted', 'Il software c\'è nel censimento ma senza piani.')) : null,
+          h('section.card', { id: 'dipendenze' }, h('h3', 'Collegamenti e dipendenze'),
+            deps.collegamenti.length ? h('ul.itk-links', deps.collegamenti.map(l => h('li', h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]),
+              ' ', h('a', { href: `#/it/scheda/${l.da}` }, l.da_nome || l.da), ' → ', h('a', { href: `#/it/scheda/${l.a}` }, l.a_nome || l.a), l.etichetta ? h('span.muted', ` · ${l.etichetta}`) : null,
+              h('a.small', { href: `#/it/scheda/${l.codice}` }, ` ${l.codice}`)))) : h('p.small.muted', 'Nessun collegamento registrato.'),
+            deps.a_cascata.length ? h('div', h('div.small.muted', `Se ${title} si ferma, ne risentono:`), h('ul.itk-links', deps.a_cascata.map(c => h('li', h('a', { href: `#/it/scheda/${c.codice}` }, c.nome || c.codice), h('span.small.muted', ` · ${c.passi === 1 ? 'diretto' : `${c.passi} passi`}`))))) : null,
+            deps.riferimenti.length ? h('div', h('div.small.muted', 'Ne parlano anche'), h('ul.itk-links', deps.riferimenti.map(x => h('li', h('a', { href: `#/it/scheda/${x.codice}` }, x.codice), ` ${x.titolo}`)))) : null,
+            ['applicativi', 'infrastruttura'].includes(s.key) ? h('button.btn.btn-ghost', { type: 'button', on: { click: () => linkForm({ da: r.codice }, reload) } }, icon('link'), ' Nuovo collegamento') : null),
+          h('section.card', h('h3', 'Storico'), s.storico.length ? h('ul.itk-history', s.storico.map(x => h('li',
+            h('div.small', h('strong', x.azione), ` · ${x.user_name || 'import'} · ${fmtDateTime(x.at)}`),
+            x.dopo ? h('div.small.muted', Object.entries(x.dopo).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${x.prima && k in x.prima ? `${x.prima[k] ?? '—'} → ` : ''}${v ?? '—'}`).join(' · ').slice(0, 300)) : null)))
+            : h('p.small.muted', 'Nessuna modifica dopo i dati iniziali.')),
+          h('button.btn.btn-ghost.itk-del', { type: 'button', on: { click: async () => {
+            if (!(await confirmDialog(`Eliminare la scheda ${r.codice}? Resta nello storico.`, { ok: 'Elimina', danger: true }))) return;
+            await del(`/api/it/scheda/${r.codice}`); toast('Scheda eliminata'); location.hash = back;
+          } } }, icon('trash'), ' Elimina la scheda'))));
+    if (params?.get('vista') === 'dipendenze') container.querySelector('#dipendenze')?.scrollIntoView({ block: 'start' });
+  }
+  render();
+}
+
+// ── scadenze ───────────────────────────────────────────────────────────────────────────────────────────────
+export async function deadlinesView(container) {
+  const body = head(container, 'Scadenze', 'Licenze, contratti, certificati e garanzie nei prossimi 90 giorni. Il team IT riceve un avviso a 60 e a 30 giorni.');
+  const { scadenze } = await get('/api/it/scadenze?giorni=90');
+  fill(body,
+    h('div.itk-legend.small.muted', h('span', h('i.itk-dot.red'), 'entro 30 giorni'), h('span', h('i.itk-dot.amber'), 'entro 90 giorni')),
+    scadenze.length ? h('div.itk-deadlines', scadenze.map(s => h('a.card.itk-deadline', { href: `#/it/scheda/${s.codice}`, class: s.giorni <= 30 ? 'red' : 'amber' },
+      h('div.itk-days', h('strong', String(s.giorni)), h('span', s.giorni === 1 ? 'giorno' : 'giorni')),
+      h('div', h('strong', s.cosa), h('div.small.muted', `${itDay(s.scadenza)} · ${s.codice}`)), statoPill(s.stato))))
+      : h('div.card.empty', 'Niente in scadenza nei prossimi 90 giorni.'),
+    h('p.small.muted', 'Le date arrivano dalle schede: scadenza di licenze e contratti, certificati e garanzie dell\'infrastruttura.'));
+}
+
+// ── domande aperte ─────────────────────────────────────────────────────────────────────────────────────────
+export async function questionsView(container, params) {
+  const who = params.get('assegnatario') || '';
+  const body = head(container, 'Domande aperte', 'Quello che il team IT non sa ancora. Ogni risposta finisce nella scheda giusta.',
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => newRecord('domande', () => questionsView(container, params)) } }, icon('plus'), ' Nuova domanda'));
+  const all = (await get('/api/it/kb/domande')).rows;
+  const people = [...new Set(all.map(q => q.assegnatario).filter(Boolean))].sort();
+  const rows = all.filter(q => !who || q.assegnatario === who);
+  const open = rows.filter(q => !q.risposta), done = rows.filter(q => q.risposta);
+  const item = q => {
+    const ta = h('textarea.input', { rows: 2, placeholder: 'Scrivi la risposta', 'aria-label': `Risposta a ${q.codice}` }, q.risposta || '');
+    return h('div.itk-q', { class: q.risposta ? 'done' : '' },
+      h('div.row', h('a.small.muted', { href: `#/it/scheda/${q.codice}` }, q.codice), h('strong.grow', q.domanda), h('span.small.muted', q.assegnatario || 'senza assegnatario')),
+      q.scheda ? h('div.small', 'Riguarda ', h('a', { href: `#/it/scheda/${q.scheda}` }, q.scheda)) : null,
+      ta, h('div.row', h('button.btn', { type: 'button', on: { click: async () => { await patch(`/api/it/scheda/${q.codice}`, { risposta: ta.value, stato: ta.value.trim() ? 'Verificato' : q.stato }); toast('Risposta salvata'); questionsView(container, params); } } }, 'Salva la risposta'),
+        q.risposta_il ? h('span.small.muted', `risposta del ${itDay(q.risposta_il)}`) : null));
+  };
+  fill(body,
+    h('div.itk-pills', h('a.pill', { href: '#/it/domande', class: who ? '' : 'on' }, `Tutti · ${all.filter(q => !q.risposta).length}`),
+      people.map(p => h('a.pill', { href: `#/it/domande?assegnatario=${encodeURIComponent(p)}`, class: who === p ? 'on' : '' }, `${p.split(' ')[0]} · ${all.filter(q => q.assegnatario === p && !q.risposta).length}`))),
+    h('div.card.itk-qs', open.length ? open.map(item) : h('p.small.muted', 'Nessuna domanda aperta.')),
+    done.length ? h('details.card.itk-qs', h('summary', `Con risposta · ${done.length}`), done.map(item)) : null);
+}
+
+// ── dispositivi per persona ────────────────────────────────────────────────────────────────────────────────
+export async function devicesView(container, params) {
+  const body = head(container, 'Dispositivi per persona', 'Computer da Atera (sola lettura) e accessori scritti a mano, legati alle persone.');
+  const d = await get('/api/it/dispositivi');
+  const filtro = params.get('filtro') || 'tutti';
+  const now = Date.now();
+  const stale = x => x.origine === 'atera' && (!x.ultimo_contatto || now - new Date(x.ultimo_contatto) > 30 * 864e5);
+  const list = d.dispositivi.filter(x => filtro === 'tutti' || (filtro === 'senza' && !x.persona_email) || (filtro === 'vecchi' && stale(x)) || (filtro === 'garanzia' && x.garanzia_fino && day(x.garanzia_fino) < new Date().toISOString().slice(0, 10)));
+  const personName = e => d.persone.find(p => p.email.toLowerCase() === String(e || '').toLowerCase())?.name || e;
+  const reload = () => devicesView(container, params);
+  const assign = async x => {
+    const sel = h('select.select', h('option', { value: '' }, 'Nessuno'), d.persone.map(p => h('option', { value: p.email, selected: p.email === x.persona_email }, p.name)));
+    const m = modal({ title: `A chi è ${x.nome}?`, body: h('label.field', h('span', 'Persona'), sel), actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await patch(`/api/it/dispositivi/${x.id}`, { persona_email: sel.value }); m.close(); reload(); } } }, 'Salva')] });
+  };
+  const addAccessory = () => {
+    const f = { nome: h('input.input', { placeholder: 'Es. Monitor 27"' }), tipo: h('select.select', ['accessorio', 'monitor', 'telefono', 'cuffie', 'tablet', 'altro'].map(o => h('option', o))),
+      numero_serie: h('input.input'), persona_email: h('select.select', h('option', { value: '' }, 'Nessuno'), d.persone.map(p => h('option', { value: p.email }, p.name))),
+      consegnato_il: h('input.input', { type: 'date' }), note: h('input.input') };
+    const m = modal({ title: 'Aggiungi accessorio', body: h('div.itk-grid2', [['nome', 'Cosa'], ['tipo', 'Tipo'], ['persona_email', 'A chi'], ['numero_serie', 'Numero di serie'], ['consegnato_il', 'Consegnato il'], ['note', 'Note']].map(([k, l]) => h('label.field', h('span', l), f[k]))),
+      actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+        const b = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+        if (!b.nome) return toast('Che accessorio è?', 'err');
+        if (b.persona_email) b.persona_nome = personName(b.persona_email);
+        await post('/api/it/dispositivi', b); m.close(); reload();
+      } } }, 'Aggiungi')] });
+  };
+  const sync = async btn => {
+    btn.disabled = true;
+    try { const r = await post('/api/it/dispositivi/atera'); toast(`Atera: ${r.letti} computer letti, ${r.nuovi} nuovi, ${r.legati} legati a una persona`); reload(); } finally { btn.disabled = false; }
+  };
+  const syncBtn = h('button.btn.btn-primary', { type: 'button', on: { click: e => sync(e.currentTarget) } }, icon('refresh'), ' Aggiorna da Atera');
+  fill(body,
+    h('div.card.itk-rule', icon('monitor'), h('div', h('strong', 'Computer da Atera'), ', in sola lettura: ogni macchina con l\'agente arriva qui e si lega alla persona dall\'utente collegato. Gli accessori si scrivono a mano.',
+      d.atera.configured ? null : h('div.small.muted', 'Atera non è ancora collegato: serve una chiave API di Atera in sola lettura (ATERA_API_KEY su Railway).')),
+      d.atera.configured ? syncBtn : null),
+    h('div.itk-filters',
+      h('div.itk-pills', [['tutti', 'Tutti'], ['senza', 'Senza persona'], ['garanzia', 'Fuori garanzia'], ['vecchi', 'Non visti da 30 giorni']].map(([k, l]) => h('a.pill', { href: `#/it/dispositivi?filtro=${k}`, class: filtro === k ? 'on' : '' }, l))),
+      h('button.btn', { type: 'button', on: { click: addAccessory } }, icon('plus'), ' Aggiungi accessorio')),
+    list.length ? h('div.card.table-wrap', h('table.list', h('thead', h('tr', ['Persona', 'Dispositivo', 'Sistema', 'Ultimo contatto', 'Origine', ''].map(x => h('th', x)))),
+      h('tbody', list.map(x => h('tr',
+        h('td', x.persona_email ? personName(x.persona_email) : h('span.muted', 'senza persona')),
+        h('td', h('strong', x.nome), x.tipo ? h('span.small.muted', ` · ${x.tipo}`) : null, x.numero_serie ? h('div.small.muted', x.numero_serie) : null),
+        h('td', x.sistema || '—'),
+        h('td', { class: stale(x) ? 'ko' : '' }, x.origine === 'atera' ? (x.ultimo_contatto ? fmtDateTime(x.ultimo_contatto) : '—') : x.consegnato_il ? `consegnato il ${itDay(x.consegnato_il)}` : '—'),
+        h('td', h('span.pill', { class: x.origine === 'atera' ? 'itk-st-check' : '' }, x.origine === 'atera' ? 'Da Atera' : 'Scritto in Alma')),
+        h('td.itk-actions', h('button.btn.btn-ghost', { type: 'button', on: { click: () => assign(x) } }, 'A chi'),
+          x.origine === 'manuale' ? h('button.btn.btn-ghost', { type: 'button', 'aria-label': `Togli ${x.nome}`, on: { click: async () => { if (await confirmDialog(`Togliere ${x.nome}?`)) { await del(`/api/it/dispositivi/${x.id}`); reload(); } } } }, icon('trash')) : null))))))
+      : h('div.card.empty', d.dispositivi.length ? 'Nessun dispositivo con questo filtro.' : 'Ancora nessun dispositivo: collega Atera o aggiungi un accessorio.'));
+}
+
+// ── gruppo IT ──────────────────────────────────────────────────────────────────────────────────────────────
+export async function teamView(container) {
+  const body = head(container, 'Gruppo IT', 'Chi vede questa parte di Alma IT e usa gli strumenti IT di Alma, oltre al reparto IT dell\'organigramma.');
+  const [d, org] = await Promise.all([get('/api/it/team'), get('/api/org').catch(() => ({ people: [] }))]);
+  let emails = [...d.emails];
+  const people = (org.people || []).filter(p => p.email);
+  const list = h('div');
+  const draw = () => fill(list, emails.length ? h('ul.itk-team', emails.map(e => h('li', h('strong', people.find(p => p.email.toLowerCase() === e)?.name || e), h('span.small.muted', ` ${e}`),
+    d.can_edit ? h('button.btn.btn-ghost', { type: 'button', 'aria-label': `Togli ${e}`, on: { click: () => { emails = emails.filter(x => x !== e); save(); } } }, icon('x')) : null)))
+    : h('p.small.muted', 'Nessuna persona aggiunta: vale solo il reparto IT.'));
+  const save = async () => { emails = (await put('/api/it/team', { emails })).emails; draw(); toast('Gruppo IT salvato'); };
+  const pick = h('select.select', { 'aria-label': 'Persona da aggiungere' }, h('option', { value: '' }, 'Aggiungi una persona…'), people.sort((a, b) => a.name.localeCompare(b.name, 'it')).map(p => h('option', { value: p.email.toLowerCase() }, p.name)));
+  pick.addEventListener('change', () => { if (pick.value && !emails.includes(pick.value)) { emails.push(pick.value); save(); } pick.value = ''; });
+  draw();
+  fill(body, h('div.card', list, d.can_edit ? pick : h('p.small.muted', 'Il gruppo lo cambiano gli amministratori.')));
+}

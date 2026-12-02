@@ -7,6 +7,7 @@ import { get, post, patch, del } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { myToolsView, ticketState, PRIORITY } from './it-tools.js';
+import { mapView, registryView, kbView, recordView, deadlinesView, questionsView, devicesView, teamView } from './it-kb.js';
 
 // pagine del team IT: indirizzo → titolo e sottotitolo
 const PAGES = {
@@ -50,6 +51,16 @@ export async function itView(container, parts = []) {
   if (!store.me.software) {
     return fill(container, h('div.card.empty', 'Questa parte di Alma IT è del team IT. ', h('a', { href: '#/it/strumenti' }, 'Vai ai tuoi strumenti')));
   }
+  // base di conoscenza del team IT (ALM2-131)
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (page === 'mappa') return mapView(container, params);
+  if (page === 'ai') return registryView(container);
+  if (page === 'conoscenza') return kbView(container, params);
+  if (page === 'scheda' && parts[2]) return recordView(container, decodeURIComponent(parts[2].split('?')[0]), params);
+  if (page === 'scadenze') return deadlinesView(container);
+  if (page === 'domande') return questionsView(container, params);
+  if (page === 'dispositivi') return devicesView(container, params);
+  if (page === 'gruppo') return teamView(container);
   if (page === 'software' && /^\d+$/.test(parts[2] || '')) return softwareDetail(container, Number(parts[2]));
   if (page === 'fornitore' && parts[2]) return vendorView(container, decodeURIComponent(parts[2]));
   const [title, sub] = PAGES[page] || PAGES.panoramica;

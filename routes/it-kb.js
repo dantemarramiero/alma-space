@@ -14,6 +14,7 @@ const LIVELLI = { applicativi: 'software', infrastruttura: 'infrastruttura' };
 function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch = undefined }) {
   const kb = createItKb({ db });
   app.locals.itKb = kb;
+  app.locals.itDeps = { softwareAccess }; // per i test degli strumenti di Alma
   app.locals.itScadenze = createItScadenze({ db, notifier }); // avviato da server.js fuori dai test
   const team = async (req, res, next) => {
     try { if (!(await softwareAccess.canUse(req))) throw new HttpError(403, 'Questa parte di Alma IT è del team IT'); next(); } catch (e) { next(e); }
@@ -131,6 +132,13 @@ function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch =
         ON CONFLICT (codice) DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y, updated_at = now()`, [codice, Math.round(p.x), Math.round(p.y)]);
     }
     res.json({ ok: true });
+  });
+
+  // Elenco dei sistemi (solo codice e nome) per scegliere i collegamenti di un'AI: serve anche a chi non è del team.
+  app.get('/api/it/sistemi', async (req, res) => {
+    const { rows } = await db.query(`SELECT codice, prodotto AS nome, 'software' AS livello FROM it_applicativi_licenze WHERE stato <> 'Obsoleto'
+      UNION ALL SELECT codice, elemento, 'infrastruttura' FROM it_infrastruttura WHERE stato <> 'Obsoleto' ORDER BY 2`);
+    res.json({ sistemi: rows });
   });
 
   // ── «Registra una nuova AI»: per tutti ─────────────────────────────────────────────────────────────────────

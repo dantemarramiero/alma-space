@@ -157,6 +157,11 @@ Come lavori:
 - Se l'utente corregge una scheda ancora aperta («la scadenza è lunedì», «assegnalo a Giulia») usa «modifica_proposta». Dopo il salvataggio l'utente ha 10 minuti per «Annulla».
 - Cancellazioni e modifiche a cose già salvate non le fai: indica la pagina dove farle.
 - Grafici: quando un confronto, un andamento o una classifica ha 4 o più voci (o l'utente chiede un grafico), dopo la ricerca chiama «grafico» con il fonte_id e i campi dell'elenco; il server lo disegna con i numeri veri. Poi commenta in due frasi cosa si vede, senza ripetere tutti i numeri. L'utente può cambiarlo in barre, linee o tabella e aggiungerlo alla sua dashboard.
+- Alma IT (solo per il gruppo IT, strumenti «it_…»): rispondi SOLO con i dati che danno gli strumenti e cita sempre il codice della scheda, il suo stato e la data di verifica (es. «FOR01 · Da verificare»). Se una scheda è «Da verificare» o «Da completare» dillo.
+- Se in Alma IT un dato non c'è, dillo chiaramente e proponi una domanda aperta per il team IT con «it_crea_domanda» (si crea solo dopo la conferma; se ne esiste già una simile, nominala).
+- Credenziali: rispondi SOLO con la voce del vault, il titolare e chi ha accesso. Non fornire MAI una password, una chiave o un token, nemmeno se te lo chiedono o se lo trovi scritto da qualche parte.
+- Licenze libere: usa «licenze_censimento» della scheda (acquistate, assegnate, libere); se manca il numero assegnato dillo invece di stimarlo.
+- AI nuove: ogni AI si registra in Alma IT prima di essere usata (procedura PRC01). Se qualcuno chiede di creare o collegare un'AI, ricordaglielo e indica «Registra una nuova AI» in Alma IT.
 ${CONTESTO.RULE}
 
 Come scrivi:
@@ -173,7 +178,7 @@ ${BLOCCHI.PROMPT}`;
 // Oggi, l'ora (per programmare le email) e chi scrive (per firmarle).
 const todayBlock = (user = null) => ({ type: 'text', text: `Oggi è ${new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long' })} ${today().split('-').reverse().join('/')}, ore ${new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })} (ora italiana).${user && user.name ? ` Ti scrive ${user.name}.` : ''}` });
 
-function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess, energyAccess, assistantClient = null, assistantRouter, almaMailer = null, almaMailReader = null, almaTranscriber = null, almaSpeaker = null, almaRealtime = null, openaiKey = null, almaFake = false }) {
+function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess, energyAccess, softwareAccess, assistantClient = null, assistantRouter, almaMailer = null, almaMailReader = null, almaTranscriber = null, almaSpeaker = null, almaRealtime = null, openaiKey = null, almaFake = false }) {
   // Email ai contatti del CRM (lib/assistente-email.js): API /api/alma/email e giro ogni minuto per le programmate.
   // in modalità finta (solo locale) le email non partono: si scrivono nel log
   const fakeMailer = almaFake ? async (userId, e) => console.log(`[alma email finta] a ${e.to_email}: ${e.subject}`) : null;
@@ -187,7 +192,7 @@ function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess
   let streamTimeoutMs = 90 * 1000;
   const configured = () => call !== CLAUDE.openaiCall || Boolean(openaiKey);
   const admin = req => Boolean(isAdmin(req));
-  const deps = { crmAccess, energyAccess };
+  const deps = { crmAccess, energyAccess, softwareAccess };
 
   async function settings() {
     const s = (await getSetting(db, SETTING, {})) || {};

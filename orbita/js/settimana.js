@@ -4,6 +4,7 @@
 import { h, fill, loading, today, addDays, fmtDate, isMobile } from './ui.js';
 import { get } from './api.js';
 import { ticketsView, openTicket } from './tickets.js';
+import { store } from './store.js';
 
 const DAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì'];
 const num = n => Number(n || 0).toLocaleString('it-IT');
@@ -28,10 +29,12 @@ export async function settimanaView(container, params) {
       h('div.row', h('a.btn', { href: go(-7) }, '← Settimana prima'), start !== monday(today()) ? h('a.btn', { href: '#/settimana' }, 'Questa settimana') : null, h('a.btn', { href: go(7) }, 'Dopo →'))),
     body);
 
-  const [cal, rda, mezzi] = await Promise.all([
+  const [cal, rda, mezzi, itDue] = await Promise.all([
     get(`/api/calendar?start=${start}T00:00:00&end=${end}T23:59:59`, { quiet: true }).catch(() => ({ events: [], tickets: [], outlookError: 'non raggiungibile' })),
     get('/api/rda', { quiet: true }).catch(() => ({ inbox: [], sent: [] })),
     get(`/api/mezzi/prenotazioni?scope=mine&from=${start}T00:00:00&to=${end}T23:59:59`, { quiet: true }).catch(() => []),
+    // Alma IT (ALM2-131): licenze, contratti e certificati che scadono questa settimana, per il team IT
+    store.me?.software ? get('/api/it/scadenze?giorni=120', { quiet: true }).then(d => d.scadenze).catch(() => []) : [],
   ]);
   const events = (cal.events || []).filter(e => !e.allDay);
   const tickets = (cal.tickets || []).filter(t => t.status !== 'done' && t.due_date && t.due_date >= start && t.due_date <= end);
@@ -46,6 +49,7 @@ export async function settimanaView(container, params) {
       h('span.wk-tag', String(e.start).slice(11, 16)), h('strong', { title: e.title || '' }, e.title || 'Incontro'), placeOf(e.location) ? h('small', { title: e.location }, placeOf(e.location)) : null) })),
     ...tickets.filter(t => t.due_date === day).map(t => ({ at: '99', kind: 'ticket', el: h('button.wk-item.wk-ticket', { type: 'button', class: day < todayIso ? 'late' : day === todayIso ? 'now' : '', on: { click: () => openTicket(t.id, {}) } },
       h('span.wk-tag', 'Scade'), h('strong', t.title), t.project_name ? h('small', t.project_name) : null) })),
+    ...itDue.filter(s => String(s.scadenza).slice(0, 10) === day).map(s => ({ at: '97', kind: 'it', el: h('a.wk-item.wk-rda', { href: `#/it/scheda/${s.codice}` }, h('span.wk-tag', 'IT'), h('strong', s.cosa), h('small', `scade · ${s.codice}`)) })),
     ...rdaDue.filter(t => t.due_date === day).map(t => ({ at: '98', kind: 'rda', el: h('a.wk-item.wk-rda', { href: '#/rda' }, h('span.wk-tag', 'RdS'), h('strong', t.title), h('small', t.rda_function || '')) })),
     ...bookings.filter(b => String(b.start_at).slice(0, 10) <= day && String(b.end_at).slice(0, 10) >= day).map(b => ({ at: String(b.start_at).slice(11, 16), kind: 'car',
       el: h('a.wk-item.wk-car', { href: `#/mezzi/prenotazioni/${b.id}` }, h('span.wk-tag', 'Mezzo'), h('strong', [b.category_name, b.plate || b.code].filter(Boolean).join(' · ')),
