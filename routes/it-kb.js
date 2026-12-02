@@ -8,6 +8,7 @@ const { itUserIds, itTeamEmails } = require('../lib/software-proposals');
 const { saveSetting } = require('../lib/settings');
 const atera = require('../lib/atera');
 const { createItScadenze } = require('../lib/it-kb-scadenze');
+const cruscotto = require('../lib/it-ai-cruscotto');
 
 const LIVELLI = { applicativi: 'software', infrastruttura: 'infrastruttura' };
 
@@ -132,6 +133,24 @@ function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch =
         ON CONFLICT (codice) DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y, updated_at = now()`, [codice, Math.round(p.x), Math.round(p.y)]);
     }
     res.json({ ok: true });
+  });
+
+  // ── cruscotto di un'AI (ALM2-132) ─────────────────────────────────────────────────────────────────────────
+  const aiOf = async codice => {
+    const hit = await kb.get(codice);
+    if (!hit || hit.key !== 'applicativi' || !hit.row.is_ai) throw new HttpError(404, 'AI non trovata nel registro');
+    return hit.row;
+  };
+  app.get('/api/it/ai/:codice/cruscotto', team, async (req, res) => {
+    const row = await aiOf(req.params.codice);
+    res.json({ ai: row, cruscotto: await cruscotto.dashboard(db, row, { canEdit: Boolean(isAdmin(req)) }) });
+  });
+  // Il modello si cambia solo dove Alma Space lo governa, e solo dagli amministratori (come in Impostazioni › Costi AI).
+  app.put('/api/it/ai/:codice/modello', team, async (req, res) => {
+    if (!isAdmin(req)) throw new HttpError(403, 'Il modello lo cambiano gli amministratori');
+    const row = await aiOf(req.params.codice);
+    const mode = await cruscotto.setModel(db, row, String(req.body?.modello || ''), req.user.id).catch(fail);
+    res.json({ modello: mode });
   });
 
   // Elenco dei sistemi (solo codice e nome) per scegliere i collegamenti di un'AI: serve anche a chi non è del team.

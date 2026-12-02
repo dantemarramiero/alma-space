@@ -239,3 +239,44 @@ test('strumenti di Alma per l\'IT: solo gruppo IT, citano codice e stato, niente
   assert.match(done.message, /Q1\d/);
   await act.undo(done.undo, call);
 });
+
+test('cruscotto di un\'AI: consumi di Alma dai dati registrati, modello solo per gli amministratori, avvisi a 80% e 100%', async () => {
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  const { rows: [u] } = await db.query(`SELECT id FROM users WHERE email = 'marco@almacis.it'`);
+  await db.query(`INSERT INTO assistant_usage (user_id, model, cost_usd, day) VALUES ($1, 'gpt-4.1', 1.0, $2), ($1, 'gpt-4.1-mini', 0.5, $2)`, [u.id, day]);
+  const r = await A('GET', '/api/it/ai/APP09/cruscotto');
+  assert.equal(r.status, 200);
+  const d = r.body.cruscotto;
+  assert.equal(d.fonte, 'alma');
+  assert.equal(d.mese.costo_eur, 1.38); // 1,5 $ × 0,92
+  assert.equal(d.giorni.length, 30);
+  assert.equal(d.giorni[29].totale, 1.38);
+  assert.deepEqual(d.per_modello.map(m => m.modello), ['gpt-4.1', 'gpt-4.1-mini']);
+  assert.equal(d.per_persona[0].costo_eur, 1.38);
+  assert.equal(d.modello.scelto, 'auto');
+  assert.ok(d.controlli.some(c => c.stato === 'no' && /Responsabile/.test(c.testo)));
+  assert.equal((await B('GET', '/api/it/ai/APP09/cruscotto')).status, 403);
+  assert.equal((await A('GET', '/api/it/ai/APP02/cruscotto')).status, 404); // non è un'AI
+
+  const claude = (await A('GET', '/api/it/ai/APP01/cruscotto')).body.cruscotto;
+  assert.equal(claude.fonte, 'anthropic');
+  assert.equal(claude.consumi.collegati, false);
+  assert.equal(claude.modello.can_edit, false);
+
+  // modello: solo dove Alma Space lo governa, solo amministratori, nello storico
+  assert.equal((await C('PUT', '/api/it/ai/APP09/modello', { modello: 'haiku' })).status, 403);
+  assert.equal((await A('PUT', '/api/it/ai/APP01/modello', { modello: 'haiku' })).status, 400);
+  assert.equal((await A('PUT', '/api/it/ai/APP09/modello', { modello: 'boh' })).status, 400);
+  assert.equal((await A('PUT', '/api/it/ai/APP09/modello', { modello: 'haiku' })).body.modello, 'haiku');
+  assert.equal((await db.query(`SELECT value FROM settings WHERE key = 'alma.settings'`)).rows[0].value.model_mode, 'haiku');
+  assert.ok((await A('GET', '/api/it/scheda/APP09')).body.storico.some(s => s.dopo?.modello));
+
+  // tetto: a 1,38 € su un tetto di 1,5 € → 92% → un avviso «80», una volta sola
+  await db.query(`UPDATE settings SET value = jsonb_set(value::jsonb, '{monthly_eur}', '1.5')::json WHERE key = 'alma.settings'`).catch(async () =>
+    db.query(`UPDATE settings SET value = jsonb_set(value, '{monthly_eur}', '1.5') WHERE key = 'alma.settings'`));
+  const { capAlerts } = require('../lib/it-ai-cruscotto');
+  const notifier = { calls: [], notify: async x => { notifier.calls.push(x); } };
+  assert.equal(await capAlerts(db, notifier), 1);
+  assert.match(notifier.calls[0].body, /92% del tetto/);
+  assert.equal(await capAlerts(db, notifier), 0);
+});
