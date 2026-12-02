@@ -46,21 +46,38 @@ function markdown(text) {
 // ── mappa ───────────────────────────────────────────────────────────────────────────────────────────────────
 const NODE_W = 200, NODE_H = 64;
 
-function autoLayout(nodes) {
+function autoLayout(nodes, links = []) {
   const placed = new Map();
   const soft = nodes.filter(n => n.livello === 'software');
-  const centre = soft.find(n => /alma space/i.test(n.nome));
-  // software: Alma Space al centro, gli altri in giro su una griglia di 4 colonne
-  const rest = soft.filter(n => n !== centre);
-  const cols = 4;
-  rest.forEach((n, i) => placed.set(n.codice, { x: 40 + (i % cols) * 260, y: 40 + Math.floor(i / cols) * 130 }));
-  const softRows = Math.ceil(rest.length / cols);
-  if (centre) placed.set(centre.codice, { x: 40 + 1.5 * 260, y: 40 + softRows * 130 });
+  // software: il più collegato (di solito Alma Space) al centro, i suoi vicini in cerchio, gli altri in fila sotto
+  const degree = c => links.filter(l => l.da_codice === c || l.a_codice === c).length;
+  const centre = [...soft].sort((a, b) => degree(b.codice) - degree(a.codice))[0];
+  const near = centre ? soft.filter(n => n !== centre && links.some(l => (l.da_codice === centre.codice && l.a_codice === n.codice) || (l.a_codice === centre.codice && l.da_codice === n.codice))) : [];
+  const far = soft.filter(n => n !== centre && !near.includes(n));
+  const cx = 330, cy = 230, rx = 290, ry = 190;
+  if (centre) placed.set(centre.codice, { x: cx, y: cy });
+  near.forEach((n, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(near.length, 1);
+    placed.set(n.codice, { x: Math.round(cx + rx * Math.cos(a)), y: Math.round(cy + ry * Math.sin(a)) });
+  });
+  const farTop = centre ? cy + ry + 150 : 40;
+  far.forEach((n, i) => placed.set(n.codice, { x: 40 + (i % 4) * 260, y: farTop + Math.floor(i / 4) * 110 }));
+  const softBottom = far.length ? farTop + Math.ceil(far.length / 4) * 110 : farTop;
   // infrastruttura: una colonna per sede, sotto il software
-  const top = 40 + (softRows + (centre ? 1 : 0)) * 130 + 60;
+  const top = softBottom + 60;
   const sedi = [...new Set(nodes.filter(n => n.livello === 'infrastruttura').map(n => n.sede || 'Altro'))];
-  sedi.forEach((sede, c) => nodes.filter(n => n.livello === 'infrastruttura' && (n.sede || 'Altro') === sede)
-    .forEach((n, r) => placed.set(n.codice, { x: 40 + c * 260, y: top + r * 110 })));
+  const linked = (a, b) => links.some(l => (l.da_codice === a.codice && l.a_codice === b.codice) || (l.a_codice === a.codice && l.da_codice === b.codice));
+  sedi.forEach((sede, c) => {
+    // in colonna, chi è collegato sta uno sotto l'altro: la freccia non attraversa altri riquadri
+    const left = nodes.filter(n => n.livello === 'infrastruttura' && (n.sede || 'Altro') === sede);
+    const order = [];
+    while (left.length) {
+      const last = order[order.length - 1];
+      const i = last ? Math.max(0, left.findIndex(n => linked(last, n))) : 0;
+      order.push(left.splice(i, 1)[0]);
+    }
+    order.forEach((n, r) => placed.set(n.codice, { x: 40 + c * 260, y: top + r * 110 }));
+  });
   return placed;
 }
 
@@ -84,6 +101,7 @@ export async function mapView(container, params) {
     h('button.btn.btn-primary', { type: 'button', on: { click: () => openAiForm(() => draw(true)) } }, icon('sparkles'), ' Registra una nuova AI'));
   let data = null, selected = null;
   const pos = new Map();
+  const where = c => pos.get(c) || data?.nodes.find(n => n.codice === c)?._auto;
   const board = h('div.itk-board');
   const aside = h('aside.card.itk-aside', h('p.small.muted', 'Scegli un riquadro per vedere la sua scheda.'));
   const bar = h('div.itk-mapbar');
@@ -94,10 +112,16 @@ export async function mapView(container, params) {
   async function draw(reload = false) {
     if (reload || !data) {
       data = await get('/api/it/mappa');
-      const auto = autoLayout(data.nodes);
       pos.clear();
-      for (const n of data.nodes) pos.set(n.codice, n.pos || auto.get(n.codice));
+      for (const n of data.nodes) if (n.pos) pos.set(n.codice, n.pos); // spostati a mano: restano dove sono
     }
+    // gli altri si dispongono da soli, per livello; in «Tutto» l'infrastruttura va sotto il software
+    const softAuto = autoLayout(data.nodes.filter(n => n.livello === 'software'), data.links);
+    const infraAuto = autoLayout(data.nodes.filter(n => n.livello === 'infrastruttura'), data.links);
+    const softBottom = Math.max(0, ...[...softAuto.values()].map(p => p.y + NODE_H));
+    const at = n => pos.get(n.codice) || (n.livello === 'software' ? softAuto.get(n.codice)
+      : (p => (livello === 'tutto' ? { x: p.x, y: p.y + softBottom } : p))(infraAuto.get(n.codice)));
+    for (const n of data.nodes) if (!pos.has(n.codice)) n._auto = at(n); else n._auto = null;
     const isAi = n => n.is_ai;
     const visible = data.nodes.filter(n => (livello === 'tutto' || n.livello === livello)
       && (filtro === 'tutti' || (filtro === 'ai' && isAi(n)) || (filtro === 'dismissione' && n.in_dismissione) || (filtro === 'verificare' && n.stato !== 'Verificato')));
@@ -111,7 +135,7 @@ export async function mapView(container, params) {
         .map(([k, l, n]) => h('button.pill', { type: 'button', class: filtro === k ? 'on' : '', 'aria-pressed': String(filtro === k), on: { click: () => { filtro = k; draw(); } } }, `${l} · ${n}`))));
 
     let w = 0, ht = 0;
-    for (const c of ids) { const p = pos.get(c); w = Math.max(w, p.x + NODE_W + 60); ht = Math.max(ht, p.y + NODE_H + 60); }
+    for (const c of ids) { const p = where(c); w = Math.max(w, p.x + NODE_W + 60); ht = Math.max(ht, p.y + NODE_H + 60); }
     board.style.width = `${Math.max(w, 900)}px`;
     board.style.height = `${Math.max(ht, 520)}px`;
     const svg = svgEl('svg', { class: 'itk-edges', width: board.style.width, height: board.style.height });
@@ -126,7 +150,7 @@ export async function mapView(container, params) {
     const edges = [];
     for (const l of data.links) {
       if (!ids.has(l.da_codice) || !ids.has(l.a_codice)) continue;
-      const a = pos.get(l.da_codice), b = pos.get(l.a_codice);
+      const a = where(l.da_codice), b = where(l.a_codice);
       const ac = { x: a.x + NODE_W / 2, y: a.y + NODE_H / 2 }, bc = { x: b.x + NODE_W / 2, y: b.y + NODE_H / 2 };
       const p1 = border(a, bc), p2 = border(b, ac);
       const [short, name, color] = TIPO[l.tipo] || TIPO.lettura;
@@ -140,7 +164,7 @@ export async function mapView(container, params) {
         title: title.textContent, on: { click: () => openCard(l.codice) } }, short, l.etichetta ? h('span', l.etichetta) : null));
     }
     const nodes = visible.map(n => {
-      const p = pos.get(n.codice);
+      const p = where(n.codice);
       const cls = [n.is_ai ? (n.ai_registro === 'registrata' ? 'ai' : 'ai-no') : '', n.in_dismissione ? 'off' : '', selected === n.codice ? 'sel' : '', n.livello === 'infrastruttura' ? 'infra' : ''].join(' ');
       const el = h('div.itk-node', { class: cls, tabindex: 0, role: 'button', 'aria-label': `${n.nome}, ${n.codice}`, style: { left: `${p.x}px`, top: `${p.y}px` } },
         h('strong', n.nome, n.is_ai ? h('span.itk-ai', 'AI') : null),
@@ -154,7 +178,7 @@ export async function mapView(container, params) {
 
   function drag(el, codice) {
     el.addEventListener('pointerdown', e => {
-      const start = { x: e.clientX, y: e.clientY }, from = { ...pos.get(codice) };
+      const start = { x: e.clientX, y: e.clientY }, from = { ...where(codice) };
       let moved = false;
       el.setPointerCapture(e.pointerId);
       const move = ev => {
@@ -162,11 +186,11 @@ export async function mapView(container, params) {
         if (!moved && Math.hypot(dx, dy) < 4) return;
         moved = true;
         pos.set(codice, { x: Math.max(0, Math.round(from.x + dx)), y: Math.max(0, Math.round(from.y + dy)) });
-        el.style.left = `${pos.get(codice).x}px`; el.style.top = `${pos.get(codice).y}px`;
+        el.style.left = `${where(codice).x}px`; el.style.top = `${where(codice).y}px`;
       };
       const up = () => {
         el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
-        if (moved) { save([{ codice, ...pos.get(codice) }]); draw(); } else openCard(codice);
+        if (moved) { save([{ codice, ...where(codice) }]); draw(); } else openCard(codice);
       };
       el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
     });
