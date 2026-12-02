@@ -26,6 +26,7 @@ const { registerDigest } = require('./routes/digest');
 const { registerSearch } = require('./routes/search');
 const { registerSoftware } = require('./routes/software');
 const { registerIt } = require('./routes/it');
+const { registerItKb } = require('./routes/it-kb');
 const { createSoftwareAccess } = require('./lib/software-proposals');
 const { createDigest } = require('./lib/digest');
 const { createLive } = require('./lib/live');
@@ -128,7 +129,7 @@ function readConfig(env = process.env) {
   };
 }
 
-async function createApp(config, { db, confirmAccount, energyFetch, pushSender, crmFetchEvents, radarFetch, anacFetch, tedFetch, cupFetch, triennaliFetch, assistantClient, assistantRouter, almaMailer, almaMailReader, almaTranscriber, almaSpeaker, almaRealtime, postaFake, calendarioFake, postaVoceFake, postaVoceRealtime, condividiSender } = {}) {
+async function createApp(config, { db, confirmAccount, energyFetch, pushSender, crmFetchEvents, radarFetch, anacFetch, tedFetch, cupFetch, triennaliFetch, assistantClient, assistantRouter, almaMailer, almaMailReader, almaTranscriber, almaSpeaker, almaRealtime, postaFake, calendarioFake, postaVoceFake, postaVoceRealtime, condividiSender, ateraFetch } = {}) {
   db = db || await createDb({ url: config.databaseUrl, dataDir: config.dataDir });
   await migrate(db);
   await backfillLags(db); // collegamenti del Gantt di prima della 016: prendono lo scarto che hanno oggi
@@ -246,7 +247,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
 
   const live = createLive();
   const isAdmin = gov.isAdmin; // ruolo «Amministratore» delle Impostazioni, più ADMIN_EMAILS come chiave di riserva
-  const deps = { db, auth, audit, gov, config, baseUrl: config.baseUrl, live, isAdmin, adminEmails: config.adminEmails, radarFetch, anacFetch, tedFetch, cupFetch, triennaliFetch, notifier: createNotifier({ db, live }) };
+  const deps = { db, auth, audit, gov, config, baseUrl: config.baseUrl, live, isAdmin, adminEmails: config.adminEmails, radarFetch, anacFetch, tedFetch, cupFetch, triennaliFetch, ateraFetch, notifier: createNotifier({ db, live }) };
   deps.access = createAccess({ db, isAdmin }); // chi vede quali progetti e ticket
   deps.softwareAccess = createSoftwareAccess({ db, isAdmin }); // censimento software: amministratori e team IT
   deps.digest = createDigest({ db, auth, baseUrl: config.baseUrl, notifier: deps.notifier, live }); // riepilogo del mattino e solleciti
@@ -287,6 +288,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerSearch(app, deps);
   registerSoftware(app, deps);
   registerIt(app, deps);
+  registerItKb(app, deps); // Alma IT del team IT (ALM2-131): base di conoscenza, mappa, registro AI, scadenze, dispositivi
   registerManuali(app); // manuali d'uso di Alma CRM (ALM2-72), per tutti
   registerFeedback(app, deps); // feedback su Alma Space (ALM2-56): problema tecnico o suggerimento, su Linear, con l'esito che torna
   registerFleet(app, deps);
@@ -368,6 +370,7 @@ if (require.main === module) {
     eventReminders.start(); // ogni 15 minuti, di giorno: promemoria degli eventi di Alma Agorà (ALM2-102)
     energyReminders.start(); // ogni 5 minuti, di giorno: scadenze delle opportunità di Alma Energy
     energyScreening.start().catch(err => console.warn('[energy] screening non ripartito', err.message)); // giri in coda dopo un riavvio
+    app.locals.itScadenze?.start(); // Alma IT (ALM2-131): avvisi delle scadenze a 60 e 30 giorni al team IT, ogni ora di giorno
     app.locals.hqseScheduler?.start(); // HQSE (ALM2-104): giro delle scadenze una volta al giorno, feriali dalle 7
     fleet.start(); // ogni 5 minuti: promemoria di riconsegna (a chi ha il mezzo e ai gestori) e delle scadenze dei mezzi // ogni 5 minuti: solleciti nell'app e riepiloghi del mattino (ora italiana, giorni lavorativi)
     setInterval(() => auth.purgeSessions().catch(() => {}), 6 * 3600 * 1000).unref();
