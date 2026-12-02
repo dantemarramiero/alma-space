@@ -245,6 +245,8 @@ async function route() {
     : section === 'it' ? `it-${parts[1] === 'software' || parts[1] === 'fornitore' ? 'fornitori' : parts[1] === 'scheda' ? 'conoscenza' : (parts[1] || 'strumenti').split('?')[0]}` : section;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === navKey));
   document.body.classList.toggle('on-direct', section === 'direct');
+  // larghezza della pagina (layout.css): «sezione/pagina», le pagine larghe (Gantt, calendari, posta, mappe) non hanno tetto
+  document.body.dataset.page = `${[section, ...parts.slice(1, 3)].join('/')}/`;
   const modLabel = MODULES.find(m => m.key === moduleOf(section))?.label || 'Alma Agorà';
   document.title = section === 'direct' ? `Chat · ${modLabel}` : modLabel;
   trackBack(section);
