@@ -379,6 +379,7 @@ export async function recordView(container, codice, params) {
   fill(container, loading());
   const s = await get(`/api/it/scheda/${encodeURIComponent(codice)}`);
   const r = s.row;
+  if (s.key === 'applicativi' && r.is_ai) { location.replace(`#/it/ai/${r.codice}?tab=${params?.get('vista') === 'dipendenze' ? 'collegamenti' : 'anagrafica'}`); return; }
   const title = r.prodotto || r.elemento || r.fornitore || r.titolo || r.domanda || r.sistema || r.area || r.etichetta || r.oggetto || r.codice;
   const back = s.key === 'domande' ? '#/it/domande' : s.key === 'collegamenti' ? '#/it/mappa' : `#/it/conoscenza?tabella=${s.key}`;
   let editing = false;
@@ -554,94 +555,234 @@ export async function teamView(container) {
   fill(body, h('div.card.itk-team-card', list, d.can_edit ? pick : h('p.small.muted', 'Il gruppo lo cambiano gli amministratori.')));
 }
 
-// ── cruscotto di un'AI (ALM2-132, tavole 9 e 10 del canvas) ───────────────────────────────────────────────────
+// ── scheda unica di un'AI (ALM2-132, tavole 9-12 del canvas approvate il 02/12/2026) ──────────────────────────
+// Un'AI si apre sempre qui: tab Consumi (cruscotto), Anagrafica (un campo alla volta), Collegamenti, Storico.
 const EUR = n => (n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }));
 const NUM = n => (n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT'));
-const PALETTE = ['#FF8A26', '#FFD3A8', '#2F6FA3', '#7FA6C8', '#BEBEBC', '#2E7D4F'];
+const PALETTE = ['#FF8A26', '#FFD3A8', '#2F6FA3', '#7FA6C8', '#2E7D4F', '#BEBEBC'];
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
+const initials = n => String(n || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+const TINTS = [['#FFF1E5', '#8F4408'], ['#EEF4FA', '#24557F'], ['#E6F2EA', '#2E7D4F'], ['#F7F6F3', '#515151']];
 
-export async function aiDashboardView(container, codice) {
+function ring(pct, color, big, small) {
+  const r = 38, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct || 0));
+  return h('div.itk-ring', svg('svg', { width: 92, height: 92, viewBox: '0 0 92 92', 'aria-hidden': 'true' },
+    svg('circle', { cx: 46, cy: 46, r, fill: 'none', stroke: '#EFEFEF', 'stroke-width': 10 }),
+    svg('circle', { cx: 46, cy: 46, r, fill: 'none', stroke: color, 'stroke-width': 10, 'stroke-linecap': 'round', 'stroke-dasharray': `${(v / 100) * c} ${c}`, transform: 'rotate(-90 46 46)' })),
+  h('div', h('b', big), h('span', small)));
+}
+
+function donut(parts, center, sub) {
+  const r = 46, c = 2 * Math.PI * r, tot = parts.reduce((a, p) => a + p.v, 0) || 1;
+  let off = 0;
+  const circles = parts.map(p => { const len = (p.v / tot) * c; const el = svg('circle', { cx: 60, cy: 60, r, fill: 'none', stroke: p.color, 'stroke-width': 16, 'stroke-dasharray': `${len} ${c - len}`, 'stroke-dashoffset': -off, transform: 'rotate(-90 60 60)' }); off += len; return el; });
+  return h('div.itk-donut', svg('svg', { width: 120, height: 120, viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svg('circle', { cx: 60, cy: 60, r, fill: 'none', stroke: '#F1EFEC', 'stroke-width': 16 }), ...circles),
+    h('div', h('b', center), h('span', sub)));
+}
+
+function spark(values, color = '#FF8A26') {
+  const max = Math.max(0.0001, ...values), n = Math.max(1, values.length - 1);
+  const d = values.map((v, i) => `${i ? 'L' : 'M'}${(i / n) * 200} ${26 - (v / max) * 22}`).join(' ');
+  return svg('svg', { class: 'itk-spark', viewBox: '0 0 200 28', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+}
+
+const tile = (ico, tint) => h('span.itk-tile', { style: { background: tint[0], color: tint[1] } }, icon(ico, { size: 18 }));
+const kpiCard = ({ ico, tint, label, value, sub, extra, off }) => h('div.card.itk-kpi2', { class: off ? 'off' : '' }, h('div.itk-kpi2-head', tile(ico, tint), h('span', label)), h('b', value), extra || null, sub ? h('span.small.muted', sub) : null);
+
+function chart(series, colorOf, models, legendNames) {
+  const max = Math.max(0.01, ...series.map(s => s.total));
+  return h('div',
+    h('div.itk-chart2', { role: 'img', 'aria-label': 'Spesa al giorno' },
+      h('span.itk-chart2-y.top', EUR(max)), h('span.itk-chart2-y.bottom', '0 €'),
+      series.map(s => h('div.itk-col2', { tabindex: 0, 'aria-label': `${s.label}: ${EUR(s.total)}` },
+        h('div.itk-col2-bar', { style: { height: `${(s.total / max) * 100}%` } },
+          s.parts.filter(([, v]) => v > 0).map(([m, v]) => h('span', { style: { flex: String(v), background: m === 'totale' ? 'var(--orange)' : colorOf(m) } }))),
+        h('div.itk-tip', `${s.label} · `, h('b', EUR(s.total)))))),
+    models.length ? h('div.itk-legend.small.muted', models.map(m => h('span', h('i.itk-sq', { style: { background: colorOf(m) } }), legendNames[m] || m))) : null);
+}
+
+const PEOPLE_CACHE = { list: null };
+async function peopleNames() {
+  if (!PEOPLE_CACHE.list) PEOPLE_CACHE.list = await get('/api/org', { quiet: true }).then(d => (d.people || []).map(p => p.name).filter(Boolean)).catch(() => []);
+  return PEOPLE_CACHE.list;
+}
+
+// Campi dell'anagrafica, a gruppi. tipo: text, long, date, num, choice, person.
+const AI_GROUPS = [
+  ['Cos\'è', 'info', TINTS[0], [['prodotto', 'Nome', 'text'], ['fornitore', 'Fornitore', 'text'], ['ai_modello', 'Modello', 'text'], ['ai_scopo', 'A cosa serve', 'long'], ['owner', 'Responsabile', 'person'], ['ai_backup', 'Backup del responsabile', 'person']]],
+  ['Dati e privacy', 'shield-check', TINTS[1], [['ai_dati', 'Dati che riceve', 'long'], ['ai_database', 'Database e tabelle', 'long'],
+    ['ai_dati_personali', 'Dati personali', 'choice', ['Nessuno', 'Di dipendenti', 'Di clienti e fornitori', 'Particolari (salute, giudiziari)']],
+    ['ai_dove_gira', 'Dove gira', 'choice', ['UE', 'USA', 'Non so']], ['ai_conserva_dati', 'Conserva i dati', 'choice', ['No', 'Per un periodo', 'Non so']],
+    ['ai_addestramento', 'Si addestra sui dati', 'choice', ['No', 'Sì', 'Non so']]]],
+  ['Costi e licenze', 'receipt', TINTS[2], [['ai_tetto_mese_eur', 'Tetto del mese (€)', 'num'], ['ai_costo_mese_eur', 'Costo del mese scritto a mano (€)', 'num'], ['scadenza', 'Rinnovo o scadenza', 'date'],
+    ['contratto', 'Contratto', 'text'], ['account_admin', 'Account amministratore', 'text'], ['note', 'Note', 'long']]],
+];
+const filled = v => v !== null && v !== undefined && String(v).trim() !== '';
+
+export async function aiDashboardView(container, codice, params = new URLSearchParams()) {
   fill(container, loading());
-  const { ai, cruscotto: d } = await get(`/api/it/ai/${encodeURIComponent(codice)}/cruscotto`);
-  const reload = () => aiDashboardView(container, codice);
-  const capPill = d.mese?.pct == null ? null : d.mese.pct >= 100 ? h('span.pill.itk-st.itk-st-no', 'Oltre il tetto') : d.mese.pct >= 80 ? h('span.pill.itk-st.itk-st-todo', `All'${d.mese.pct}% del tetto`) : h('span.pill.itk-st.itk-st-ok', 'Sotto il tetto');
-  const kpi = (label, value, sub, extra, dashed) => h('div.card.itk-kpi', { class: dashed ? 'itk-kpi-off' : '' }, h('span.small.muted', label), h('strong', value), extra || null, sub ? h('span.small.muted', sub) : null);
-  const bar = pct => h('div.itk-bar', h('span', { style: { width: `${Math.min(100, pct || 0)}%`, background: pct >= 100 ? 'var(--red)' : pct >= 80 ? 'var(--amber)' : 'var(--orange)' } }));
-  const section = (title, ...body) => h('section.card.itk-dash-card', h('h2', title), ...body);
-  const listRows = (rows, empty = 'Ancora niente questo mese.') => (rows.length ? h('div.itk-dash-list', rows) : h('p.small.muted', empty));
+  const tab = ['consumi', 'anagrafica', 'collegamenti', 'storico'].includes(params.get('tab')) ? params.get('tab') : 'consumi';
+  const [{ ai, cruscotto: d }, s] = await Promise.all([get(`/api/it/ai/${encodeURIComponent(codice)}/cruscotto`), get(`/api/it/scheda/${encodeURIComponent(codice)}`)]);
+  const reload = (t = tab) => { history.replaceState(null, '', `#/it/ai/${ai.codice}?tab=${t}`); return aiDashboardView(container, codice, new URLSearchParams(`tab=${t}`)); };
+  const groups = AI_GROUPS.map(([t, ic, tint, fields]) => [t, ic, tint, fields.filter(([n]) => n !== 'ai_costo_mese_eur' || d.fonte === 'manuale')]);
+  const allFields = groups.flatMap(g => g[3]);
+  const missingN = allFields.filter(([n]) => !filled(ai[n])).length;
+  const complete = Math.round(((allFields.length - missingN) / allFields.length) * 100);
 
-  // grafico: 30 giorni divisi per modello, oppure 12 mesi
-  let range = '30';
-  const chartBox = h('div');
-  const models = (d.per_modello || []).map(m => m.modello);
-  const colorOf = m => PALETTE[Math.max(0, models.indexOf(m)) % PALETTE.length];
-  function drawChart() {
-    if (d.fonte !== 'alma') return;
-    const series = range === '30' ? d.giorni.map(g => ({ label: g.day, total: g.totale, parts: Object.entries(g.per_modello) }))
-      : d.mesi.map(m => ({ label: m.month, total: m.costo_eur, parts: [['totale', m.costo_eur]] }));
-    const max = Math.max(0.01, ...series.map(s => s.total));
-    fill(chartBox,
-      h('div.itk-chart', { role: 'img', 'aria-label': range === '30' ? 'Spesa al giorno negli ultimi 30 giorni' : 'Spesa al mese negli ultimi 12 mesi' },
-        series.map(s => h('div.itk-col', { title: `${range === '30' ? itDay(s.label) : s.label}: ${EUR(s.total)}` },
-          s.parts.filter(([, v]) => v > 0).map(([m, v]) => h('span', { style: { height: `${(v / max) * 100}%`, background: m === 'totale' ? 'var(--orange)' : colorOf(m) } }))))),
-      h('div.itk-chart-axis.small.muted', h('span', range === '30' ? itDay(series[0].label) : series[0]?.label || ''), h('span', `massimo ${EUR(max)}`), h('span', range === '30' ? 'oggi' : series[series.length - 1]?.label || '')),
-      range === '30' && models.length ? h('div.itk-legend.small.muted', d.per_modello.map(m => h('span', h('i.itk-sq', { style: { background: colorOf(m.modello) } }), m.nome))) : null);
-  }
+  // intestazione
+  const sourcePill = d.fonte === 'alma' ? 'consumi da Alma Space' : d.fonte === 'anthropic' ? (d.consumi?.collegati ? 'consumi collegati' : 'consumi non collegati') : 'costo scritto a mano';
+  const right = tab === 'anagrafica'
+    ? [ring(complete, '#2E7D4F', `${complete}%`, 'completa'), h('div.itk-hero-side', h('span.small', missingN ? `${missingN} campi da scrivere` : 'Scheda completa'),
+        h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${ai.codice}/verifica`); toast('Segnata come verificata'); reload(); } } }, 'Segna come verificato'))]
+    : [ring(d.mese?.pct, d.mese?.pct >= 100 ? '#C0392B' : d.mese?.pct >= 80 ? '#C98A00' : '#FF8A26', d.mese?.pct == null ? '—' : `${d.mese.pct}%`, 'del tetto'),
+      h('div.itk-hero-side', h('span.small.muted', 'Spesa del mese'), h('b.itk-hero-num', EUR(d.mese?.costo_eur)), h('span.small.muted', d.mese?.tetto_eur ? `su un tetto di ${EUR(d.mese.tetto_eur)}` : 'nessun tetto: impostalo nell\'anagrafica'))];
+  const hero = h('section.card.itk-hero',
+    h('span.itk-hero-ico', icon('sparkles', { size: 32 })),
+    h('div.itk-hero-main', h('div.itk-hero-title', h('h1', ai.prodotto), ai.fornitore && ai.fornitore.toLowerCase() !== ai.prodotto.toLowerCase() ? h('span', ai.fornitore) : null),
+      h('div.itk-hero-pills', aiPill(ai.ai_registro), statoPill(ai.stato), h('span.pill.itk-soft', `${ai.codice} · ${sourcePill}`))),
+    ...right,
+    store.me.software && ai.ai_registro !== 'registrata' ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${ai.codice}/ai`, { esito: 'approva' }); toast('AI registrata e approvata'); reload(); } } }, 'Registra e approva') : null);
 
-  // scelta del modello
-  let modelCard;
-  if (d.modello.scelte.length) {
+  const tabBtn = (k, ico, label, badge) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), class: tab === k ? 'on' : '', on: { click: () => reload(k) } }, icon(ico, { size: 16 }), label, badge || null);
+  const tabs = h('div.itk-tabs', { role: 'tablist' },
+    tabBtn('consumi', 'bar-chart-3', 'Consumi'),
+    tabBtn('anagrafica', 'file-text', 'Anagrafica', missingN ? h('span.itk-tab-badge', `${missingN} da scrivere`) : null),
+    tabBtn('collegamenti', 'link', 'Collegamenti', h('span.itk-tab-count', String(s.dipendenze.collegamenti.length))),
+    tabBtn('storico', 'history', 'Storico'));
+
+  let body;
+  if (tab === 'consumi') body = consumiTab(ai, d, reload);
+  else if (tab === 'anagrafica') body = anagraficaTab(ai, groups, d, reload);
+  else if (tab === 'collegamenti') body = h('section.card.itk-dash-card', h('h2', 'Collegamenti'),
+    s.dipendenze.collegamenti.length ? h('ul.itk-links.itk-linkcards', s.dipendenze.collegamenti.map(l => h('li',
+      h('div.itk-link-main', h('span.itk-tipo', { style: { '--c': TIPO[l.tipo][2] }, title: TIPO[l.tipo][1] }, TIPO[l.tipo][0]),
+        h('span', h('a', { href: `#/it/scheda/${l.da}` }, l.da_nome || l.da), ' → ', h('a', { href: `#/it/scheda/${l.a}` }, l.a_nome || l.a))),
+      h('div.small.muted', [TIPO[l.tipo][1], l.etichetta, l.previsto ? 'non ancora attivo' : null].filter(Boolean).join(' · '), ' · ', h('a', { href: `#/it/scheda/${l.codice}` }, l.codice)))))
+      : h('p.small.muted', 'Nessun collegamento: registra le API con cui questa AI legge o scrive.'),
+    h('button.btn', { type: 'button', on: { click: () => linkForm({ da: ai.codice }, () => reload('collegamenti')) } }, icon('link'), ' Nuovo collegamento'));
+  else body = h('section.card.itk-dash-card', h('h2', 'Storico'), s.storico.length ? h('ul.itk-history', s.storico.map(x => h('li',
+    h('div.small', h('strong', x.azione), ` · ${x.user_name || 'import'} · ${fmtDateTime(x.at)}`),
+    x.dopo ? h('div.small.muted', Object.entries(x.dopo).map(([k, v]) => `${k.replace(/^ai_/, '').replace(/_/g, ' ')}: ${x.prima && k in x.prima ? `${x.prima[k] ?? '—'} → ` : ''}${v ?? '—'}`).join(' · ').slice(0, 300)) : null)))
+    : h('p.small.muted', 'Nessuna modifica dopo i dati iniziali.'));
+
+  fill(container, h('a.itk-back', { href: '#/it/ai' }, '‹ Registro delle AI'), h('div.itk-body.itk-scheda-ai', hero, tabs, body));
+}
+
+function consumiTab(ai, d, reload) {
+  const controls = () => {
+    const ok = d.controlli.filter(c => c.stato === 'ok').length;
+    return h('section.card.itk-dash-card', h('div.itk-dash-head', h('h2', 'Sotto controllo'), h('span.pill.itk-score', { class: ok === d.controlli.length ? 'itk-st-ok' : 'itk-st-todo' }, `${ok} su ${d.controlli.length}`)),
+      h('ul.itk-checks2', d.controlli.map(c => h('li', h('span', { class: `itk-dot2 itk-c-${c.stato}` }, c.stato === 'ok' ? '✓' : '!'), h('span', c.testo)))),
+      h('a.small', { href: `#/it/ai/${ai.codice}?tab=anagrafica` }, 'Completa l\'anagrafica'));
+  };
+  const people = (rows, sub) => {
+    const max = Math.max(0.01, ...rows.map(p => p.costo_eur));
+    return rows.length ? h('div.itk-people', rows.slice(0, 8).map((p, i) => [
+      h('span.itk-avatar', { style: { background: TINTS[i % 4][0], color: TINTS[i % 4][1] } }, initials(p.nome)), h('span.itk-people-name', p.nome),
+      h('div.itk-people-bar', h('span', { style: { width: `${(p.costo_eur / max) * 100}%` } })), h('b', EUR(p.costo_eur))])) : h('p.small.muted', sub);
+  };
+  const modelCard = (rows, colorOf, note) => section2('Per modello', rows.length ? h('div.itk-donut-row',
+    donut(rows.map(m => ({ v: m.costo_eur, color: colorOf(m.modello) })), EUR(rows.reduce((a, m) => a + m.costo_eur, 0)), 'questo mese'),
+    h('div.itk-donut-legend', rows.slice(0, 6).map(m => h('div', h('span', h('i.itk-sq', { style: { background: colorOf(m.modello) } }), m.nome), h('b', EUR(m.costo_eur)))))) : h('p.small.muted', 'Ancora niente questo mese.'),
+    note ? h('div.itk-note', note) : null);
+  const section2 = (title, ...kids) => h('section.card.itk-dash-card', h('h2', title), ...kids);
+
+  if (d.fonte === 'alma') {
+    const models = d.per_modello.map(m => m.modello);
+    const colorOf = m => PALETTE[Math.max(0, models.indexOf(m)) % PALETTE.length];
+    const last14 = d.giorni.slice(-14).map(g => g.totale);
+    let range = '30';
+    const box = h('div');
+    const draw = () => fill(box, range === '30'
+      ? chart(d.giorni.map(g => ({ label: itDay(g.day), total: g.totale, parts: Object.entries(g.per_modello) })), colorOf, models, Object.fromEntries(d.per_modello.map(m => [m.modello, m.nome])))
+      : chart(d.mesi.map(m => ({ label: m.month, total: m.costo_eur, parts: [['totale', m.costo_eur]] })), colorOf, [], {}));
+    const seg = h('div.itk-seg2', [['30', '30 giorni'], ['12', '12 mesi']].map(([k, l]) => h('button', { type: 'button', class: range === k ? 'on' : '', on: { click: e => { range = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); draw(); } } }, l)));
+    draw();
     let pick = d.modello.scelto;
     const opts = d.modello.scelte.map(o => h('label.itk-model', { class: o.k === pick ? 'on' : '' },
       h('input', { type: 'radio', name: 'itk-modello', value: o.k, checked: o.k === pick, disabled: !d.modello.can_edit, on: { change: () => { pick = o.k; opts.forEach(x => x.classList.toggle('on', x.querySelector('input').checked)); } } }),
       h('span', h('strong', o.label.split(' (')[0]), o.label.includes('(') ? h('span.small.muted', o.label.slice(o.label.indexOf('(') + 1, -1)) : null,
         o.k === 'auto' ? h('span.small.itk-ok', 'Consigliato: il miglior rapporto tra costo e qualità') : o.k === 'sonnet' ? h('span.small.muted', 'Più preciso, costa di più a risposta') : h('span.small.muted', 'Il più economico, meno bravo nelle analisi'))));
-    modelCard = section('Modello da usare',
-      h('p.small.muted', `Vale per tutto ${d.modello.dove}: chat e voce di Alma e le altre funzioni con l'AI. Il cambio è immediato e finisce nello storico.`),
-      h('div.itk-models', opts),
-      d.modello.can_edit ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await put(`/api/it/ai/${ai.codice}/modello`, { modello: pick }); toast('Modello salvato'); reload(); } } }, 'Salva il modello')
-        : h('p.small.muted', 'Il modello lo cambiano gli amministratori.'));
-  } else {
-    modelCard = section('Modello', h('p.small', d.fonte === 'anthropic' ? 'Su claude.ai il modello lo sceglie ogni persona mentre scrive: da qui non si cambia.' : `Il modello si sceglie ${d.modello.dove}.`),
-      ai.ai_modello ? h('p.small', 'Modello registrato: ', h('strong', ai.ai_modello)) : null,
-      h('p.small.muted', 'Da qui si sceglie solo per le AI che Alma Space governa, come Alma.'));
+    return h('div.itk-tabbody',
+      h('div.itk-kpis', kpiCard({ ico: 'euro', tint: TINTS[0], label: 'Spesa di oggi', value: EUR(d.oggi.costo_eur), extra: spark(last14), sub: `ultimi 14 giorni · tetto ${EUR(d.oggi.tetto_persona_eur)} al giorno a persona` }),
+        kpiCard({ ico: 'message', tint: TINTS[1], label: 'Risposte del mese', value: NUM(d.risposte), sub: d.costo_medio_cent != null ? `${String(d.costo_medio_cent).replace('.', ',')} centesimi a risposta` : null }),
+        kpiCard({ ico: 'users', tint: TINTS[2], label: 'Persone che la usano', value: NUM(d.persone), sub: 'questo mese' }),
+        kpiCard({ ico: 'thumbs-up', tint: TINTS[3], label: 'Qualità del mese', value: `${NUM(d.qualita.positivi)} · ${NUM(d.qualita.negativi)}`, sub: `voti positivi e negativi · ${NUM(d.qualita.errori)} errori` })),
+      h('div.itk-dash-mid', h('section.card.itk-dash-card', h('div.itk-dash-head', h('h2', 'Spesa'), h('span.small.muted', 'in euro, per modello'), seg), box),
+        h('section.card.itk-dash-card', h('h2', 'Modello da usare'), h('p.small.muted', 'Vale per tutto Alma Space. Il cambio è immediato e finisce nello storico.'), h('div.itk-models', opts),
+          d.modello.can_edit ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await put(`/api/it/ai/${ai.codice}/modello`, { modello: pick }); toast('Modello salvato'); reload('consumi'); } } }, 'Salva il modello') : h('p.small.muted', 'Il modello lo cambiano gli amministratori.'))),
+      h('div.itk-dash-bottom', section2('Chi la usa di più', people(d.per_persona, 'Ancora niente questo mese.'), h('a.small', { href: '#/impostazioni' }, 'Quote per persona in Impostazioni › Costi AI')),
+        modelCard(d.per_modello, colorOf), controls()));
   }
 
-  const controls = section('Sotto controllo', h('ul.itk-checks', d.controlli.map(c => h('li', { class: `itk-c-${c.stato}` }, h('span.itk-check', c.stato === 'ok' ? '✓' : '!'), h('span', c.testo)))),
-    h('a.small', { href: `#/it/scheda/${ai.codice}` }, 'Completa i dati nella scheda'));
-
-  let kpis, middle, bottom;
-  if (d.fonte === 'alma') {
-    kpis = [kpi('Spesa del mese', EUR(d.mese.costo_eur), `su un tetto di ${EUR(d.mese.tetto_eur)} · avviso all'80%`, bar(d.mese.pct)),
-      kpi('Oggi', EUR(d.oggi.costo_eur), `tetto di ${EUR(d.oggi.tetto_persona_eur)} al giorno a persona`),
-      kpi('Risposte del mese', NUM(d.risposte), d.costo_medio_cent != null ? `${String(d.costo_medio_cent).replace('.', ',')} centesimi a risposta in media` : null),
-      kpi('Persone che la usano', NUM(d.persone), 'questo mese')];
-    const seg = h('div.itk-pills', [['30', '30 giorni'], ['12', '12 mesi']].map(([k, l]) => h('button.pill', { type: 'button', class: range === k ? 'on' : '', on: { click: e => { range = k; seg.querySelectorAll('.pill').forEach(p => p.classList.toggle('on', p === e.currentTarget)); drawChart(); } } }, l)));
-    middle = [h('section.card.itk-dash-card', h('div.itk-dash-head', h('h2', 'Spesa'), h('span.small.muted', 'in euro, da quello che Alma Space registra'), seg), chartBox), modelCard];
-    bottom = [section('Chi la usa di più', listRows(d.per_persona.map(p => h('div', h('span', p.nome), h('span.muted', `${NUM(p.chiamate)} chiamate · `, h('strong', EUR(p.costo_eur)))))),
-        h('a.small', { href: '#/impostazioni' }, 'Quote per persona in Impostazioni › Costi AI')),
-      section('Per modello', listRows(d.per_modello.map(m => h('div', h('span', h('i.itk-sq', { style: { background: colorOf(m.modello) } }), m.nome), h('span.muted', `${NUM(m.chiamate)} chiamate · `, h('strong', EUR(m.costo_eur))))))),
-      controls];
-  } else if (d.fonte === 'anthropic') {
-    kpis = [kpi('Posti', NUM(d.posti.totali), d.censimento ? `dal censimento: ${NUM(d.posti.assegnati)} assegnati, ${NUM(d.posti.liberi)} liberi` : 'non c\'è nel censimento'),
-      kpi('Costo del mese', EUR(d.mese.costo_eur), d.mese.costo_eur == null ? 'manca il prezzo nel censimento' : 'posti × prezzo del censimento', d.mese.tetto_eur ? bar(d.mese.pct) : null),
-      kpi('Consumo reale', '—', 'serve la chiave dei consumi', null, true), kpi('Persone attive', '—', 'serve la chiave dei consumi', null, true)];
-    middle = [h('section.card.itk-dash-card.itk-connect', h('div', h('h2', 'Collega i consumi di Claude'),
-      h('p.small', 'Con una chiave «Admin» di Anthropic in sola lettura dei costi qui arrivano spesa del mese, andamento, persone attive e uso per modello. La crea il proprietario dell\'organizzazione su claude.ai e va su Railway: Alma Space non la mostra mai.')))];
-    bottom = [section('Chi ha un posto', listRows(d.persone.map(n => h('div', h('span', n), h('span.muted', 'dal censimento'))), d.censimento ? 'Nessun posto assegnato nel censimento.' : 'Claude non è ancora nel censimento dei software.'), h('a.small', { href: '#/it/persone' }, 'Assegna o togli un posto in Persone e licenze')), modelCard, controls];
-  } else {
-    kpis = [kpi('Costo del mese', EUR(d.mese.costo_eur), 'scritto a mano nella scheda', d.mese.tetto_eur ? bar(d.mese.pct) : null), kpi('Tetto del mese', EUR(d.mese.tetto_eur), 'avviso all\'80% e al 100%')];
-    middle = [];
-    bottom = [modelCard, controls];
+  if (d.fonte === 'anthropic') {
+    const c = d.consumi;
+    const models = (c.per_modello || []).map(m => m.modello);
+    const colorOf = m => PALETTE[Math.max(0, models.indexOf(m)) % PALETTE.length];
+    const seats = d.posti.totali ? h('div.itk-seats', Array.from({ length: Math.min(d.posti.totali, 20) }, (_, i) => h('span', { class: i < (d.posti.assegnati || 0) ? 'on' : '' }))) : null;
+    const kpis = h('div.itk-kpis',
+      kpiCard({ ico: 'users', tint: TINTS[1], label: 'Posti di claude.ai', value: `${NUM(d.posti.totali)}${d.posti.costo_eur != null ? ` · ${EUR(d.posti.costo_eur)}` : ''}`, extra: seats, sub: d.censimento ? `${NUM(d.posti.assegnati)} assegnati · ${NUM(d.posti.liberi)} liberi` : 'non c\'è nel censimento' }),
+      kpiCard({ ico: 'euro', tint: TINTS[0], label: 'Spesa API di oggi', value: c.collegati ? EUR(c.oggi_eur) : '—', extra: c.collegati ? spark(c.giorni.slice(-14).map(g => g.totale)) : null, sub: c.collegati ? 'ultimi 14 giorni' : 'serve la chiave dei consumi', off: !c.collegati }),
+      kpiCard({ ico: 'monitor', tint: TINTS[2], label: 'Claude Code', value: c.collegati ? `${NUM(c.claude_code.length)} persone` : '—', sub: c.collegati ? `${NUM(c.claude_code.reduce((a, x) => a + x.richieste, 0))} richieste questo mese` : 'serve la chiave dei consumi', off: !c.collegati }),
+      kpiCard({ ico: 'layers', tint: TINTS[3], label: 'Token del mese', value: c.collegati ? NUM(c.token?.totali) : '—', sub: c.collegati ? `${NUM(c.token?.richieste)} richieste` : 'serve la chiave dei consumi', off: !c.collegati }));
+    if (!c.collegati) {
+      return h('div.itk-tabbody', kpis,
+        h('section.card.itk-dash-card.itk-connect', h('h2', 'Collega i consumi di Claude'),
+          h('p.small', 'Con la chiave dei consumi di Anthropic arrivano spesa del mese e degli ultimi 30 giorni, uso per modello, chi la usa e Claude Code per persona. Organizzazione Console: una Admin API key; Claude Enterprise: una chiave con read:analytics creata in claude.ai. Va su Railway come ANTHROPIC_ANALYTICS_KEY (o ANTHROPIC_ADMIN_KEY): Alma Space non la mostra mai.'),
+          c.perche ? h('div.itk-note', c.perche) : null),
+        h('div.itk-dash-bottom', section2('Chi ha un posto', d.persone.length ? h('div.itk-people.plain', d.persone.map((n, i) => [h('span.itk-avatar', { style: { background: TINTS[i % 4][0], color: TINTS[i % 4][1] } }, initials(n)), h('span.itk-people-name', n)])) : h('p.small.muted', d.censimento ? 'Nessun posto assegnato nel censimento.' : 'Claude non è ancora nel censimento dei software.'),
+          h('a.small', { href: '#/it/persone' }, 'Persone e licenze')),
+          section2('Modello', h('p.small', 'Su claude.ai e in Claude Code il modello lo sceglie chi lavora: da qui non si cambia.')), controls()));
+    }
+    return h('div.itk-tabbody', kpis,
+      h('div.itk-dash-mid', h('section.card.itk-dash-card', h('div.itk-dash-head', h('h2', 'Spesa API'), h('span.small.muted', `in euro, per modello${c.aggiornato ? ` · dati fino al ${fmtDateTime(c.aggiornato)}` : ''}`)),
+        chart(c.giorni.map(g => ({ label: itDay(g.day), total: g.totale, parts: Object.entries(g.per_modello) })), colorOf, models, {})),
+        modelCard(c.per_modello, colorOf, 'Su claude.ai e in Claude Code il modello lo sceglie chi lavora: qui lo vedi, non lo cambi.')),
+      h('div.itk-dash-bottom', section2('Chi la usa di più', people(c.per_persona, 'Ancora niente questo mese.')),
+        section2('Per prodotto', c.per_prodotto.length ? h('div.itk-dash-list', c.per_prodotto.map(p => h('div', h('span', p.prodotto), h('strong', EUR(p.costo_eur))))) : h('p.small.muted', 'Ancora niente questo mese.')),
+        controls()));
   }
 
-  fill(container,
-    h('div.page-head.itk-head', h('div', h('a.small', { href: '#/it/ai' }, '‹ Registro delle AI'), h('h1', ai.prodotto, ai.fornitore && ai.fornitore.toLowerCase() !== ai.prodotto.toLowerCase() ? h('span.muted', ` · ${ai.fornitore}`) : null),
-      h('div.row', aiPill(ai.ai_registro), capPill, h('span.small.muted', [ai.codice, ai.ai_scopo, d.mese?.da ? 'dati di questo mese' : null].filter(Boolean).join(' · ')))),
-      h('div.row', h('a.btn', { href: `#/it/scheda/${ai.codice}` }, 'Apri la scheda'),
-        store.me.software && ai.ai_registro !== 'registrata' ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/it/scheda/${ai.codice}/ai`, { esito: 'approva' }); toast('AI registrata e approvata'); reload(); } } }, 'Registra e approva') : null)),
-    h('div.itk-body',
-      h('div.itk-kpis', { style: { gridTemplateColumns: `repeat(${kpis.length}, minmax(0, 1fr))` } }, kpis),
-      middle.length ? h('div.itk-dash-mid', { class: middle.length === 1 ? 'one' : '' }, middle) : null,
-      h('div.itk-dash-bottom', bottom)));
-  drawChart();
+  return h('div.itk-tabbody',
+    h('div.itk-kpis', kpiCard({ ico: 'euro', tint: TINTS[0], label: 'Costo del mese', value: EUR(d.mese.costo_eur), sub: 'scritto a mano nell\'anagrafica' }), kpiCard({ ico: 'alert-triangle', tint: TINTS[3], label: 'Tetto del mese', value: EUR(d.mese.tetto_eur), sub: 'avviso all\'80% e al 100%' })),
+    h('div.itk-dash-bottom', section2('Modello', h('p.small', `Il modello si sceglie ${d.modello.dove}.`), ai.ai_modello ? h('p.small', 'Registrato: ', h('strong', ai.ai_modello)) : null), controls()));
+}
+
+function anagraficaTab(ai, groups, d, reload) {
+  const save = async (name, value) => { await patch(`/api/it/scheda/${ai.codice}`, { [name]: value }); toast('Salvato'); reload('anagrafica'); };
+  const row = ([name, label, type, choices]) => {
+    const v = ai[name];
+    const wrap = h('div.itk-arow');
+    if (type === 'choice') {
+      return fill(wrap, h('span.itk-alabel', label), h('div.itk-seg2.itk-choice', choices.map(c => h('button', { type: 'button', class: v === c ? 'on' : '', 'aria-pressed': String(v === c), on: { click: () => save(name, v === c ? '' : c) } }, c))));
+    }
+    const shown = () => {
+      const value = !filled(v) ? null : type === 'date' ? itDay(v) : type === 'num' ? EUR(v) : String(v);
+      fill(wrap, h('div.itk-aval', h('span.itk-alabel', label), value ? h('span.itk-atext', value)
+        : h('button.itk-add', { type: 'button', on: { click: edit } }, type === 'person' ? '+ Scegli una persona' : name === 'ai_tetto_mese_eur' ? '+ Imposta un tetto' : '+ Aggiungi')),
+        value ? h('button.itk-pen', { type: 'button', 'aria-label': `Modifica ${label.toLowerCase()}`, on: { click: edit } }, icon('pencil', { size: 15 })) : null);
+    };
+    async function edit() {
+      const input = type === 'long' ? h('textarea.input', { rows: 3 }, v || '') : h('input.input', { type: type === 'date' ? 'date' : type === 'num' ? 'number' : 'text', min: type === 'num' ? 0 : null, step: type === 'num' ? '0.01' : null, value: type === 'date' ? day(v) : v ?? '' });
+      if (type === 'person') { const list = h('datalist', { id: `itk-dl-${name}` }, (await peopleNames()).map(n => h('option', { value: n }))); input.setAttribute('list', list.id); wrap.append(list); }
+      const ok = () => save(name, input.value.trim());
+      input.addEventListener('keydown', e => { if (e.key === 'Escape') shown(); if (e.key === 'Enter' && (type !== 'long' || e.ctrlKey || e.metaKey)) { e.preventDefault(); ok(); } });
+      fill(wrap, h('div.itk-aedit', h('span.itk-alabel', label), h('div.itk-aedit-row', input, h('button.btn.btn-primary', { type: 'button', on: { click: ok } }, 'Salva')),
+        h('span.itk-ahint', type === 'long' ? 'Ctrl+Invio salva · Esc annulla' : 'Invio salva · Esc annulla')));
+      wrap.classList.add('editing');
+      input.focus();
+    }
+    shown();
+    return wrap;
+  };
+  const strip = h('div.itk-astrip',
+    h('div', h('span', 'Posti'), h('b', d.fonte === 'anthropic' ? NUM(d.posti?.totali) : ai.licenze_acquistate != null ? NUM(ai.licenze_acquistate) : '—')),
+    h('div', h('span', 'Al mese'), h('b', EUR(d.mese?.costo_eur))),
+    h('div', h('span', 'Rinnovo'), h('b', ai.scadenza ? itDay(ai.scadenza) : '—')));
+  return h('div.itk-tabbody', h('div.itk-agrid', groups.map(([title, ic, tint, fields], gi) => h('section.card.itk-dash-card.itk-agroup',
+    h('div.itk-dash-head', tile(ic, tint), h('h2', title), h('span.small.muted.itk-acount', `${fields.filter(([n]) => filled(ai[n])).length} di ${fields.length}`)),
+    gi === 2 ? strip : null,
+    fields.map(row),
+    gi === 2 ? h('div.small.muted.itk-afoot', `Fonte: ${ai.fonte || '—'} · licenze da `, h('a', { href: '#/it/persone' }, 'Persone e licenze')) : null))));
 }

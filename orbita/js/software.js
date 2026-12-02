@@ -54,7 +54,7 @@ export async function itView(container, parts = []) {
   // base di conoscenza del team IT (ALM2-131)
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (page === 'mappa') return mapView(container, params);
-  if (page === 'ai' && parts[2]) return aiDashboardView(container, decodeURIComponent(parts[2].split('?')[0]));
+  if (page === 'ai' && parts[2]) return aiDashboardView(container, decodeURIComponent(parts[2].split('?')[0]), params);
   if (page === 'ai') return registryView(container);
   if (page === 'conoscenza') return kbView(container, params);
   if (page === 'scheda' && parts[2]) return recordView(container, decodeURIComponent(parts[2].split('?')[0]), params);

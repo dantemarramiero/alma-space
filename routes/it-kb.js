@@ -12,7 +12,7 @@ const cruscotto = require('../lib/it-ai-cruscotto');
 
 const LIVELLI = { applicativi: 'software', infrastruttura: 'infrastruttura' };
 
-function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch = undefined }) {
+function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch = undefined, anthropicFetch = undefined }) {
   const kb = createItKb({ db });
   app.locals.itKb = kb;
   app.locals.itDeps = { softwareAccess }; // per i test degli strumenti di Alma
@@ -143,7 +143,7 @@ function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch =
   };
   app.get('/api/it/ai/:codice/cruscotto', team, async (req, res) => {
     const row = await aiOf(req.params.codice);
-    res.json({ ai: row, cruscotto: await cruscotto.dashboard(db, row, { canEdit: Boolean(isAdmin(req)) }) });
+    res.json({ ai: row, cruscotto: await cruscotto.dashboard(db, row, { canEdit: Boolean(isAdmin(req)), anthropicFetch }) });
   });
   // Il modello si cambia solo dove Alma Space lo governa, e solo dagli amministratori (come in Impostazioni › Costi AI).
   app.put('/api/it/ai/:codice/modello', team, async (req, res) => {
