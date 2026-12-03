@@ -27,9 +27,9 @@ import { businessView } from './crm-business.js';
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
 
-const TABS = [['settimana', 'La mia settimana'], ['lead', 'Lead'], ['clienti', 'Clienti'], ['fornitori', 'Fornitori'], ['partner', 'Partner e concorrenti'], ['tutte', 'Tutte le anagrafiche'], ['contatti', 'Contatti'], ['asa', 'ASA e accessi'], ['impostazioni', 'Impostazioni'], ['gare', 'Proposte dal radar'], ['sottosoglia', 'Segnali sotto soglia'], ['radar', 'Radar'], ['esiti', 'Vinte e perse'], ['relazioni', 'Chi conosciamo'], ['prima', 'Prima del bando'], ['concorrenza', 'Concorrenza']];
+const TABS = [['settimana', 'La mia settimana'], ['lead', 'Lead'], ['clienti', 'Clienti'], ['fornitori', 'Fornitori'], ['partner', 'Partner e concorrenti'], ['tutte', 'Tutte le anagrafiche'], ['contatti', 'Contatti'], ['asa', 'ASA e accessi'], ['impostazioni', 'Impostazioni'], ['gare', 'Proposte dal radar'], ['sottosoglia', 'Segnali sotto soglia'], ['radar', 'Radar'], ['esiti', 'Vinte e perse'], ['relazioni', 'Chi conosciamo'], ['prima', 'Prima del bando'], ['concorrenza', 'Concorrenza'], ['categorie', 'Categorie merceologiche']]; // categorie: ALM2-134
 const ADMIN_TABS = ['asa', 'impostazioni'];
-const NO_FILTER_TABS = ['asa', 'impostazioni', 'settimana', 'gare', 'sottosoglia', 'radar', 'esiti', 'relazioni', 'prima', 'concorrenza'];
+const NO_FILTER_TABS = ['asa', 'impostazioni', 'settimana', 'gare', 'sottosoglia', 'radar', 'esiti', 'relazioni', 'prima', 'concorrenza', 'categorie'];
 const ROLE_OF_TAB = { lead: 'lead', clienti: 'cliente', fornitori: 'fornitore' };
 const TAB_OF_ROLE = { lead: 'lead', cliente: 'clienti', fornitore: 'fornitori', partner: 'partner', concorrente: 'partner', progettista: 'partner' };
 
@@ -177,6 +177,7 @@ export async function crmView(container, parts = [], opts = {}) {
   else if (tab === 'lead') await leadTab(body, parts[2], again);
   else if (tab === 'contatti') await contactsTab(body, again);
   else if (tab === 'clienti' || tab === 'fornitori') await roleListTab(body, tab, again); // stesso disegno dei Lead (21/11)
+  else if (tab === 'categorie') await (await import('./crm-sottocategorie.js')).categorieTab(body, data); // ALM2-134 (tavola F1)
   else await subjectsTab(body, tab, again);
   if (lock) relabel(body);
 }
@@ -548,6 +549,7 @@ async function roleListTab(box, tab, again) {
           h('p.ld-sub', `${all.length.toLocaleString('it-IT')} ${noun} · ${withStep} con un prossimo passo questa settimana${sup ? '' : ' · un lead diventa cliente da solo alla prima commessa in BOSS'}`)),
         h('div.ld-acts',
           h('button.ld-ghost', { type: 'button', on: { click: () => exportCsv(all, sup ? 'Fornitori' : 'Clienti') } }, ic('download', 13), 'Esporta'),
+          sup ? h('a.ld-ghost', { href: '#/crm/categorie' }, ic('list', 13), 'Categorie') : null, // ALM2-134: categorie merceologiche da Target
           h('button.ld-ghost.pri', { type: 'button', on: { click: () => subjectForm({ preset: { roles: [role] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } }, ic('plus', 13), sup ? 'Nuovo fornitore' : 'Nuovo cliente'))),
       h('div.ld-funnel.flat', { class: `${state.tile ? 'has-on' : ''} ${TILES.length > 4 ? 'many' : ''}` }, TILES.map(([k, l, test], i) => {
         const n = all.filter(test).length;

@@ -29,7 +29,7 @@ const { loadSettings } = require('../lib/crm-commerciale');
 const { loadFunctions } = require('../lib/functions');
 const SC = require('../lib/crm-soa-crm');
 const CERT = require('../lib/crm-certificazioni'); // ALM2-135
-const SUBCATS = [...new Set(Object.values(SUPPLIER_SUBCATEGORIES).flat())];
+const SUBCAT = require('../lib/crm-sottocategorie'); // ALM2-134: sottocategorie dal database (allineate a Target)
 const SOA_CATS = SOA_CATEGORIES.map(([k]) => k);
 const SOA_CLS = SOA_CLASSES.map(([k]) => k);
 // vuoto oppure uno dell'elenco
@@ -133,7 +133,7 @@ function subjectFields(b, { partial, asaKeys }) {
     next_step: v.text(b.next_step, 'Prossimo passo', { max: 300 }),
     next_step_date: v.date(b.next_step_date, 'Data del prossimo passo'),
     supplier_categories: list(b.supplier_categories, 'Categorie del fornitore', Object.keys(SUPPLIER_CATEGORIES)),
-    supplier_subcategories: list(b.supplier_subcategories, 'Sottocategorie', SUBCATS),
+    supplier_subcategories: list(b.supplier_subcategories, 'Sottocategorie', SUBCAT.state.names),
     supplier_zones: list(b.supplier_zones, 'Zone servite', [...PROVINCES.keys()]),
     soa: soaList(b.soa),
     boss_code: v.text(b.boss_code, 'Codice BOSS', { max: 40 }),
@@ -231,7 +231,7 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
       counts: Object.fromEntries(counts.map(r => [r.role, r.n])),
       stages: Object.fromEntries(stages.map(r => [r.stage, r.n])),
       meta: { roles: ROLES, kinds: KINDS, status: STATUS, leadStages: LEAD_STAGES, priorities: PRIORITIES, origins: ORIGINS, lostReasons: LOST_REASONS,
-        segments: SEGMENTS, supplierCategories: SUPPLIER_CATEGORIES, supplierSubcategories: SUPPLIER_SUBCATEGORIES, noteKinds: NOTE_KINDS, contactStatus: CONTACT_STATUS, legalBasis: LEGAL_BASIS,
+        segments: SEGMENTS, supplierCategories: SUPPLIER_CATEGORIES, supplierSubcategories: (SUBCAT.state.loaded ? SUBCAT.state : await SUBCAT.refresh(db)).map, noteKinds: NOTE_KINDS, contactStatus: CONTACT_STATUS, legalBasis: LEGAL_BASIS,
         soaCategories: SOA_CATEGORIES, soaClasses: SOA_CLASSES, legalForms: LEGAL_FORMS, titles: TITLES, contactJobs: CONTACT_JOBS, languages: LANGUAGES,
         regions: REGIONS.map(r => ({ name: r.name, provinces: r.provinces.map(p => [p.code, p.name]) })) },
     });

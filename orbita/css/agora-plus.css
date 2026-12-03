@@ -96,3 +96,26 @@
 .ag2-ph-add { font: inherit; width: 110px; height: 84px; border-radius: 12px; border: 1px dashed var(--cv-or-mid); background: var(--cv-card); color: var(--cv-or-ink); font-size: 13px; font-weight: 500; display: grid; place-items: center; align-content: center; gap: 2px; cursor: pointer; }
 .ag2-ph-add small { display: block; font-weight: 400; font-size: 11px; }
 @media (max-width: 640px) { .ag2-grid { grid-template-columns: 1fr; } .ag2-shift-r { grid-template-columns: 1fr 1fr; } }
+
+/* ALM2-134 · F1 categorie merceologiche */
+.sc-page { display: grid; gap: 18px; }
+.sc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; }
+.sc-cats { display: grid; gap: 8px; }
+.sc-cat { font: inherit; text-align: left; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 0; background: var(--cv-head); color: var(--cv-text); cursor: pointer; }
+.sc-cat span { flex: 1; }
+.sc-cat small { font-size: 12px; color: var(--cv-muted); }
+.sc-cat.on { background: var(--cv-or-t); color: var(--cv-or-ink); font-weight: 500; }
+.sc-cat.on small { color: var(--cv-or-ink); }
+.sc-subs { display: grid; gap: 4px; border-top: 4px solid var(--cv-orange); }
+.sc-head, .sc-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 70px 150px; gap: 12px; align-items: center; }
+.sc-head { font-size: 12px; color: var(--cv-muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; }
+.sc-row { font-size: 14px; padding: 9px 0; border-top: 1px solid var(--cv-line-2); }
+.sc-row.off { opacity: .55; }
+.sc-code { font-family: ui-monospace, monospace; color: var(--cv-text-2); font-size: 13px; }
+.sc-name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sc-n { color: var(--cv-muted); }
+.sc-acts { display: flex; gap: 10px; justify-content: flex-end; }
+.sc-off-l { margin-top: 12px; }
+.sc-prev { display: grid; gap: 8px; }
+.sc-prev-b { background: var(--cv-head); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+@media (max-width: 900px) { .sc-grid { grid-template-columns: 1fr; } .sc-head { display: none; } .sc-row { grid-template-columns: 80px 1fr; } }

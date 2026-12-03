@@ -90,3 +90,17 @@ CREATE TABLE IF NOT EXISTS solidale_photos (
   media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
   sort     INTEGER NOT NULL DEFAULT 0
 );
+
+-- ALM2-134 · Sottocategorie dei fornitori, allineate alle categorie merceologiche di Target (tavola F1).
+-- Il fornitore tiene i nomi in crm_subjects.supplier_subcategories; qui l'elenco che si sceglie, col codice Target.
+CREATE TABLE IF NOT EXISTS crm_supplier_subcats (
+  id           SERIAL PRIMARY KEY,
+  category     TEXT NOT NULL,
+  name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  target_code  TEXT NOT NULL DEFAULT '',
+  target_gone  BOOLEAN NOT NULL DEFAULT false,      -- c'era in Target e nell'ultimo import non c'è più
+  active       BOOLEAN NOT NULL DEFAULT true,
+  sort         INTEGER NOT NULL DEFAULT 0,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (category, name)
+);
