@@ -4,6 +4,8 @@
 // prossimi giorni lavorativi con gli eventi aziendali, i miei ticket (Fatto / Rimanda) e il sondaggio quando è aperto.
 import { h, fill, avatar, timeAgo, loading, modal, toast, toISODate, addDays } from './ui.js';
 import { get, put, post, patch, del } from './api.js';
+// ALM2-129 → archivio SharePoint: la pagina dell'hub Almacis mostra a ognuno i soli siti di BU e reparto a cui ha accesso
+const SHAREPOINT_ARCHIVIO = 'https://almacis.sharepoint.com/sites/Almacis/SitePages/Archivio-Almacis.aspx';
 import { store, userById, firstName } from './store.js';
 import { icon } from './icons.js';
 import { openPost, openComposer } from './feed.js';
@@ -111,6 +113,9 @@ export async function agoraHomeView(view) {
       const external = /^https?:/i.test(s.url);
       return h('a.ag-chip', { href: s.url, ...(external ? { target: '_blank', rel: 'noopener' } : {}) }, s.label, external ? h('span.ag-out', { 'aria-hidden': 'true' }, '↗') : null);
     }),
+    // ALM2-128 (tavola H1): HR Point e, al posto della bacheca per area (ALM2-129), l'archivio SharePoint della persona
+    h('a.ag-chip.hp-chip', { href: '#/hr-point' }, icon('calendar', { size: 14 }), 'HR Point · prendi un appuntamento'),
+    h('a.ag-chip.hp-chip', { href: SHAREPOINT_ARCHIVIO, target: '_blank', rel: 'noopener', title: 'I siti SharePoint della tua BU e del tuo reparto' }, icon('folder', { size: 14 }), 'Il mio archivio · SharePoint', h('span.ag-out', { 'aria-hidden': 'true' }, '↗')),
     d.can_edit ? h('button.ag-chip.ghost', { type: 'button', on: { click: editLinks } }, icon('pencil', { size: 14 }), 'Modifica') : null);
   drawLinks();
 
@@ -273,6 +278,10 @@ export async function agoraHomeView(view) {
     h('div.ag-card-head', h('h2', 'Il mio calendario'), h('a', { href: '#/settimana' }, 'Apri →')),
     calStrip, calList, companyEvents.length ? evBox : null);
 
+  // ── ALM2-128: il mio prossimo appuntamento HR (solo se c'è) ──
+  const hrNext = h('div');
+  get('/api/hr-point', { quiet: true }).then(r => { if (r?.mine?.[0]) import('./hr-point.js').then(m => fill(hrNext, m.nextHrCard(r.mine[0]))); }).catch(() => {});
+
   // ── colonna destra: i miei ticket ──
   const ticketsBox = h('div', loading());
   const ticketsCard = h('section.ag-card.ag-top-orange',
@@ -332,5 +341,5 @@ export async function agoraHomeView(view) {
     h('div.ag-main',
       onbCard, links, tn, storiesRow, bacheca,
       h('div.ag-two', forum, docs)),
-    h('aside.ag-side', { 'aria-label': 'La mia giornata' }, calendar, ticketsCard, pollBox)));
+    h('aside.ag-side', { 'aria-label': 'La mia giornata' }, calendar, hrNext, ticketsCard, pollBox)));
 }

@@ -77,6 +77,7 @@ const { registerStrategy } = require('./routes/strategy');
 const { registerPerformance } = require('./routes/performance');
 const { registerIdeas } = require('./routes/ideas');
 const { registerEventi, createEventReminders } = require('./routes/eventi');
+const { registerHrPoint } = require('./routes/hr-point');
 const { registerWelcome } = require('./routes/welcome');
 const { registerAgora } = require('./routes/agora');
 const { createEnergyAccess } = require('./lib/energy');
@@ -324,6 +325,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   const posta = registerCrmPosta(app, { ...deps, mailFake: fakeMail }); // CRM: Posta e progetto da una email (ALM2-55)
   const calFake = fakeMail ? (calendarioFake || createCalendarioFake()) : null;
   registerCrmCalendario(app, { ...deps, config, mailFake: fakeMail, calFake }); // CRM: Calendario (ALM2-65)
+  registerHrPoint(app, { ...deps, calFake }); // Alma Agorà: HR Point, appuntamenti con l'HR dagli orari liberi in Outlook (ALM2-128)
   registerCrmFiere(app, { ...deps, config, calFake }); // CRM: Fiere con partecipanti, evento in Outlook e contatti segnati da soli (ALM2-109)
   registerCrmProgetti(app, { ...deps, posta }); // CRM: «Porta avanti» → progetto di Alma Space, «I miei progetti», rendiconto
   registerCrmCollegamenti(app, deps); // CRM: aziende e persone collegate a gare, opportunità e progetti, con il ruolo

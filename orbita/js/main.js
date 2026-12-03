@@ -27,6 +27,7 @@ import { attachHelp } from './manuali.js';
 import { strategyView } from './strategy.js';
 import { ideasView } from './ideas.js';
 import { eventiView } from './eventi.js'; // Alma Agorà: eventi interni (ALM2-102)
+import { hrPointView } from './hr-point.js'; // Alma Agorà: HR Point (ALM2-128)
 import { welcomeView } from './welcome.js';
 import { icon } from './icons.js';
 import { startPwa } from './pwa.js';
@@ -355,6 +356,9 @@ async function route() {
       break;
     case 'idee':
       await ideasView(view, parts, params);
+      break;
+    case 'hr-point': // appuntamenti con l'HR (ALM2-128)
+      await hrPointView(view, parts);
       break;
     case 'eventi': // eventi interni con adesioni, promemoria e foto (ALM2-102)
       await eventiView(view, parts);
