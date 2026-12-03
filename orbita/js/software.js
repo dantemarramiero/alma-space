@@ -7,7 +7,7 @@ import { get, post, patch, del } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { myToolsView, ticketState, PRIORITY } from './it-tools.js';
-import { mapView, registryView, kbView, recordView, deadlinesView, questionsView, devicesView, teamView } from './it-kb.js';
+import { aiDashboardView, mapView, registryView, kbView, recordView, deadlinesView, questionsView, devicesView, teamView } from './it-kb.js';
 
 // pagine del team IT: indirizzo → titolo e sottotitolo
 const PAGES = {
@@ -54,6 +54,7 @@ export async function itView(container, parts = []) {
   // base di conoscenza del team IT (ALM2-131)
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   if (page === 'mappa') return mapView(container, params);
+  if (page === 'ai' && parts[2]) return aiDashboardView(container, decodeURIComponent(parts[2].split('?')[0]), params);
   if (page === 'ai') return registryView(container);
   if (page === 'conoscenza') return kbView(container, params);
   if (page === 'scheda' && parts[2]) return recordView(container, decodeURIComponent(parts[2].split('?')[0]), params);
