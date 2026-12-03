@@ -162,3 +162,14 @@
 }
 .bq-dove-t { font-size: 12px; font-weight: 500; color: var(--a2-muted); }
 .a3-quick .a3-back { border: 0; background: none; font: inherit; font-size: 16px; color: var(--a2-text); cursor: pointer; padding: 0; }
+
+/* ALM2-139 (canvas B1): si vede subito che ruolo e dati del biglietto si cambiano */
+.bv-edit { border-top: 4px solid var(--cv-orange); }
+.bv-edit-sub { margin: 0 0 4px; font-size: 13px; color: var(--cv-muted); }
+.bv-role-in { position: relative; }
+.bv-role-in .input { width: 100%; padding-right: 36px; border: 2px solid var(--cv-orange); box-shadow: 0 0 0 4px var(--cv-or-t); }
+.bv-role-pen { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--cv-or-ink); display: inline-flex; pointer-events: none; }
+.bv-saved { display: inline-flex; align-items: center; gap: 4px; color: var(--cv-gr); font-weight: 400; }
+.bv-f .bv-faint .cv-lnk { font-size: inherit; padding: 0; }
+.bv-role-editable { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 2px 6px; margin-left: -6px; border: 1px dashed var(--cv-or-mid); border-radius: 8px; background: var(--cv-or-t); }
+.bv-role-edit { font: inherit; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--cv-or-ink); cursor: pointer; padding: 0; }

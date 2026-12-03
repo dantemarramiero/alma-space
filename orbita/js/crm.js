@@ -20,6 +20,7 @@ import { gareTab, belowTab, radarTab, plansTab, openSignal } from './crm-radar.j
 import { launchRoom, mieiProgetti, crmProjectPage, touchBadges } from './crm-progetti.js';
 import { gareHub } from './crm-gare.js';
 import { soaCard, soaShort } from './crm-soa-card.js';
+import { certCard, certPills, certFilterButton, hqsePill, CERT_LEGEND } from './crm-cert-card.js'; // ALM2-135
 import { progettistaCard, enteProgettistiCard, progettistaOpportunita, progettistiAnagrafica } from './crm-progettisti.js';
 import { doppioniPage, dupBanner, dupLine, mergeDialog, conflictBox } from './crm-doppioni.js'; // canvas v15
 import { businessView } from './crm-business.js';
@@ -466,7 +467,7 @@ async function subjectsTab(box, tab, again) {
   const role = ROLE_OF_TAB[tab] || '';
   const seg3 = (location.hash.split('/')[3] || '').split('?')[0];
   const sub = tab === 'partner' && ['concorrenti', 'progettisti'].includes(seg3) ? seg3 : tab; // «Partner e concorrenti»: tre viste (ALM2-80: Progettisti)
-  const state = { q: '', owner: ownerDefault(), fn: '', key: false, cat: '', role: '', soaCat: '', soaCls: '', soaValid: false, page: 0 };
+  const state = { q: '', owner: ownerDefault(), fn: '', key: false, cat: '', role: '', soaCat: '', soaCls: '', soaValid: false, page: 0, certs: [], certAll: false };
   const list = h('div', loading());
   const lead = h('p.cv-sub');
   const newRole = sub === 'concorrenti' ? 'concorrente' : sub === 'partner' ? 'partner' : role;
@@ -481,6 +482,7 @@ async function subjectsTab(box, tab, again) {
       select([['', 'Classifica'], ...data.meta.soaClasses.map(([k]) => [k, `da ${k}`])], '', { 'aria-label': 'Classifica minima', on: { change: e => { state.soaCls = e.target.value; e.target.classList.toggle('on', Boolean(state.soaCls)); state.page = 0; load(); } } }),
       h('button.pill.en-chip', { type: 'button', 'aria-pressed': 'false', on: { click: e => { state.soaValid = !state.soaValid; e.currentTarget.classList.toggle('on', state.soaValid); e.currentTarget.setAttribute('aria-pressed', String(state.soaValid)); state.page = 0; load(); } } }, 'Solo valide')]
     : tab === 'tutte' ? [select([['', 'Ruolo'], ...Object.entries(data.meta.roles)], '', { 'aria-label': 'Ruolo', on: { change: e => { state.role = e.target.value; e.target.classList.toggle('on', Boolean(state.role)); load(); } } })] : [];
+  extra.push(await certFilterButton(state, () => { state.page = 0; load(); })); // ALM2-135: filtro certificazioni (tavola C3)
   let rows = [];
   fill(box,
     pageTop({ eyebrow: 'Alma CRM · anagrafiche', heading: title('', LIST_TITLE[sub]), sub: lead,
@@ -495,6 +497,7 @@ async function subjectsTab(box, tab, again) {
     const query = { asa: asaQuery(), q: state.q, role: sub === 'concorrenti' ? 'concorrente' : sub === 'partner' ? 'partner' : role || state.role, owner: state.owner, function: state.fn };
     if (tab === 'fornitori') query.category = state.cat;
     if (state.soaCat) Object.assign(query, { soa_cat: state.soaCat, soa_cls: state.soaCls, soa_valide: state.soaValid ? '1' : '' });
+    if (state.certs.length) Object.assign(query, { cert: state.certs.join(','), cert_tutte: state.certAll ? '1' : undefined });
     const { subjects } = await get(`/api/crm/subjects${qs(query)}`);
     rows = subjects.filter(s => !state.key || s.key_account);
     const noun = { clienti: 'clienti', fornitori: 'fornitori', partner: 'partner', concorrenti: 'concorrenti', tutte: 'anagrafiche' }[sub];
@@ -522,14 +525,17 @@ async function roleListTab(box, tab, again) {
   const alerts = h('div');
   const content = h('div', loading());
   let all = [];
-  fill(box, hero, dupBanner('subject', role), alerts, filterRow(state, () => { state.page = 0; load(); }, { key: true, again }), content);
+  state.certs = []; state.certAll = false; // ALM2-135: filtro per certificazione (tavola C3)
+  const certFilter = await certFilterButton(state, () => { state.page = 0; load(); }); // anche in Clienti (tavola C3)
+  fill(box, hero, dupBanner('subject', role), alerts, filterRow(state, () => { state.page = 0; load(); }, { key: true, again, extra: certFilter ? [certFilter] : [] }), content);
   const week = addDaysIso(7);
   const TILES = sup ? Object.keys(data.meta.supplierCategories).map(k => [k, CAT_SHORT[k] || data.meta.supplierCategories[k], s => (s.supplier_categories || []).includes(k)]) : CLIENT_GROUPS;
   const ALERTS = sup
     ? { categoria: s => !(s.supplier_categories || []).length, referente: s => !s.contacts, piva: s => !s.vat && !s.tax_code }
     : { passo: s => !s.next_step, ritardo: s => s.next_step_date && late(s.next_step_date), referente: s => !s.contacts };
   async function load() {
-    all = (await get(`/api/crm/subjects${qs({ role, asa: asaQuery(), q: state.q, owner: state.owner, function: state.fn })}`)).subjects.filter(s => !state.key || s.key_account);
+    all = (await get(`/api/crm/subjects${qs({ role, asa: asaQuery(), q: state.q, owner: state.owner, function: state.fn,
+      cert: state.certs?.length ? state.certs.join(',') : undefined, cert_tutte: state.certs?.length && state.certAll ? '1' : undefined })}`)).subjects.filter(s => !state.key || s.key_account);
     drawTop();
     draw();
   }
@@ -581,11 +587,15 @@ async function roleListTab(box, tab, again) {
       let col2, col3;
       if (sup) {
         const cats = (s.supplier_categories || []).map(k => CAT_SHORT[k] || data.meta.supplierCategories[k]);
-        col2 = h('div.ld-c.ld-tags', cats.length ? [h('span.ld-stage.bl', cats[0]), cats.length > 1 ? h('span.ld-stage', { title: cats.slice(1).join(', ') }, `+${cats.length - 1}`) : null] : h('span.cv-muted', 'Nessuna'));
+        const certs = certPills(s.certs, { max: 2 }); // ALM2-135: le certificazioni valide sotto le categorie
+        col2 = h('div.ld-c', h('div.ld-tags', cats.length ? [h('span.ld-stage.bl', cats[0]), cats.length > 1 ? h('span.ld-stage', { title: cats.slice(1).join(', ') }, `+${cats.length - 1}`) : null] : h('span.cv-muted', 'Nessuna')),
+          certs || s.hqse_level ? h('div.ld-certs', s.hqse_level ? hqsePill(s.hqse_level) : null, certs) : null);
         col3 = h('div.ld-c.ld-val', s.contacts ? `${s.contacts} ${s.contacts === 1 ? 'persona' : 'persone'}` : h('span.cv-muted', 'Nessuno'));
       } else {
-        col2 = h('div.ld-c.ld-tags', s.asa.length ? [h('span.ld-stage', asaLabel(s.asa[0])), s.asa.length > 1 ? h('span.ld-stage', { title: s.asa.slice(1).map(asaLabel).join(', ') }, `+${s.asa.length - 1}`) : null] : h('span.cv-muted', '—'));
-        const warm = h('div.ld-warm', h('i', h('span', { style: { width: '0%' } })), h('small', '…'));
+        const certs = certPills(s.certs, { max: 2 }); // ALM2-135
+        col2 = h('div.ld-c', h('div.ld-tags', s.asa.length ? [h('span.ld-stage', asaLabel(s.asa[0])), s.asa.length > 1 ? h('span.ld-stage', { title: s.asa.slice(1).map(asaLabel).join(', ') }, `+${s.asa.length - 1}`) : null] : h('span.cv-muted', '—')),
+          certs ? h('div.ld-certs', certs) : null);
+        const warm =h('div.ld-warm', h('i', h('span', { style: { width: '0%' } })), h('small', '…'));
         warmCells.set(s.id, warm);
         col3 = h('div.ld-c', warm);
       }
@@ -614,6 +624,7 @@ async function roleListTab(box, tab, again) {
     fill(content, h('section.ld-list', { class: sup ? 'fo-list' : 'cl-list' },
       h('div.ld-head', h('span', sup ? 'Fornitore' : 'Cliente'), h('span', sup ? 'Categorie' : 'ASA'), h('span', sup ? 'Referenti' : 'Ci conoscono'), h('span', 'Responsabile'), h('span', 'Prossimo passo'), h('span')),
       body,
+      state.certs.length || rows.some(r => (r.certs || []).length) ? h('p.cv-small.cv-muted.cert-legend', CERT_LEGEND) : null,
       h('div.cv-tfoot', `Righe ${page * PAGE + 1}–${page * PAGE + shown.length} di ${rows.length.toLocaleString('it-IT')}`, h('span.cv-grow'),
         h('button.btn.btn-sm', { type: 'button', on: { click: () => exportCsv(rows, sup ? 'Fornitori' : 'Clienti') } }, ic('download', 14), 'Esporta'),
         pages > 1 ? [h('button.btn.btn-sm.cv-ico', { type: 'button', 'aria-label': 'Pagina prima', disabled: page === 0 || undefined, on: { click: () => { state.page = page - 1; draw(); } } }, ic('chevron-left', 15)),
@@ -743,7 +754,7 @@ async function subjectPage(container, id, tabKey) {
         h('div.cv-grow',
           h('div.cv-row.cv-wrap', { style: { gap: '8px 10px' } }, h('h1.cv-head-name', s.name), todoBang(s), rolePill(s), s.asa.slice(0, 3).map(a => pill(asaLabel(a), 'line')),
             s.asa.length > 3 ? pill(`+${s.asa.length - 3}`, '', { title: s.asa.slice(3).map(asaLabel).join(', ') }) : null,
-            keyAccountPill(s, () => refresh(), data.keyRhythm || 90), s.status !== 'attivo' ? pill(data.meta.status[s.status], 'rd') : null),
+            keyAccountPill(s, () => refresh(), data.keyRhythm || 90), certPills(s.certs), s.status !== 'attivo' ? pill(data.meta.status[s.status], 'rd') : null),
           h('div.cv-head-meta',
             h('span', s.owner_name ? av(s.owner_name, 'bl') : null, `Owner ${s.owner_name || '—'}${s.function_name ? ` · ${s.function_name}` : ''}`),
             s.vat ? h('span', `P.IVA ${s.vat}`) : null, place ? h('span', ic('map-pin', 13), place) : null,
@@ -1175,6 +1186,7 @@ async function overviewTab(box, s, base, go, people, refresh) {
   const left = [await timelineCard(base, { onOpenTab: go })];
   const soaBox = soaCard(s, { meta: data.meta, refresh, onEdit: () => soaDialog(s, () => refresh()) }); // canvas v14: SOA da ANAC; ALM2-88: solo le SOA
   if (soaBox) left.unshift(soaBox);
+  left.splice(soaBox ? 1 : 0, 0, await certCard(s, { refresh })); // ALM2-135: certificazioni accanto alla SOA (tavola C1)
   if (r.includes('lead')) {
     // ALM2-88: «Perché ci interessa» si scrive sul posto, senza il modulo completo (Ctrl+Invio salva)
     const why = inlineField({ label: 'Perché ci interessa', has: Boolean(s.lead_why), shown: h('p.an-why', s.lead_why),

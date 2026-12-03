@@ -46,6 +46,19 @@ export function openFullscreen(d) {
   el.querySelector('.bv-full-x').focus();
 }
 
+// ALM2-139: sull'anteprima il ruolo è «da cambiare qui»: bordo tratteggiato, matita e «Cambia» che porta al campo
+let roleSaved = null; // dopo il salvataggio del ruolo, il campo dice «Salvato · sul biglietto ora c'è …»
+function editablePreview(d, goRole) {
+  const box = preview(d);
+  const role = box.querySelector('.bvd-role, .bv-mini-role');
+  if (role) {
+    const btn = h('button.bv-role-edit', { type: 'button', title: 'Cambia il ruolo sul biglietto', on: { click: goRole } }, ic('pencil', 12), 'Cambia');
+    role.classList.add('bv-role-editable');
+    role.append(btn);
+  }
+  return box;
+}
+
 function myCardPanels(d, redraw) {
   const save = async body => {
     const r = await patch('/api/biglietto', body).catch(() => null);
@@ -69,7 +82,7 @@ function myCardPanels(d, redraw) {
   const main = card({ title: 'Il mio biglietto', icon: 'qr-code', cls: 'bv-mine' },
     h('div.bv-pad',
       fairBox,
-      preview(d),
+      editablePreview(d, () => { roleInput.focus(); roleInput.select(); roleInput.scrollIntoView({ block: 'center', behavior: 'smooth' }); }),
       h('div.bv-acts',
         h('button.btn.btn-primary', { type: 'button', on: { click: () => openFullscreen(d) } }, ic('maximize', 15), 'A tutto schermo'),
         h('a.btn', { href: '/api/biglietto/qr.png', download: 'il-mio-biglietto-qr.png' }, ic('download', 15), 'Scarica QR'),
@@ -86,19 +99,28 @@ function myCardPanels(d, redraw) {
       on: { change: () => save({ [key]: input.value.trim() }) } });
     return h('label.bv-f', h('span', label), input);
   };
+  // ALM2-139 (canvas B1): si capisce che il ruolo si cambia: matita nel campo, «Salvato» con il ruolo nuovo, «Torna a
+  // quello del profilo»; sull'anteprima il ruolo ha «Cambia» che porta al campo
+  const roleInput = h('input.input', { type: 'text', value: d.card.role || d.profile.job_title || '', placeholder: 'es. Responsabile commerciale', maxlength: 120, 'aria-label': 'Ruolo sul biglietto',
+    on: { change: () => { const x = roleInput.value.trim(); roleSaved = x || d.profile.job_title || ''; save({ role: x === d.profile.job_title ? '' : x }); } } });
   const roleField = () => {
-    const input = h('input.input', { type: 'text', value: d.card.role || d.profile.job_title || '', placeholder: 'es. Responsabile commerciale', maxlength: 120, 'aria-label': 'Ruolo sul biglietto',
-      on: { change: () => { const x = input.value.trim(); save({ role: x === d.profile.job_title ? '' : x }); } } });
-    return h('label.bv-f', h('span', 'Ruolo sul biglietto'), input,
-      d.profile.job_title ? h('small.bv-faint', `Lascialo vuoto per usare quello del profilo: «${d.profile.job_title}»`) : null);
+    const own = Boolean(d.card.role) && d.card.role !== d.profile.job_title;
+    const saved = roleSaved !== null ? h('small.bv-saved', ic('check', 12), roleSaved ? `Salvato · sul biglietto ora c'è «${roleSaved}»` : 'Salvato') : null;
+    roleSaved = null;
+    return h('label.bv-f', h('span', 'Ruolo sul biglietto'),
+      h('div.bv-role-in', roleInput, h('span.bv-role-pen', { 'aria-hidden': 'true' }, ic('pencil', 15))),
+      saved,
+      d.profile.job_title && own ? h('small.bv-faint', `Nel profilo è «${d.profile.job_title}» · `, h('button.cv-lnk', { type: 'button', on: { click: e => { e.preventDefault(); roleSaved = d.profile.job_title; save({ role: '' }); } } }, 'Torna a quello del profilo'))
+        : d.profile.job_title ? h('small.bv-faint', 'È il ruolo del profilo: scrivine un altro se sul biglietto vuoi qualcosa di diverso.') : null);
   };
   const sw = (key, label, hintText) => {
     const t = toggle(d.card[key], null, { 'aria-label': label });
     t.input.addEventListener('change', () => save({ [key]: t.input.checked }));
     return h('div.bv-sw', h('span', label, hintText ? h('small', hintText) : null), t.el);
   };
-  const what = card({ title: 'Cosa mostra il biglietto', icon: 'id-card' },
+  const what = card({ title: 'Modifica il tuo biglietto', icon: 'pencil', cls: 'bv-edit' },
     h('div.bv-pad.bv-form',
+      h('p.bv-edit-sub', 'Ruolo, telefoni, LinkedIn e sede li scegli tu. Nome ed email vengono dal profilo.'),
       // ALM2-136: il ruolo del profilo era solo un suggerimento grigio e sembrava non modificabile: ora è nel campo
       // e si corregge lì (vuoto = di nuovo quello del profilo)
       roleField(),
