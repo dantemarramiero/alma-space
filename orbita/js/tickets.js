@@ -510,6 +510,11 @@ export async function openTicket(id, { defaults = {}, onSaved, requireSchedule =
       grew = false;
       for (const c of candidates) if (!after.has(c.id) && (c.links || []).some(l => l.id === t.id || after.has(l.id))) { after.add(c.id); grew = true; }
     }
+    // ALM2-122: senza progetto la lista mescolava i ticket di tutti i progetti: i predecessori sono dello stesso progetto
+    if (!project.value) {
+      depsBox.append(h('p.small.muted.link-note', 'Scegli prima il progetto: i predecessori sono attività dello stesso progetto.'));
+      return;
+    }
     const sel = h('select.select', { 'aria-label': 'Aggiungi un predecessore', on: { change: e => {
       if (e.target.value) { deps.push({ id: Number(e.target.value), type: 'FS', lag: 0 }); drawDeps(); }
     } } },

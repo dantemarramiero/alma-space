@@ -65,7 +65,19 @@ export function modal({ title, body, actions = [], left = [], wide = false, draw
   const box = h(drawer ? 'div.drawer' : 'div.modal', { role: 'dialog', 'aria-modal': 'true', class: wide ? 'wide' : '' },
     head, h('div.modal-body', body), foot);
   const backdrop = h('div.backdrop', { class: drawer ? 'drawer-backdrop' : '' }, box);
-  backdrop.addEventListener('mousedown', e => { if (e.target === backdrop) close(); });
+  // ALM2-134: se nella finestra si è scritto qualcosa, un clic fuori non la chiude (si perdevano i dati):
+  // la finestra «sobbalza» e si chiude solo con Annulla o ×.
+  let dirty = false;
+  box.addEventListener('input', e => { if (e.target.matches?.('input, textarea, select, [contenteditable]')) dirty = true; });
+  box.addEventListener('change', e => { if (e.target.matches?.('input, textarea, select')) dirty = true; });
+  backdrop.addEventListener('mousedown', e => {
+    if (e.target !== backdrop) return;
+    if (!dirty) return close();
+    box.classList.remove('modal-nudge');
+    void box.offsetWidth;
+    box.classList.add('modal-nudge');
+    toast('Hai dati non salvati: chiudi con Annulla o ×');
+  });
   document.addEventListener('keydown', onKey);
   root.append(backdrop);
   setTimeout(() => (box.querySelector('[autofocus]') || box.querySelector('input, textarea, select, button:not(.x)'))?.focus(), 0);

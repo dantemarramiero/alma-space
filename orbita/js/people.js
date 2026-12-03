@@ -38,6 +38,8 @@ export function peoplePicker({ selected = [], onChange, label = '+ Persona' }) {
     document.addEventListener('mousedown', outside);
     render();
     input.focus();
+    // ALM2-126: in fondo a una finestra la lista finiva sotto il bordo e non si vedeva: la portiamo in vista
+    requestAnimationFrame(() => menu?.scrollIntoView({ block: 'nearest' }));
 
     const searchDirectory = debounce(async q => {
       if (!store.me?.microsoft || q.length < 2) return;

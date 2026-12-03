@@ -86,6 +86,12 @@ function myCardPanels(d, redraw) {
       on: { change: () => save({ [key]: input.value.trim() }) } });
     return h('label.bv-f', h('span', label), input);
   };
+  const roleField = () => {
+    const input = h('input.input', { type: 'text', value: d.card.role || d.profile.job_title || '', placeholder: 'es. Responsabile commerciale', maxlength: 120, 'aria-label': 'Ruolo sul biglietto',
+      on: { change: () => { const x = input.value.trim(); save({ role: x === d.profile.job_title ? '' : x }); } } });
+    return h('label.bv-f', h('span', 'Ruolo sul biglietto'), input,
+      d.profile.job_title ? h('small.bv-faint', `Lascialo vuoto per usare quello del profilo: «${d.profile.job_title}»`) : null);
+  };
   const sw = (key, label, hintText) => {
     const t = toggle(d.card[key], null, { 'aria-label': label });
     t.input.addEventListener('change', () => save({ [key]: t.input.checked }));
@@ -93,7 +99,9 @@ function myCardPanels(d, redraw) {
   };
   const what = card({ title: 'Cosa mostra il biglietto', icon: 'id-card' },
     h('div.bv-pad.bv-form',
-      field('role', 'Ruolo sul biglietto', d.profile.job_title || 'es. Responsabile commerciale'),
+      // ALM2-136: il ruolo del profilo era solo un suggerimento grigio e sembrava non modificabile: ora è nel campo
+      // e si corregge lì (vuoto = di nuovo quello del profilo)
+      roleField(),
       h('div.bv-two', field('mobile', 'Cellulare', 'es. 333 123 4567', 'tel', 40), field('phone', 'Telefono ufficio', 'es. 085 123 4567', 'tel', 40)),
       field('linkedin', 'LinkedIn', 'linkedin.com/in/…', 'text', 200),
       field('address', 'Sede', 'es. Via …, Pescara', 'text', 200),

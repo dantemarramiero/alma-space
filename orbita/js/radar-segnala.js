@@ -34,6 +34,16 @@ async function uploadFile(signalId, file, { screenshot = false } = {}) {
 // le immagini incollate arrivano senza nome: «Screenshot 1.png», «Screenshot 2.png»…
 const named = (file, n) => (file.name && file.name !== 'image.png' ? file : new File([file], `Screenshot ${n}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: file.type }));
 
+// ALM2-126: il titolo resta di 500 caratteri al massimo (come sul server); un testo più lungo diventa l'articolo
+const TITLE_MAX = 500;
+const shortTitle = s => {
+  const one = s.replace(/\s+/g, ' ').trim();
+  const first = one.match(/^(.{40,300}?[.!?])(\s|$)/);
+  if (first) return first[1];
+  const cut = one.slice(0, 300);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 200))}…`;
+};
+
 // ── S1 · la finestra ───────────────────────────────────────────────────────────────────────────
 export async function newSignalDialog(data, onDone, { open = false } = {}) {
   data = data || store.crmData || await get('/api/crm');
@@ -44,7 +54,7 @@ export async function newSignalDialog(data, onDone, { open = false } = {}) {
   const ch = readChannels();
   let due = plusDays(2);
 
-  const titleIn = h('textarea.rs-cosa-in', { rows: 3, maxlength: 500, id: 'rs-cosa', placeholder: '«Rossi Logistica ottiene 8 M€ per un polo a San Salvo»', 'aria-label': 'Cosa è successo' });
+  const titleIn = h('textarea.rs-cosa-in', { rows: 3, id: 'rs-cosa', placeholder: '«Rossi Logistica ottiene 8 M€ per un polo a San Salvo»', 'aria-label': 'Cosa è successo' });
   const shotsBox = h('div.rs-shots');
   const cosa = h('div.rs-cosa', titleIn, shotsBox);
   const drawShots = () => fill(shotsBox, shots.map((s, i) => h('figure.rs-shot',
@@ -118,10 +128,17 @@ export async function newSignalDialog(data, onDone, { open = false } = {}) {
 
   save.addEventListener('click', async () => {
     if (!titleIn.value.trim()) { titleIn.focus(); return toast('Scrivi cosa è successo', 'err'); }
+    // ALM2-126: un testo lungo incollato in «Cosa è successo» non si taglia più: la prima frase fa da titolo,
+    // il testo intero va in «Testo o articolo» (prima di quello che c'era già).
+    let title = titleIn.value.trim(), text = summary.value;
+    if (title.length > TITLE_MAX) {
+      text = [title, text.trim()].filter(Boolean).join('\n\n').slice(0, 30000);
+      title = shortTitle(title);
+    }
     save.disabled = true;
     let g;
     try {
-      g = await post('/api/crm/radar/signals', { title: titleIn.value.trim(), entity: entity.value, kind: kind.value, bu: bu.value || null, amount: amount.value || null, deadline: deadline.value || null, url: url.value.trim(), summary: summary.value });
+      g = await post('/api/crm/radar/signals', { title, entity: entity.value, kind: kind.value, bu: bu.value || null, amount: amount.value || null, deadline: deadline.value || null, url: url.value.trim(), summary: text });
     } catch { save.disabled = false; return; }
     save.textContent = 'Carico i file…';
     let lost = 0;
