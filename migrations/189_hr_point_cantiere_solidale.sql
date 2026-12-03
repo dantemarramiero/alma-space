@@ -52,9 +52,9 @@ CREATE TABLE IF NOT EXISTS agora_initiatives (
   unit        TEXT NOT NULL DEFAULT '',
   ends_on     DATE,
   owner_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  photo_mime  TEXT NOT NULL DEFAULT '',
-  photo       BYTEA,
+  photo_id    INTEGER REFERENCES media(id) ON DELETE SET NULL,
   closed      BOOLEAN NOT NULL DEFAULT false,
+  shifts      JSONB NOT NULL DEFAULT '[]',                -- volontariato: [{ key, day, from, to, seats }]
   created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS agora_initiative_joins (
   user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   amount        NUMERIC NOT NULL DEFAULT 0,
   note          TEXT NOT NULL DEFAULT '',
+  shift         TEXT NOT NULL DEFAULT '',                 -- volontariato: il turno scelto
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (initiative_id, user_id)
 );
@@ -86,7 +87,6 @@ CREATE TABLE IF NOT EXISTS solidale_items (
 CREATE TABLE IF NOT EXISTS solidale_photos (
   id       SERIAL PRIMARY KEY,
   item_id  INTEGER NOT NULL REFERENCES solidale_items(id) ON DELETE CASCADE,
-  mime     TEXT NOT NULL,
-  data     BYTEA NOT NULL,
+  media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
   sort     INTEGER NOT NULL DEFAULT 0
 );

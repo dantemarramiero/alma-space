@@ -55,3 +55,44 @@
 }
 .hp-booked > .hp-list, .hp-booked > p { margin: 0 20px 16px; }
 .hp-who-h, .hp-who-r { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 84px 56px 44px; }
+
+/* A1 · iniziative */
+.ag2-page { display: grid; gap: 18px; }
+.ag2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; }
+.ag2-ini { overflow: hidden; display: flex; flex-direction: column; padding: 0; }
+.ag2-cover { height: 130px; background: var(--cv-soft); display: flex; align-items: center; justify-content: center; color: var(--cv-faint); }
+.ag2-cover img { width: 100%; height: 100%; object-fit: cover; }
+.ag2-body { padding: 18px 20px; display: grid; gap: 10px; }
+.ag2-t { margin: 0; font-size: 20px; font-weight: 500; color: var(--cv-ink); }
+.ag2-p { margin: 0; font-size: 14px; color: var(--cv-text-2); line-height: 1.5; white-space: pre-wrap; }
+.ag2-bar { height: 8px; border-radius: 999px; background: var(--cv-soft); overflow: hidden; margin-bottom: 6px; }
+.ag2-bar span { display: block; height: 8px; background: var(--cv-orange); }
+.ag2-shifts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ag2-shift { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--cv-head); border: 1px solid var(--cv-line); }
+.ag2-shift.full { color: var(--cv-faint); text-decoration: line-through; }
+.ag2-acts { gap: 10px; flex-wrap: wrap; }
+.ag2-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.ag2-shift-ed { display: grid; gap: 8px; justify-items: start; }
+.ag2-shift-r { display: grid; grid-template-columns: 1.4fr 1fr 1fr 70px auto; gap: 8px; align-items: center; width: 100%; }
+
+/* A2 · Cantiere solidale */
+.ag2-filters { gap: 8px; }
+.ag2-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.ag2-item { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+.ag2-photo { height: 150px; background: var(--cv-soft); display: flex; align-items: center; justify-content: center; color: var(--cv-faint); }
+.ag2-photo img { width: 100%; height: 100%; object-fit: cover; }
+.ag2-item-b { padding: 12px 14px; display: grid; gap: 6px; justify-items: start; }
+.ag2-item-t { font-size: 14px; }
+.ag2-item-f { width: 100%; gap: 8px; }
+.ag2-price { font-size: 15px; }
+.ag2-price.free { color: var(--cv-gr); }
+.ag2-take { font: inherit; font-size: 13px; border: 1px solid var(--cv-or-mid); background: var(--cv-or-t); color: var(--cv-or-ink); border-radius: 999px; padding: 5px 12px; font-weight: 500; cursor: pointer; }
+
+/* A3 · Metti un oggetto */
+.ag2-ph { display: flex; gap: 10px; flex-wrap: wrap; }
+.ag2-ph-i { position: relative; margin: 0; width: 110px; height: 84px; border-radius: 12px; overflow: hidden; }
+.ag2-ph-i img { width: 100%; height: 100%; object-fit: cover; }
+.ag2-ph-i button { position: absolute; top: 4px; right: 4px; border: 0; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; }
+.ag2-ph-add { font: inherit; width: 110px; height: 84px; border-radius: 12px; border: 1px dashed var(--cv-or-mid); background: var(--cv-card); color: var(--cv-or-ink); font-size: 13px; font-weight: 500; display: grid; place-items: center; align-content: center; gap: 2px; cursor: pointer; }
+.ag2-ph-add small { display: block; font-weight: 400; font-size: 11px; }
+@media (max-width: 640px) { .ag2-grid { grid-template-columns: 1fr; } .ag2-shift-r { grid-template-columns: 1fr 1fr; } }

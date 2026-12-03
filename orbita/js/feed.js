@@ -16,7 +16,7 @@ const CAPTION_CUT = 220;
 export function homeView(view, params) {
   const tag = params.get('tag');
   // Alma Agorà v2 (ALM2-123): comunicazioni aziendali, forum e mercatino dalla vecchia intranet («news» = comunicazioni)
-  const FILTERS = [['', 'Tutto'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie a…'], ['mercatino', 'Mercatino'], ['reparto', 'Del mio reparto']];
+  const FILTERS = [['', 'Tutto'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie a…'], ['reparto', 'Del mio reparto']];
   const asked = params.get('filtro') === 'news' ? 'comunicazioni' : params.get('filtro');
   const filter = FILTERS.some(([k]) => k && k === asked) ? asked : '';
   const offs = [];
@@ -560,16 +560,20 @@ function sideColumn() {
       h('span', h('strong', e.title), h('small', [e.starts_time, e.place].filter(Boolean).join(' · ')))))
       : h('div.muted.small', 'Nessun evento in programma.'));
   }).catch(() => fill(events, h('div.muted.small', 'Nessun evento in programma.')));
+  // ALM2-127: il Mercatino della bacheca è diventato il Cantiere solidale
+  get('/api/solidale', { quiet: true }).then(d => {
+    const list = (d?.items || []).filter(x => x.status === 'disponibile').slice(0, 4);
+    fill(market, list.length ? list.map(x => h('a.side-news', { href: '#/solidale' },
+      h('span', h('strong', x.title), h('small.muted', ` · ${x.price ? `${Number(x.price).toLocaleString('it-IT')} €` : 'gratis'}`))))
+      : h('div.muted.small', 'Nessun oggetto per ora.'));
+  }).catch(() => fill(market, h('div.muted.small', 'Nessun oggetto per ora.')));
   get('/api/feed/side', { quiet: true }).then(d => {
-    fill(market, (d.mercatino || []).length ? d.mercatino.map(p => h('button.side-news', { type: 'button', on: { click: () => openPost(p.id) } },
-      h('span', h('strong', p.title || String(p.body || '').split('\n')[0].slice(0, 80) || 'Annuncio'), h('small.muted', ` · ${userById(p.author_id)?.name || 'un collega'}`))))
-      : h('div.muted.small', 'Nessun annuncio per ora.'));
     fill(tags, d.tags.length ? d.tags.map(t => h('a.side-tag', { href: `#/?tag=${encodeURIComponent(t.tag)}` }, `#${t.tag}`))
       : h('div.muted.small', 'Usa # nei post per creare un argomento.'));
-  }).catch(() => fill(market));
+  }).catch(() => fill(tags));
 
   return h('aside.home-side',
-    h('section.side-box', h('div.side-head', h('h2', 'Eventi aziendali'), h('a.small', { href: '#/eventi' }, 'Tutti')), events),
-    h('section.side-box', h('div.side-head', h('h2', 'Mercatino'), h('button.link-btn.small', { type: 'button', on: { click: () => openComposer({ kind: 'mercatino', onCreated: () => { location.hash = '#/?filtro=mercatino'; } }) } }, '+ Annuncio')), market),
+    h('section.side-box', h('div.side-head', h('h2', 'Eventi e iniziative'), h('a.small', { href: '#/eventi' }, 'Tutti')), events),
+    h('section.side-box', h('div.side-head', h('h2', 'Cantiere solidale'), h('a.small', { href: '#/solidale' }, 'Apri')), market),
     h('section.side-box', h('h2', 'Argomenti'), tags));
 }

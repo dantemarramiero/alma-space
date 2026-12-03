@@ -28,6 +28,7 @@ import { strategyView } from './strategy.js';
 import { ideasView } from './ideas.js';
 import { eventiView } from './eventi.js'; // Alma Agorà: eventi interni (ALM2-102)
 import { hrPointView } from './hr-point.js'; // Alma Agorà: HR Point (ALM2-128)
+import { iniziativeView, solidaleView } from './agora-solidale.js'; // Alma Agorà: iniziative e Cantiere solidale (ALM2-127)
 import { welcomeView } from './welcome.js';
 import { icon } from './icons.js';
 import { startPwa } from './pwa.js';
@@ -360,8 +361,12 @@ async function route() {
     case 'hr-point': // appuntamenti con l'HR (ALM2-128)
       await hrPointView(view, parts);
       break;
-    case 'eventi': // eventi interni con adesioni, promemoria e foto (ALM2-102)
-      await eventiView(view, parts);
+    case 'eventi': // eventi interni con adesioni, promemoria e foto (ALM2-102); iniziative solidali (ALM2-127)
+      if (parts[1] === 'iniziative' || parts[1] === 'concluse') await iniziativeView(view, { closed: parts[1] === 'concluse' });
+      else await eventiView(view, parts);
+      break;
+    case 'solidale': // Cantiere solidale (ALM2-127)
+      await solidaleView(view);
       break;
     case 'org': // l'organigramma è una vista di Persone
       location.replace('#/persone?vista=organigramma');

@@ -78,6 +78,7 @@ const { registerPerformance } = require('./routes/performance');
 const { registerIdeas } = require('./routes/ideas');
 const { registerEventi, createEventReminders } = require('./routes/eventi');
 const { registerHrPoint } = require('./routes/hr-point');
+const { registerAgoraSolidale } = require('./routes/agora-solidale');
 const { registerWelcome } = require('./routes/welcome');
 const { registerAgora } = require('./routes/agora');
 const { createEnergyAccess } = require('./lib/energy');
@@ -334,6 +335,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerPerformance(app, deps); // Alma Strategy: performance management (scheda, obiettivi, team, mansionario)
   registerIdeas(app, deps); // Alma Agorà: Laboratorio delle idee e pagina di benvenuto
   registerEventi(app, deps); // Alma Agorà: Eventi interni con adesioni, promemoria e foto (ALM2-102)
+  registerAgoraSolidale(app, deps); // Alma Agorà: iniziative solidali e Cantiere solidale (ALM2-127)
   deps.eventReminders = createEventReminders(deps);
   registerAgora(app, deps); // Alma Agorà v2 (ALM2-123): bacheca divisa, forum, documenti aziendali, Vision · Mission · Valori
   registerWelcome(app, deps); // Alma Agorà: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)

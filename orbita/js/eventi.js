@@ -9,6 +9,7 @@ import { get, post, patch, put, del } from './api.js';
 import { store, userById } from './store.js';
 import { icon } from './icons.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
+import { eventiTabs } from './agora-solidale.js'; // ALM2-127
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
 const ic = (n, s = 16) => icon(n, { size: s });
@@ -544,7 +545,8 @@ async function listPage(view) {
     const past = e => h('a.ev-past', { href: `#/eventi/${e.id}` }, h('span', e.title), h('span.ev-muted', e.photo_count ? plural(e.photo_count, 'foto', 'foto') : dm(e.starts_on)));
     fill(view, h('div.evl',
       h('header.evl-head',
-        h('div', h('div.ev-eyebrow', 'ALMA AGORÀ'), h('h1.ev-h1', 'Gli ', h('b', 'eventi')), h('p.ev-sub', 'Cene, formazione, giornate in cantiere, feste: chi viene, il programma, il biglietto, le foto.')),
+        h('div', h('div.ev-eyebrow', 'ALMA AGORÀ'), h('h1.ev-h1', 'Eventi e ', h('b', 'iniziative')), h('p.ev-sub', 'Cene, formazione, giornate in cantiere, feste: chi viene, il programma, il biglietto, le foto.')),
+        eventiTabs('eventi'), // ALM2-127: Eventi · Iniziative solidali · Concluse
         h('button.btn.btn-primary.ev-new', { type: 'button', on: { click: () => openEditor(null, r => { location.hash = `#/eventi/${r.id}`; }) } }, ic('plus', 16), 'Nuovo evento')),
       h('div.ev-sec', 'PROSSIMI'),
       data.upcoming.length ? h('div.evl-grid', data.upcoming.map(item)) : h('div.ev-detail.ev-empty', ic('calendar', 28), h('p', 'Nessun evento in programma. Creane uno: lo vedranno tutti in Agorà.')),
