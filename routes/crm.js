@@ -28,6 +28,7 @@ const { registerCrmCommerciale } = require('./crm-commerciale');
 const { loadSettings } = require('../lib/crm-commerciale');
 const { loadFunctions } = require('../lib/functions');
 const SC = require('../lib/crm-soa-crm');
+const CERT = require('../lib/crm-certificazioni'); // ALM2-135
 const SUBCATS = [...new Set(Object.values(SUPPLIER_SUBCATEGORIES).flat())];
 const SOA_CATS = SOA_CATEGORIES.map(([k]) => k);
 const SOA_CLS = SOA_CLASSES.map(([k]) => k);
@@ -314,7 +315,7 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
     const { rows } = await db.query(
       `SELECT s.id, s.name, s.short_name, s.kind, s.vat, s.city, s.province, s.roles, s.asa, s.status, s.lead_stage, s.priority, s.potential_value,
               s.segment, s.supplier_categories, s.next_step, s.next_step_date, s.owner_id, u.name AS owner_name, s.function_name, s.updated_at, s.key_account,
-              s.lost_reason, s.retry_date, s.lead_why, s.created_quick, s.tax_code, s.phone, s.email, s.website, s.soa, s.soa_anac, s.soa_choice, CASE WHEN 'lead' = ANY(s.roles) THEN ${LIVE_SQL} END AS live,
+              s.lost_reason, s.retry_date, s.lead_why, s.created_quick, (SELECT q.level FROM hqse_suppliers q WHERE q.subject_id = s.id) AS hqse_level, s.tax_code, s.phone, s.email, s.website, s.soa, s.soa_anac, s.soa_choice, CASE WHEN 'lead' = ANY(s.roles) THEN ${LIVE_SQL} END AS live,
               (SELECT COUNT(*)::int FROM crm_contact_links l WHERE l.subject_id = s.id AND l.date_to IS NULL) AS contacts,
               (SELECT COUNT(*)::int FROM crm_meeting_links ml JOIN crm_meetings m ON m.id = ml.meeting_id
                  WHERE NOT ml.removed AND (ml.subject_id = s.id OR ml.contact_id IN (SELECT cl.contact_id FROM crm_contact_links cl WHERE cl.subject_id = s.id
@@ -330,7 +331,12 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
       const soa_effective = SC.effectiveSoa({ soa: r.soa, soa_anac, soa_choice });
       return { ...r, soa_effective, soa_state: SC.anacState(soa_anac), soa_expires: soa_anac?.expires_on || null, da_completare: daCompletare({ ...r, tax_code }) };
     }).filter(r => !soaCat || r.soa_effective.some(x => x.cat === soaCat && (!soaValid || !x.expired) && SC.RANK.indexOf(x.cls) >= soaMin));
-    res.json({ subjects: list });
+    // ALM2-135: certificazioni (HQSE e a mano) in ogni riga; filtro cert=iso9001,iso45001 (tutte; cert_tutte=1 anche le scadute)
+    const certs = await CERT.certsOf(db, list.map(r => r.id));
+    const certWanted = String(req.query.cert || '').split(',').map(x => x.trim()).filter(Boolean);
+    const out = list.map(r => ({ ...r, certs: CERT.brief(certs.get(r.id) || []) }))
+      .filter(r => !certWanted.length || CERT.matches(certs.get(r.id) || [], certWanted, { valid: req.query.cert_tutte !== '1' }));
+    res.json({ subjects: out });
   });
 
   // Doppioni prima di salvare: stessa P.IVA, stesso codice fiscale o stesso nome. Le schede di altre ASA si vedono
@@ -458,7 +464,8 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
                  WHERE h.subject_id = $1 ORDER BY h.at DESC`, [id]),
       db.query(`SELECT x.id, x.name FROM crm_subjects x WHERE x.group_id = $1 AND x.merged_into IS NULL AND ${see} ORDER BY lower(x.name)`, params),
     ]);
-    res.json({ ...s, contacts, history: stageHistory, controlled, da_completare: daCompletare(s) });
+    const certs = CERT.brief((await CERT.certsOf(db, [id])).get(id) || []); // ALM2-135: in testata le valide
+    res.json({ ...s, contacts, history: stageHistory, controlled, certs, da_completare: daCompletare(s) });
   });
 
   app.patch('/api/crm/subjects/:id', async (req, res) => {

@@ -47,6 +47,7 @@ const { createFakeSender, createGraphSender } = require('./lib/condividi');
 const { registerCrmBusiness } = require('./routes/crm-business');
 const { registerCrmFonti } = require('./routes/crm-fonti');
 const { registerCrmSoa } = require('./routes/crm-soa');
+const { registerCrmCertificazioni } = require('./routes/crm-certificazioni');
 const { registerCrmTed } = require('./routes/crm-ted');
 const { registerCrmCup } = require('./routes/crm-cup');
 const { registerCrmTriennali } = require('./routes/crm-triennali');
@@ -315,6 +316,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerCrmBusiness(app, deps); // CRM: Nuovi business (iniziative, chat, clienti target, gap, piano, analisi)
   registerCrmFonti(app, deps); // CRM: «Da dove vengono i dati» (fonti, completezza, limiti) per Mercato e Concorrenza
   registerCrmSoa(app, deps); // CRM: attestazioni SOA di ANAC (chi è qualificato in zona, scheda impresa)
+  registerCrmCertificazioni(app, deps); // CRM: certificazioni ISO e simili nelle schede (ALM2-135), da HQSE e a mano
   registerCrmTed(app, deps); // CRM: gare europee da TED (bandi aperti ed esiti con le offerte)
   registerCrmCup(app, deps); // CRM: opere finanziate da OpenCUP (prima del bando)
   registerCrmTriennali(app, deps); // CRM: programmi triennali dei lavori pubblici (Radar, «Programmata»)
