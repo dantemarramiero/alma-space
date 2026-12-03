@@ -33,3 +33,16 @@
    e dallo schermo (fino a 90 px a 800–1024 px) */
 .rk-card { min-width: 0; }
 .rk-due { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+
+/* Progetti (#/projects), controllo con i dati veri del 03/12/2026: sul telefono le schede di Opportunità e Nuovi business
+   uscivano dal riquadro (etichetta «Opportunità · Trattativa» + stato più larghe della colonna, il titolo finiva tagliato).
+   Ora l'etichetta e lo stato vanno a capo, il sottotipo si accorcia con «…», le schede tengono il contenuto in alto. */
+.proj-card { grid-template-columns: minmax(0, 1fr); }
+.proj-card h2 { overflow-wrap: anywhere; }
+.pk-top { flex-wrap: wrap; row-gap: 6px; }
+.pk-tag { max-width: 100%; min-width: 0; }
+.pk-tag small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .proj-card { align-content: start; } }
+/* tema scuro del telefono: il filtro «Tutti» acceso era bianco su bianco */
+.pk-pill.on.pk-tutti, .pk-pill.on.pk-tutti .pk-n { color: var(--card); }
+.pk-pill.on.pk-tutti .pk-n { background: color-mix(in srgb, var(--card) 18%, transparent); }
