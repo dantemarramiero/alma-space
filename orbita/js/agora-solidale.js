@@ -47,7 +47,7 @@ function initiativeCard(i, after) {
       i.body ? h('p.ag2-p', i.body) : null,
       i.kind === 'raccolta' && i.goal ? h('div', h('div.ag2-bar', h('span', { style: { width: `${pct}%` } })),
         h('div.cv-small', h('b', `${fmt(i.reached)} ${i.unit}`), h('span.cv-muted', ` su ${fmt(i.goal)} ${i.unit} · ${i.people} ${i.people === 1 ? 'collega ha' : 'colleghi hanno'} partecipato`)))
-        : i.kind === 'raccolta' ? h('div.cv-small.cv-muted', `${i.people} ${i.people === 1 ? 'collega ha' : 'colleghi hanno'} partecipato`) : null,
+        : h('div.cv-small.cv-muted', i.kind === 'volontariato' ? `${i.people} ${i.people === 1 ? 'collega' : 'colleghi'} ${i.closed ? 'hanno partecipato' : 'iscritti ai turni'}` : `${i.people} ${i.people === 1 ? 'collega ha' : 'colleghi hanno'} partecipato`),
       i.kind === 'volontariato' && i.shifts.length ? h('div.ag2-shifts', i.shifts.map(s => h('span.ag2-shift', { class: s.taken >= s.seats ? 'full' : '' },
         `${shortDay(s.day)} · ${s.from}–${s.to} · ${s.taken >= s.seats ? 'pieno' : `${s.seats - s.taken} ${s.seats - s.taken === 1 ? 'posto' : 'posti'}`}`))) : null,
       h('div.cv-row.ag2-acts',
@@ -176,14 +176,15 @@ export async function solidaleView(view) {
 function itemCard(x, after) {
   const act = async (path, body, msg) => { await post(`/api/solidale/${x.id}/${path}`, body || {}); toast(msg); after(); };
   const price = x.price ? h('b.ag2-price', eur(x.price)) : h('b.ag2-price.free', 'Gratis');
-  const right = x.mine || x.can_manage
+  const right = x.status === 'ritirato' ? pill('ritirato', '')
+    : x.mine || x.can_manage
     ? (x.status === 'prenotato'
       ? h('span.cv-row', { style: { gap: '6px' } }, pill(`prenotato da ${x.taker?.name || '—'}`, 'or'), h('button.cv-lnk.cv-small', { type: 'button', on: { click: () => act('stato', { status: 'ritirato' }, 'Segnato come ritirato: grazie!') } }, 'Ritirato'))
       : h('button.cv-lnk.cv-small', { type: 'button', on: { click: async () => { if (await confirmDialog(`Togliere «${x.title}» dal Cantiere solidale?`, { ok: 'Togli' })) act('stato', { status: 'tolto' }, 'Tolto'); } } }, 'Togli'))
     : x.status === 'prenotato'
       ? (x.taken_by_me ? h('span.cv-row', { style: { gap: '6px' } }, pill('lo prendi tu', 'gr'), h('button.cv-lnk.cv-small', { type: 'button', on: { click: () => act('lascio', {}, 'Prenotazione tolta') } }, 'Non più')) : pill('prenotato', 'or'))
       : h('button.ag2-take', { type: 'button', on: { click: () => act('prendo', {}, `Prenotato: ${x.owner.name} sa che lo vuoi`) } }, 'Lo prendo');
-  return h('article.cv-card.ag2-item',
+  return h('article.cv-card.ag2-item', { class: x.status === 'ritirato' ? 'off' : '' },
     h('div.ag2-photo', x.photos.length ? h('img', { src: mediaUrl(x.photos[0]), alt: '', loading: 'lazy' }) : ic('package', 26)),
     h('div.ag2-item-b',
       pill(x.origin === 'cantiere' ? 'reso di cantiere' : CAT_LABEL[x.category].toLowerCase(), x.origin === 'cantiere' ? 'bl' : ''),

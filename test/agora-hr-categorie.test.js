@@ -108,7 +108,7 @@ test('Cantiere solidale: metti, lo prendo (una volta), ritirato', async () => {
   assert.equal((await A('POST', `/api/solidale/${x.id}/stato`, { status: 'ritirato' })).status, 403);
   assert.equal((await F('POST', `/api/solidale/${x.id}/stato`, { status: 'ritirato' })).status, 200);
   const d = (await D('GET', '/api/solidale')).body;
-  assert.ok(!d.items.some(i => i.id === x.id), 'i ritirati non sono più in elenco');
+  assert.equal(d.items.find(i => i.id === x.id)?.status, 'ritirato', 'i ritirati restano 14 giorni, in fondo e sbiaditi');
   assert.equal(d.raised, 25);
   assert.equal((await D('GET', '/api/solidale?cat=attrezzi')).status, 200);
 });

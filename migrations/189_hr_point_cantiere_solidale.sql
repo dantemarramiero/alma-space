@@ -38,8 +38,8 @@ CREATE INDEX IF NOT EXISTS hr_point_bookings_hr ON hr_point_bookings (hr_user_id
 CREATE UNIQUE INDEX IF NOT EXISTS hr_point_bookings_slot ON hr_point_bookings (hr_user_id, start_at) WHERE status = 'prenotato';
 
 INSERT INTO hr_point_types (name, minutes, private, sort)
-SELECT * FROM (VALUES ('Busta paga', 30, false, 1), ('Ferie, permessi e malattia', 15, false, 2), ('Welfare e rimborsi', 30, false, 3),
-  ('Documenti e certificati', 15, false, 4), ('Formazione', 30, false, 5), ('Punto di ascolto', 45, true, 6)) AS t(name, minutes, private, sort)
+SELECT * FROM (VALUES ('Busta paga', 30, false, 1), ('Punto di ascolto', 45, true, 2), ('Ferie, permessi e malattia', 15, false, 3),
+  ('Welfare e rimborsi', 30, false, 4), ('Documenti e certificati', 15, false, 5), ('Formazione', 30, false, 6), ('Altro', 30, false, 7)) AS t(name, minutes, private, sort)
 WHERE NOT EXISTS (SELECT 1 FROM hr_point_types);
 
 -- Iniziative solidali (Eventi e iniziative): obiettivo con unità (kg, euro, ore, posti) che si riempie con chi partecipa

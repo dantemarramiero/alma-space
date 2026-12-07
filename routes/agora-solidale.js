@@ -110,7 +110,8 @@ function registerAgoraSolidale(app, { db, isAdmin, notifier }) {
     return x;
   };
   app.get('/api/solidale', async (req, res) => {
-    const where = ["s.status IN ('disponibile', 'prenotato')"];
+    // i ritirati degli ultimi 14 giorni restano in fondo, sbiaditi (tavola A2)
+    const where = ["(s.status IN ('disponibile', 'prenotato') OR (s.status = 'ritirato' AND COALESCE(s.taken_at, s.created_at) > now() - interval '14 days'))"];
     const params = [];
     if (CATS.includes(req.query.cat)) { params.push(req.query.cat); where.push(`s.category = $${params.length}`); }
     if (ORIGINS.includes(req.query.origin)) { params.push(req.query.origin); where.push(`s.origin = $${params.length}`); }
@@ -119,7 +120,7 @@ function registerAgoraSolidale(app, { db, isAdmin, notifier }) {
     const { rows } = await db.query(`SELECT s.*, u.name AS owner_name, t.name AS taker_name,
         (SELECT array_agg(p.media_id ORDER BY p.sort, p.id) FROM solidale_photos p WHERE p.item_id = s.id) AS photos
       FROM solidale_items s LEFT JOIN users u ON u.id = s.created_by LEFT JOIN users t ON t.id = s.taken_by
-      WHERE ${where.join(' AND ')} ORDER BY s.created_at DESC LIMIT 300`, params);
+      WHERE ${where.join(' AND ')} ORDER BY (s.status = 'ritirato'), s.created_at DESC LIMIT 300`, params);
     const { rows: counts } = await db.query("SELECT origin, category, count(*)::int AS n FROM solidale_items WHERE status IN ('disponibile', 'prenotato') GROUP BY origin, category");
     const { rows: [ini] } = await db.query("SELECT id, title FROM agora_initiatives WHERE NOT closed AND (ends_on IS NULL OR ends_on >= $1) AND unit IN ('€', 'euro', 'EUR') ORDER BY id DESC LIMIT 1", [today()]);
     const { rows: [{ eur }] } = await db.query("SELECT COALESCE(sum(price), 0)::float AS eur FROM solidale_items WHERE status = 'ritirato'");

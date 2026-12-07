@@ -39,7 +39,7 @@
 .hp-list { display: grid; }
 .hp-who-card { display: grid; gap: 12px; border-top: 4px solid var(--cv-orange); }
 .hp-who { display: grid; gap: 6px; }
-.hp-who-h, .hp-who-r { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 90px 60px 50px; gap: 8px; align-items: center; }
+.hp-who-h, .hp-who-r { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) 90px minmax(0, 1.2fr) 60px 50px; gap: 8px; align-items: center; }
 .hp-who-h { font-size: 11px; color: var(--cv-muted); text-transform: uppercase; letter-spacing: .04em; }
 .hp-who-r.off { opacity: .5; }
 .hp-who-r .input, .hp-who-r .select { min-width: 0; width: 100%; }
@@ -54,7 +54,8 @@
   .hp-who-r { grid-template-columns: 1fr 1fr; }
 }
 .hp-booked > .hp-list, .hp-booked > p { margin: 0 20px 16px; }
-.hp-who-h, .hp-who-r { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 84px 56px 44px; }
+.hp-who-h, .hp-who-r { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 84px minmax(0, 1.1fr) 56px 44px; }
+.ag2-item.off { opacity: .55; }
 
 /* A1 · iniziative */
 .ag2-page { display: grid; gap: 18px; }

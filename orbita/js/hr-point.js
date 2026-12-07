@@ -121,12 +121,13 @@ function whoCard(d, refresh) {
   const people = store.users.filter(u => !u.suspended_at).sort((a, b) => a.name.localeCompare(b.name, 'it'));
   const body = h('div.hp-who');
   const draw = () => fill(body,
-    h('div.hp-who-h', h('span', 'Appuntamento'), h('span', 'Incaricato HR'), h('span', 'Durata'), h('span', 'Riservato'), h('span')),
+    h('div.hp-who-h', h('span', 'Appuntamento'), h('span', 'Incaricato HR'), h('span', 'Durata'), h('span', 'Luogo'), h('span', 'Riservato'), h('span')),
     rows.map((t, i) => h('div.hp-who-r', { class: t.active === false ? 'off' : '' },
       h('input.input', { value: t.name, maxlength: 80, 'aria-label': 'Nome dell\'appuntamento', on: { input: e => { t.name = e.target.value; } } }),
       h('select.select', { 'aria-label': 'Incaricato HR', on: { change: e => { t.hr_user_id = Number(e.target.value) || null; } } },
         h('option', { value: '' }, 'Da scegliere'), people.map(u => h('option', { value: String(u.id), selected: u.id === t.hr_user_id }, u.name))),
       h('select.select', { 'aria-label': 'Durata', on: { change: e => { t.minutes = Number(e.target.value); } } }, [15, 30, 45, 60].map(m => h('option', { value: String(m), selected: m === t.minutes }, `${m} min`))),
+      h('input.input', { value: t.place || '', maxlength: 120, placeholder: 'es. sede di Chieti, ufficio personale', 'aria-label': 'Luogo (vuoto = da concordare o Teams)', on: { input: e => { t.place = e.target.value; } } }),
       h('input', { type: 'checkbox', checked: t.private, 'aria-label': 'Riservato: l\'invito non dice il motivo', on: { change: e => { t.private = e.target.checked; } } }),
       h('button.cv-lnk.cv-small', { type: 'button', on: { click: () => { t.active = t.active === false; draw(); } } }, t.active === false ? 'Riattiva' : 'Togli'))));
   draw();
@@ -170,5 +171,5 @@ export function nextHrCard(b) {
     h('div.cv-row', { style: { gap: '12px' } },
       h('div.hp-date', h('small', new Date(`${b.start.slice(0, 10)}T12:00:00Z`).toLocaleDateString('it-IT', { weekday: 'short' }).toUpperCase()), h('b', String(Number(b.start.slice(8, 10))))),
       h('div.cv-small', `${b.start.slice(11, 16)} – ${b.end.slice(11, 16)} · ${b.type_name}`, h('br'), h('span.cv-muted', `con ${b.hr.name}${b.teams ? ' · su Teams' : b.place ? ` · ${b.place}` : ''}`))),
-    h('a.cv-small', { href: '#/hr-point' }, 'Sposta o annulla'));
+    h('a.cv-small', { href: '#/hr-point' }, 'Cambia o annulla'));
 }
