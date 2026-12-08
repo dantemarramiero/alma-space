@@ -8,6 +8,8 @@ import { get, post, patch, put, del } from './api.js';
 import { store, userById } from './store.js';
 import { icon } from './icons.js';
 import { VERSI, parseTarget, targetOf, computedAchievement, pillarSummary, measuresOf, objectiveDetail, missingTargetText, MAX_MEASURES } from './pm-calc.js';
+import { pickMenu, skillPicker } from './pm-pick.js';
+import { openFeedback } from './feedback.js';
 
 // ALM2-120 · anno scelto: resta lo stesso passando tra Obiettivi, Scheda e Dashboard team (vuoto = anno in corso)
 const YEAR_KEY = 'alma.pmYear';
@@ -31,6 +33,7 @@ const flash = () => {
 };
 const REVIEW = { self: ['Autovalutazione da fare', 'warn'], manager: ['Valutazione del responsabile in corso', 'info'], closed: ['Valutazione chiusa', 'ok'] };
 const ROLE_ST = { missing: ['Ruolo da compilare', 'muted'], review: ['Proposta in revisione', 'warn'], confirmed: ['Ruolo confermato', 'ok'] };
+const ORG_KEYS = ['title', 'area', 'reports_to']; // ALM2-141: dall'organigramma e dal mansionario, non dalla scheda
 const itDate = iso => (iso ? new Date(iso).toLocaleDateString('it-IT') : '');
 const notAdmin = c => fill(c, head('Riservato'), h('div.card.empty', 'Questa pagina è riservata agli amministratori.'));
 
@@ -97,13 +100,14 @@ async function schedaPage(container, userId) {
   const DRAFT_KEY = `alma.pmDraft.${userId}`;
   let draft = {};
   try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { draft = {}; }
+  for (const k of ORG_KEYS) delete draft[k]; // ALM2-141: ruolo, area e «a chi rispondo» non si scrivono più
   const keepDraft = () => { try { if (Object.keys(draft).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else localStorage.removeItem(DRAFT_KEY); } catch { /* niente */ } };
   const req = d.request;
   const pending = req?.status === 'pending' ? req : null;
   const canEdit = mine && role && !pending;
   const pendingKey = c => (c.field === 'resp' ? `resp:${c.index}` : c.field);
   const pendingSet = new Set((pending?.changes || []).map(pendingKey));
-  const cur = key => (key.startsWith('resp:') ? (role.responsibilities || [])[Number(key.slice(5))] || '' : role[key] ?? '');
+  const cur = key => (key.startsWith('resp:') ? (role.responsibilities || [])[Number(key.slice(5))] || '' : key === 'role_id' ? role.id : role[key] ?? '');
   const valOf = key => (key in draft ? draft[key] : cur(key));
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
   const setDraft = (key, val) => { if (same(val, cur(key))) delete draft[key]; else draft[key] = val; keepDraft(); render(); };
@@ -113,7 +117,8 @@ async function schedaPage(container, userId) {
   // segno accanto a un valore: «da inviare» (bozza), «in approvazione» (inviata)
   const mark = key => (key in draft ? h('span.pm-mark.draft', 'da inviare') : pendingSet.has(key) ? h('span.pm-mark.wait', 'in approvazione') : null);
   const was = key => (key in draft && cur(key) ? h('span.pm-was-old', Array.isArray(cur(key)) ? cur(key).join(', ') : String(cur(key))) : null);
-  const editBtn = sec => (canEdit ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { editing.has(sec) ? editing.delete(sec) : editing.add(sec); render(); } } }, icon('pencil', { size: 14 }), editing.has(sec) ? 'Fatto' : 'Modifica') : null);
+  // il cambio di ruolo si invia da solo: finché è in bozza gli altri riquadri non si modificano
+  const editBtn = sec => (canEdit && (sec === 'who' || !('role_id' in draft)) ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { editing.has(sec) ? editing.delete(sec) : editing.add(sec); render(); } } }, icon('pencil', { size: 14 }), editing.has(sec) ? 'Fatto' : 'Modifica') : null);
   const toApprover = d.profile?.manager_name ? `a ${d.profile.manager_name}` : 'all’amministratore';
 
   async function send() {
@@ -127,18 +132,19 @@ async function schedaPage(container, userId) {
   function reviewBox() {
     // sulla propria scheda decide solo un amministratore senza responsabile (altrimenti nessuno potrebbe)
     if (!pending || !(rights.manager || rights.admin) || (mine && !(rights.admin && !d.profile?.manager_name))) return null;
-    const dec = pending.changes.map(() => ({ decision: null, reason: '' }));
+    const dec = pending.changes.map(c => (ORG_KEYS.includes(c.field) ? { decision: 'no', reason: 'Viene dall’organigramma: non si scrive più nella scheda', fixed: true } : { decision: null, reason: '' }));
+    const show = (c, side) => { const val = c[`${side}_label`] ?? c[side]; return Array.isArray(val) ? val.join(', ') || '—' : String(val ?? '') || '—'; };
     const box = h('section.hk-card.pm-review');
     const drawReview = () => {
       const n = dec.filter(x => x.decision).length;
       fill(box,
         h('div.row.spread', h('div', h('h2.pm-h', 'Modifiche da approvare'), h('span.muted.small', `inviate il ${itDate(pending.created_at)}`)),
           h('button.btn', { type: 'button', on: { click: () => { dec.forEach(x => { x.decision = 'ok'; }); drawReview(); } } }, 'Accetta tutto')),
-        pending.changes.map((c, i) => h('div.pm-change', { class: dec[i].decision || '' },
+        pending.changes.map((c, i) => h('div.pm-change', { class: dec[i].fixed ? 'pm-obsolete' : dec[i].decision || '' },
           h('span.pm-lbl', c.label),
-          h('span.pm-before', Array.isArray(c.before) ? c.before.join(', ') || '—' : String(c.before ?? '') || '—'),
-          h('span.pm-after', Array.isArray(c.after) ? c.after.join(', ') : String(c.after)),
-          h('div.row', h('button.btn.btn-sm', { type: 'button', class: dec[i].decision === 'ok' ? 'pm-ok' : '', 'aria-pressed': String(dec[i].decision === 'ok'), on: { click: () => { dec[i].decision = 'ok'; drawReview(); } } }, 'Accetta'),
+          h('span.pm-before', show(c, 'before')),
+          h('span.pm-after', show(c, 'after')),
+          dec[i].fixed ? h('span.muted.small', 'Non più modificabile: viene dall’organigramma') : h('div.row', h('button.btn.btn-sm', { type: 'button', class: dec[i].decision === 'ok' ? 'pm-ok' : '', 'aria-pressed': String(dec[i].decision === 'ok'), on: { click: () => { dec[i].decision = 'ok'; drawReview(); } } }, 'Accetta'),
             h('button.btn.btn-sm', { type: 'button', class: dec[i].decision === 'no' ? 'pm-no' : '', 'aria-pressed': String(dec[i].decision === 'no'), on: { click: () => { dec[i].decision = 'no'; drawReview(); } } }, 'Rifiuta'),
             dec[i].decision === 'no' ? h('input.hk-in.pm-reason', { value: dec[i].reason, placeholder: 'Perché? (lo legge la persona)', on: { input: e => { dec[i].reason = e.target.value; } } }) : null))),
         h('div.row.spread', h('span.muted.small', `${n} di ${dec.length} decise · le accettate entrano nel mansionario e valgono per chi ha lo stesso ruolo`),
@@ -166,7 +172,7 @@ async function schedaPage(container, userId) {
     if (n) return h('div.pm-banner.draft', h('span', h('b', n === 1 ? '1 modifica' : `${n} modifiche`), n === 1 ? ' non ancora inviata' : ' non ancora inviate'),
       h('div.row', h('button.btn.btn-sm', { type: 'button', on: { click: () => { draft = {}; keepDraft(); render(); } } }, 'Annulla le modifiche'),
         h('button.btn.btn-sm.btn-primary', { type: 'button', on: { click: send } }, `Invia ${toApprover} per l’approvazione`)));
-    if (blank) return h('div.pm-banner.draft', h('span', h('b', 'La tua scheda è da compilare'), ` · scrivi ruolo, responsabilità e competenze, poi inviala ${toApprover}: dopo l’approvazione entra nel mansionario`));
+    if (blank) return h('div.pm-banner.draft', h('span', h('b', 'La tua scheda è da compilare'), ` · scegli il ruolo dal mansionario, scrivi responsabilità e competenze, poi inviala ${toApprover}`));
     if (req?.status === 'decided' && mine) {
       const ok = req.changes.filter(c => c.decision === 'ok').length, no = req.changes.filter(c => c.decision === 'no');
       return h('div.pm-banner.done', h('span', h('b', `Decise da ${req.decided_by_name || 'il responsabile'}`), ` il ${itDate(req.decided_at)}: ${ok} ${ok === 1 ? 'accettata' : 'accettate'}, ${no.length} ${no.length === 1 ? 'rifiutata' : 'rifiutate'}`,
@@ -183,6 +189,45 @@ async function schedaPage(container, userId) {
     tabs, inbox, page);
   const reviewCard = reviewBox();
 
+  // ── ALM2-141: ruolo dal mansionario, area e responsabile dall'organigramma ──
+  const org = d.org || { in_org: false };
+  const options = d.role_options || [];
+  const labelOf = id => options.find(o => o.id === id)?.label || (role && id === role.id ? role.label || role.title : '');
+  const roleShown = () => ('role_id' in draft ? labelOf(draft.role_id) : role?.label || role?.title || '');
+  // il ruolo provvisorio scritto a mano (non è una voce del mansionario): si vede barrato accanto alla tendina
+  const oldText = role && !d.role_locked && role.title && !options.some(o => o.id === role.id) ? role.title : '';
+  function report(kind) {
+    const who = mine ? 'nella mia scheda' : `nella scheda di ${user.name}`;
+    const body = kind === 'role' ? `Nel mansionario manca il mio ruolo (${user.name}).\nIl mio ruolo è: `
+      : kind === 'noorg' ? `${user.name} non risulta su nessun incarico dell'organigramma di BOSS.\nL'incarico giusto è: `
+      : `Organigramma sbagliato ${who}.\nIn Alma risulta: Ruolo «${roleShown() || '—'}» · Area «${org.area || '—'}» · A chi rispondo «${org.manager?.name || '—'}».\nQuello giusto è: `;
+    openFeedback({ kind: 'procedura', body });
+  }
+  const reportLink = (label, kind) => h('button.cv-lnk.pm-report', { type: 'button', on: { click: () => report(kind) } }, label);
+  function roleFact() {
+    if (d.role_locked) return h('div', h('span', 'Ruolo'), h('b', role.label || role.title || '—'),
+      h('span.pm-src', org.incarico ? `${mine ? 'dal tuo incarico' : 'dall’incarico'} in BOSS «${org.incarico.nome}»` : 'da Alma HR'));
+    if (!(editing.has('who') && canEdit)) return h('div', h('span', 'Ruolo ', mark('role_id')), h('b', roleShown() || 'Da scegliere'),
+      'role_id' in draft && oldText ? h('span.pm-was-old', oldText) : null);
+    const others = Object.keys(draft).some(k => k !== 'role_id');
+    const curId = valOf('role_id');
+    const opt = o => h('option', { value: o.id, selected: o.id === curId }, o.label);
+    const mineArea = options.filter(o => o.my_area), rest = options.filter(o => !o.my_area);
+    const sel = h('select.hk-in.pm-edit#pm-role', { disabled: others, on: { change: e => {
+      if (e.target.value === 'missing') { e.target.value = options.some(o => o.id === curId) ? String(curId) : ''; report('role'); return; }
+      if (!e.target.value) return;
+      for (const sec of [...editing]) if (sec !== 'who') editing.delete(sec); // il cambio di ruolo si invia da solo
+      setDraft('role_id', Number(e.target.value));
+    } } },
+      h('option', { value: '', selected: !options.some(o => o.id === curId) }, 'Scegli dal mansionario'),
+      mineArea.length ? h('optgroup', { label: org.area ? `Della tua area · ${org.area}` : 'Della tua area' }, mineArea.map(opt)) : null,
+      rest.length ? h('optgroup', { label: mineArea.length ? 'Altri ruoli' : 'Ruoli del mansionario' }, rest.map(opt)) : null,
+      h('option', { value: 'missing' }, 'Il mio ruolo non c’è: segnalalo'));
+    return h('div.pm-rolepick', h('label', { for: 'pm-role' }, 'Ruolo ', mark('role_id')), sel,
+      oldText ? [h('span.pm-was-old', oldText), h('span.pm-src', `Prima avevi scritto «${oldText}»: si vede barrato finché non invii.`)] : null,
+      others ? h('span.pm-src', 'Invia prima le altre modifiche: il ruolo si cambia da solo.') : null);
+  }
+
   function render() {
     const textIn = (key, { rows = 0, placeholder = '' } = {}) => (rows
       ? h('textarea.hk-in.pm-edit', { rows, placeholder, on: { change: e => setDraft(key, e.target.value) } }, valOf(key))
@@ -193,14 +238,24 @@ async function schedaPage(container, userId) {
       banner(),
       reviewCard,
       h('section.hk-card.pm-hero',
-        avatar(userById(user.id) || user, 56),
-        h('div.pm-who', h('strong', user.name), h('span', [valOf('title'), valOf('area')].filter(Boolean).join(' · ') || 'Nessun ruolo assegnato')),
-        role ? h('div.pm-facts',
-          fact('Ruolo', 'title', v => v || '—'), fact('Area', 'area', v => v || '—'),
-          fact('A chi rispondo', 'reports_to', v => v || '—'), fact('Persone che coordino', 'coordinates', v => (v ? `Sì · ${v}` : 'No')),
-          h('div', h('span', 'Responsabile in Alma Space'), h('b', d.profile?.manager_name || '—')),
-          h('div', h('span', 'Ruolo nel mansionario'), h('b', { class: rst[1] }, role.status === 'confirmed' && role.confirmed_at ? `Confermato il ${itDate(role.confirmed_at)}` : rst[0]))) : null,
-        role ? editBtn('who') : null),
+        h('div.pm-hero-row',
+          avatar(userById(user.id) || user, 56),
+          h('div.pm-who', h('strong', user.name), h('span', [roleShown(), org.area].filter(Boolean).join(' · ') || (org.in_org ? 'Nessun ruolo assegnato' : 'Fuori dall’organigramma'))),
+          role ? h('div.pm-facts',
+            roleFact(),
+            org.in_org ? [
+              h('div', h('span', 'Area'), h('b', org.area || '—')),
+              h('div', h('span', 'A chi rispondo'), h('b', org.manager?.name || 'Nessuno: è in cima all’organigramma'),
+                org.manager ? h('span.pm-src', org.manager.incarico + (org.vacante ? ` · «${org.vacante}» è vacante` : '')) : null),
+            ] : h('div.pm-noorg',
+              h('b', mine ? 'Non sei ancora su nessun incarico dell’organigramma' : 'Non è ancora su nessun incarico dell’organigramma'),
+              h('span', `Area e «A chi rispondo» arrivano da soli quando HR ${mine ? 'ti mette' : 'la mette'} su un incarico in BOSS. Intanto qui non compaiono.`),
+              reportLink('Segnalalo', 'noorg')),
+            fact('Persone che coordino', 'coordinates', v => (v ? `Sì · ${v}` : 'No')),
+            h('div', h('span', 'Ruolo nel mansionario'), h('b', { class: rst[1] }, role.status === 'confirmed' && role.confirmed_at ? `Confermato il ${itDate(role.confirmed_at)}` : rst[0]))) : null,
+          role ? editBtn('who') : null),
+        role && org.in_org ? h('div.pm-orgline', h('span', icon('lock', { size: 14 }), `${d.role_locked ? 'Ruolo, area e responsabile vengono' : 'Area e responsabile vengono'} dall’organigramma di BOSS: non si cambiano qui`),
+          reportLink('Segnala che è sbagliato', 'wrong')) : null),
       h('div.pm-cols',
         h('div.pm-col',
           role ? [
@@ -224,7 +279,7 @@ async function schedaPage(container, userId) {
             h('section.hk-card',
               h('div.row.spread', h('h2.pm-h', 'Hard skills del ruolo ', mark('hard_skills')), editBtn('hard')),
               editing.has('hard')
-                ? h('textarea.hk-in.pm-edit', { rows: 5, placeholder: 'Una per riga', on: { change: e => setDraft('hard_skills', e.target.value.split('\n').map(x => x.trim()).filter(Boolean)) } }, (valOf('hard_skills') || []).join('\n'))
+                ? skillPicker({ selected: valOf('hard_skills') || [], kind: 'hard', canAdd: d.can_manage_skills, onChange: list => setDraft('hard_skills', list) }) // ALM2-143: dal catalogo
                 : h('div.pm-chips', (valOf('hard_skills') || []).map(x => h('span.pm-chip', x))),
               h('span.muted.small', 'La valutazione annuale è in Alma HR (scala 1–10).')),
             canEdit ? h('p.muted.small', `Ogni riquadro ha «Modifica». Quello che cambi resta segnato «da inviare» finché non lo invii ${toApprover}.`) : null,
@@ -300,6 +355,14 @@ async function obiettiviPage(container, userId) {
   const pillars = h('div');
   const body = h('div');
   const roleHard = (d.role?.hard_skills || []).map(String);
+  // ALM2-143: pilastri dell'Hoshin Kanri dell'anno e responsabilità del ruolo, per le tendine
+  const pillarById = id => (d.pillars || []).find(p => p.id === id) || null;
+  const roleResp = (d.role?.responsibilities || []).map(String).filter(Boolean);
+  const pillarChip = o => {
+    const p = pillarById(o.pillar_id);
+    if (p) return h('span.pm-pchip', { style: { background: `color-mix(in srgb, ${p.color} 16%, white)` } }, h('i', { style: { background: p.color } }), p.name);
+    return h('span.pm-pchip.pm-pchip-todo', 'Pilastro da scegliere');
+  };
   fill(container,
     head(rights.self ? 'I miei obiettivi' : `Obiettivi di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), yearPicker(d, reload), personPicker(userId, '#/strategy/obiettivi'),
       h('a.btn', { href: `/api/pm/export.xlsx?user=${userId}&year=${d.year}`, title: 'Excel con i tre fogli del file HR: Performance Management, Obiettivi, Obiettivi - Summary' }, icon('download', { size: 16 }), 'Scarica nel formato del file HR'),
@@ -349,14 +412,16 @@ async function obiettiviPage(container, userId) {
   // riepilogo per pilastro (il foglio «Obiettivi - Summary» del file HR): riga del pilastro + una riga per KPI (ALM2-120, tavola AV)
   function drawPillars() {
     if (!d.objectives.length) return fill(pillars);
-    const S = pillarSummary(d.objectives, o => achOf(o, hk));
+    // ALM2-143: si raggruppa per i pilastri dell'Hoshin Kanri (nome e colore); i non collegati vanno in «Senza pilastro»
+    const byName = name => (d.pillars || []).find(p => p.name === name);
+    const S = pillarSummary(d.objectives.map(o => ({ ...o, pillar: pillarById(o.pillar_id)?.name || '' })), o => achOf(o, hk));
     const consuntivo = o => {
       if (isHoshin(o) && o.hk_kpi_id && hoshinAchievement(hk, o.hk_kpi_id) !== null) return h('span.muted.small', 'dai progetti Hoshin');
       if (o.actual !== null && o.actual !== undefined) return fmtNum(o.actual);
       if (o.achievement !== null && o.achievement !== undefined) return h('span.muted.small', 'scritto a mano');
       return h('span.pm-miss', 'manca');
     };
-    const dets = new Map(d.objectives.map(o => [o, detailOf(o, hk)]));
+    const dets = new Map(d.objectives.map(o => [o.id, detailOf(o, hk)]));
     const nMeasures = [...dets.values()].reduce((t, x) => t + x.count, 0);
     const nWithAch = [...dets.values()].reduce((t, x) => t + x.measured, 0);
     const bar = a => h('div.pm-achin', h('span.pm-bar', h('i', { style: { width: `${Math.min(100, a)}%` }, class: achCls(a) })), h('span', `${a}%`));
@@ -368,13 +433,13 @@ async function obiettiviPage(container, userId) {
         h('thead', h('tr', ['Pilastro e KPI', 'Peso', 'Target', 'Consuntivo', 'Raggiungimento', 'Contributo al totale'].map(t => h('th', t)))),
         S.rows.map(p => h('tbody',
           h('tr.pm-prow',
-            h('td', h('strong', p.pillar)),
+            h('td', h('strong.pm-pname', byName(p.pillar) ? h('i', { style: { background: byName(p.pillar).color } }) : null, p.pillar)),
             h('td', `${p.weight}%`), h('td'), h('td'),
             h('td', p.achievement === null ? h('span.muted.small', 'nessun KPI misurato')
               : h('div.pm-achrow', bar(p.achievement), h('span.muted.small', `su ${measured(p)} ${measured(p) === 1 ? 'KPI misurato' : 'KPI misurati'}`))),
             h('td', p.points === null ? '—' : `${fmtNum(p.points)} pt`)),
           p.objectives.map(o => {
-            const det = dets.get(o);
+            const det = dets.get(o.id);
             const a = det.achievement;
             if (det.count === 1) {
               return h('tr.pm-krow',
@@ -407,7 +472,7 @@ async function obiettiviPage(container, userId) {
   const save = async (o, body) => { const up = await patch(`/api/pm/objectives/${o.id}`, body); Object.assign(o, up); flash(); };
   // testi descrittivi: alti quanto il loro contenuto, senza barra di scorrimento (ALM2-116, tavola AU)
   const grow = el => { if (!el.offsetParent) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; };
-  const GROW = ['objective', 'kpi', 'formula', 'source', 'frequency', 'target', 'responsibility', 'pillar', 'unit', 'notes', 'obstacles'];
+  const GROW = ['objective', 'kpi', 'formula', 'source', 'frequency', 'target', 'unit', 'notes', 'obstacles'];
   const cell = (o, field, { cls = '', type = 'text', rows = 0, placeholder = '' } = {}) => {
     if (GROW.includes(field)) { rows = 1; cls = cls ? `${cls}.pm-grow` : 'pm-grow'; }
     const attrs = { 'aria-label': field, placeholder, disabled: !can, on: { input: e => grow(e.target), change: async e => {
@@ -489,7 +554,7 @@ async function obiettiviPage(container, userId) {
   };
   const mSource = (o, m, i) => [mcell(o, m, i, 'source', { redraw: true }),
     isHoshin(m) ? h('select.hk-in.small', { disabled: !can, 'aria-label': `KPI di livello 0 della misura ${i + 1}`, on: { change: async e => { await saveM(o, m, i, { hk_kpi_id: e.target.value ? Number(e.target.value) : null }); draw(); } } },
-      h('option', { value: '' }, 'KPI di livello 0…'), d.hk_kpis.map(k => h('option', { value: k.id, selected: k.id === m.hk_kpi_id }, `${k.letter} · ${k.name}`))) : null];
+      h('option', { value: '' }, 'KPI di livello 0…'), [...d.hk_kpis].sort((a, b) => (a.pillar_id === o.pillar_id ? 0 : 1) - (b.pillar_id === o.pillar_id ? 0 : 1)).map(k => h('option', { value: k.id, selected: k.id === m.hk_kpi_id }, `${k.letter} · ${k.name}`))) : null];
   async function addMeasure(o) {
     Object.assign(o, await post(`/api/pm/objectives/${o.id}/measures`, {}));
     mOpen.add(`${o.id}:${measuresOf(o).length - 1}`); flash(); draw();
@@ -566,17 +631,46 @@ async function obiettiviPage(container, userId) {
         h('span.muted.small', det.achievement === null ? 'Nessuna misura ha ancora un consuntivo'
           : `${formula} · media di ${det.measured} ${det.measured === 1 ? 'misura' : 'misure'} su ${det.count}, ${det.written ? 'con i pesi scritti' : 'a parti uguali'}`)) : null);
   }
+  // ALM2-143 · responsabilità principale: una delle 5 del ruolo della persona
+  function respField(o) {
+    const cur = (o.responsibility || '').trim();
+    const before = cur && !roleResp.includes(cur) ? h('small.pm-prima', `Scritto prima: «${cur}» · non è tra le responsabilità del ruolo`) : null;
+    if (!roleResp.length) {
+      return field('Responsabilità principale', h('div.pk-btn.pk-none', rights.self ? 'Il tuo ruolo non ha ancora responsabilità' : 'Il ruolo non ha ancora responsabilità'), before,
+        h('small.muted', rights.self ? [h('a', { href: `#/strategy/scheda/${userId}` }, 'Proponi le 5 responsabilità dalla tua scheda'), ': appena il responsabile le conferma, compaiono qui.']
+          : 'Si scrivono nella scheda della persona (Le mie 5 responsabilità) e le conferma il responsabile.'));
+    }
+    return field('Responsabilità principale',
+      pickMenu({ label: 'Responsabilità principale', options: roleResp.map((r, i) => ({ value: r, label: r, sub: `Responsabilità ${i + 1}` })), value: roleResp.includes(cur) ? cur : null,
+        placeholder: 'Scegli la responsabilità…', warn: Boolean(before), disabled: !can, title: 'Responsabilità principale',
+        onPick: async val => { await save(o, { responsibility: val }); draw(); } }),
+      before, h('small.muted', `Tra le ${roleResp.length} responsabilità del ${rights.self ? 'tuo ' : ''}ruolo${d.role?.title ? ` · ${d.role.title}` : ''} (dal mansionario)`));
+  }
+  // ALM2-143 · pilastro: uno di quelli dell'Hoshin Kanri dell'anno
+  function pillarField(o) {
+    const ps = d.pillars || [];
+    const linked = pillarById(o.pillar_id);
+    const before = !linked && (o.pillar || '').trim() ? h('small.pm-prima', `Scritto prima: «${o.pillar}». Resta qui finché non scegli.`) : null;
+    if (!ps.length) return field('Pilastro', h('div.pk-btn.pk-none', `L’Hoshin Kanri ${d.year} non ha ancora pilastri`), before);
+    return field('Pilastro',
+      pickMenu({ label: 'Pilastro', title: 'Pilastro', options: ps.map(p => ({ value: p.id, label: p.name, sub: p.description, color: p.color })), value: linked?.id ?? null,
+        placeholder: 'Scegli il pilastro…', warn: true, disabled: !can,
+        header: `Hoshin Kanri ${d.year} · ${ps.length === 1 ? '1 pilastro' : `${ps.length} pilastri`}`, footer: 'I pilastri si cambiano in Gestione › Pillar, True North e BU',
+        onPick: async id => { await save(o, { pillar_id: id }); draw(); } }),
+      before);
+  }
   function panel(o) {
     if (!o) return h('aside.pm-panel.pm-panel-empty', h('p.muted', 'Scegli un obiettivo: qui vedi e modifichi le misure, note e competenze.'));
     const approveBlock = !manager ? null : missingTarget(o) ? 'Prima va scritto il target' : null;
     return h('aside.pm-panel', { 'aria-label': 'Dettaglio obiettivo' },
       h('div.row.spread', h('span.hk-eyebrow', 'Obiettivo'), h('button.hk-icon', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => { selId = null; draw(); } } }, icon('x', { size: 16 }))),
       cell(o, 'objective', { cls: 'strong.pm-ptitle', rows: 2 }),
-      h('div.pm-ptwo2', field('Peso sul totale', cell(o, 'weight', { type: 'number', cls: 'center' })), field('Pilastro', cell(o, 'pillar', { placeholder: 'Pilastro' }))),
+      respField(o),
+      pillarField(o),
+      h('div.pm-ptwo2', field('Peso sul totale', cell(o, 'weight', { type: 'number', cls: 'center' }))),
       measuresBlock(o),
       field('Competenze allenate', skillChips(o)),
-      h('details.pm-more', h('summary', 'Responsabilità, note e ostacoli principali'),
-        field('Responsabilità principale', cell(o, 'responsibility', { placeholder: 'Responsabilità principale' })),
+      h('details.pm-more', h('summary', 'Note e ostacoli principali'),
         field('Note', cell(o, 'notes', { rows: 2 })),
         field('Ostacoli principali', cell(o, 'obstacles', { rows: 2 }))),
       h('div.pm-pfoot',
@@ -601,7 +695,7 @@ async function obiettiviPage(container, userId) {
     const only = skillFilter.get();
     const list = only ? d.objectives.filter(o => (o.hard_skills || []).includes(only) || (o.soft_skills || []).includes(only)) : d.objectives;
     const groups = [];
-    for (const o of list) { const g = groups.find(x => x.r === o.responsibility); if (g) g.list.push(o); else groups.push({ r: o.responsibility, p: o.pillar, list: [o] }); }
+    for (const o of list) { const g = groups.find(x => x.r === o.responsibility); if (g) g.list.push(o); else groups.push({ r: o.responsibility, list: [o] }); }
     const sel = d.objectives.find(o => o.id === selId) || null;
     // sotto il nome: il KPI, oppure «N misure» con i pesi; sul telefono anche le misure col loro raggiungimento (tavola E)
     const objSub = o => {
@@ -617,12 +711,13 @@ async function obiettiviPage(container, userId) {
         h('button.btn.btn-sm', { type: 'button', on: { click: () => { skillFilter.set(''); draw(); } } }, icon('x', { size: 14 }), 'Tutti gli obiettivi')) : null,
       h('div.pm-split',
         h('div.hk-gcard.pm-objs.pm-objs4', h('table.hk-grid',
-          h('thead', h('tr', ['Obiettivo', 'Target', 'Peso', 'Raggiungimento'].map(t => h('th', t)))),
+          h('thead', h('tr', ['Obiettivo', 'Pilastro', 'Target', 'Peso', 'Raggiungimento'].map(t => h('th', t)))),
           groups.map(g => h('tbody',
-            h('tr.pm-group', h('td', { colspan: 4 }, h('strong', g.r || 'Senza responsabilità'), g.p ? h('span.pm-chip', g.p) : null)),
+            h('tr.pm-group', h('td', { colspan: 5 }, h('strong', g.r || 'Senza responsabilità'), g.r && !roleResp.includes(g.r.trim()) ? h('span.pm-chip.pm-prima-chip', 'scritto prima') : null)),
             g.list.map(o => h('tr.pm-row', { class: o.id === selId ? 'on' : '', tabindex: 0, 'aria-label': `Apri l’obiettivo ${o.objective}`,
               on: { click: () => open(o), keydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(o); } } } },
               h('td', h('span.pm-oname', o.objective || 'Obiettivo senza nome'), ...objSub(o), o.approved ? h('small.pm-okmark', icon('check', { size: 13 }), 'approvato') : null),
+              h('td', pillarChip(o)),
               h('td', missingTarget(o) ? h('span.pm-missing', 'Manca il target') : measuresOf(o).length > 1 ? h('span.small', `${measuresOf(o).length} target`) : o.target),
               h('td', `${o.weight}%`),
               h('td', achCell(o)))))))),
@@ -781,7 +876,7 @@ async function mansionarioPage(container, roleId) {
       title: input(base.title, { class: 'strong' }), area: input(base.area), reports_to: input(base.reports_to), coordinates: input(base.coordinates ?? 0, { type: 'number', min: 0 }),
       interfaces: input((base.interfaces || []).join(', ')), description: h('textarea.hk-in', { rows: 7 }, base.description || ''),
       resp: [0, 1, 2, 3, 4].map(i => input((base.responsibilities || [])[i] || '', { placeholder: `Responsabilità ${i + 1}` })),
-      hard: h('textarea.hk-in', { rows: 5, placeholder: 'Una per riga' }, (base.hard_skills || []).join('\n')),
+      hard: skillPicker({ selected: base.hard_skills || [], kind: 'hard', canAdd: true }), // ALM2-143: dal catalogo (l'amministratore può aggiungere)
     };
     const sideBySide = (label, proposed, current, editor) => h('div.pm-compare', h('span.pm-lbl', label),
       pr ? h('div.pm-old', h('small', 'Proposta'), h('div', proposed || '—')) : null,
@@ -799,7 +894,7 @@ async function mansionarioPage(container, roleId) {
             await post(`/api/pm/admin/roles/${sel.id}/confirm`, {
               title: f.title.value, area: f.area.value, reports_to: f.reports_to.value, coordinates: Number(f.coordinates.value || 0),
               interfaces: f.interfaces.value.split(',').map(s => s.trim()).filter(Boolean), description: f.description.value,
-              responsibilities: f.resp.map(i => i.value.trim()).filter(Boolean), hard_skills: f.hard.value.split('\n').map(s => s.trim()).filter(Boolean),
+              responsibilities: f.resp.map(i => i.value.trim()).filter(Boolean), hard_skills: f.hard.selected,
             });
             toast('Ruolo confermato: ora è nella scheda di chi lo ha'); mansionarioPage(container, sel.id);
           } } }, 'Conferma e pubblica nel profilo'))),
@@ -810,7 +905,7 @@ async function mansionarioPage(container, roleId) {
         f.resp.map((inp, i) => h('div.pm-resprow', h('span.hk-num', String(i + 1)),
           pr ? h('span.pm-was', { class: (pr.responsibilities || [])[i] === (sel.responsibilities || [])[i] ? 'same' : 'diff' }, (sel.responsibilities || [])[i] ? `In vigore: ${(sel.responsibilities || [])[i]}` : 'Nuova') : null,
           inp))),
-      h('label.hk-fact', h('span', 'Hard skills del ruolo (una per riga)'), f.hard)));
+      h('div.hk-fact', h('span', 'Hard skills del ruolo · dal catalogo delle competenze'), f.hard)));
   }
   drawList();
   drawDetail();

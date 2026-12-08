@@ -4,7 +4,8 @@
 const { HttpError, v } = require('../lib/http');
 const { rateLimit } = require('../lib/security');
 const linear = require('../lib/linear');
-const { sendToLinear, syncFeedback } = require('../lib/feedback');
+const { sendToLinear, syncFeedback, pushAuthorChanges, deviceOf } = require('../lib/feedback');
+const { toBuffer } = require('../lib/media');
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -70,9 +71,109 @@ function registerFeedback(app, { db, notifier }) {
       await sync().catch(err => console.warn('[feedback] Linear non aggiornato', err.message));
     }
     const { rows } = await db.query(
-      `SELECT id, kind, body, page, outcome, outcome_reason, linear_identifier, created_at
-         FROM feedback WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 200`, [req.user.id]);
+      `SELECT f.id, f.kind, f.body, f.page, f.outcome, f.outcome_reason, f.linear_identifier, f.linear_url, f.created_at, f.edited_at, f.withdrawn_at,
+              f.photos_on_ticket, (SELECT count(*)::int FROM feedback_images i WHERE i.feedback_id = f.id) AS images
+         FROM feedback f WHERE f.user_id = $1 ORDER BY f.created_at DESC, f.id DESC LIMIT 200`, [req.user.id]);
     res.json({ feedback: rows });
+  });
+
+  // ── scheda, modifica, ritiro e note (ALM2-144): solo i propri feedback ─────────
+  const own = async (req, q = db) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'Feedback non trovato');
+    const { rows: [f] } = await q.query('SELECT * FROM feedback WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+    if (!f) throw new HttpError(404, 'Feedback non trovato');
+    return f;
+  };
+  // prima di cambiare: rilegge Linear, così non si modifica un feedback che Dante ha appena valutato
+  const fresh = async req => {
+    if (linear.configured()) await sync().catch(err => console.warn('[feedback] Linear non aggiornato', err.message));
+    const f = await own(req);
+    if (f.outcome !== 'da_valutare') throw new HttpError(409, 'Questo feedback è già stato valutato: puoi solo aggiungere una nota');
+    return f;
+  };
+  // porta subito su Linear quello che è cambiato; se non risponde ci pensa il giro dei 15 minuti
+  const push = async id => {
+    if (!linear.configured()) return false;
+    try {
+      await pushAuthorChanges(db, id);
+      const { rows: [f] } = await db.query(
+        `SELECT linear_id IS NOT NULL AND NOT linear_stale AND (outcome <> 'ritirato' OR withdraw_sent)
+                AND NOT EXISTS (SELECT 1 FROM feedback_notes n WHERE n.feedback_id = feedback.id AND n.linear_comment_id IS NULL) AS ok
+           FROM feedback WHERE id = $1`, [id]);
+      return Boolean(f?.ok);
+    } catch (err) {
+      console.warn(`[feedback] ${id} modifiche non mandate a Linear: ${err.message}`);
+      return false;
+    }
+  };
+
+  app.get('/api/feedback/:id', async (req, res) => {
+    const f = await own(req);
+    const { rows: images } = await db.query('SELECT id, name FROM feedback_images WHERE feedback_id = $1 ORDER BY id', [f.id]);
+    const { rows: notes } = await db.query('SELECT id, body, created_at FROM feedback_notes WHERE feedback_id = $1 ORDER BY id', [f.id]);
+    res.json({ feedback: {
+      id: f.id, kind: f.kind, body: f.body, page: f.page, device: deviceOf(f.user_agent), outcome: f.outcome, outcome_reason: f.outcome_reason,
+      linear_identifier: f.linear_identifier, linear_url: f.linear_url, created_at: f.created_at, edited_at: f.edited_at, withdrawn_at: f.withdrawn_at,
+      photos_on_ticket: f.photos_on_ticket, images, notes } });
+  });
+
+  app.get('/api/feedback/:id/images/:img', async (req, res) => {
+    const f = await own(req);
+    const imgId = Number(req.params.img);
+    const { rows: [img] } = Number.isInteger(imgId) ? await db.query('SELECT name, mime, data FROM feedback_images WHERE id = $1 AND feedback_id = $2', [imgId, f.id]) : { rows: [] };
+    if (!img) throw new HttpError(404, 'Foto non trovata');
+    res.set({ 'Content-Type': img.mime, 'Content-Disposition': `inline; filename="${img.name.replace(/"/g, '')}"`, 'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff' });
+    res.send(toBuffer(img.data));
+  });
+
+  // Modifica finché è «Da valutare»: tipo, testo e foto (keep = foto già salvate da tenere, images = nuove)
+  app.patch('/api/feedback/:id', limit, async (req, res) => {
+    const b = req.body || {};
+    const kind = v.oneOf(b.kind, 'tipo', ['tecnico', 'procedura']);
+    if (!kind) throw new HttpError(400, 'Scegli se è un problema tecnico o un suggerimento sulla procedura');
+    const body = v.text(b.body, 'cosa succede', { max: 5000 }) || '';
+    if (body.length < 5) throw new HttpError(400, 'Scrivi in qualche parola cosa succede');
+    if (b.keep !== undefined && !Array.isArray(b.keep)) throw new HttpError(400, 'Le foto non sono valide');
+    const keep = (b.keep || []).map(Number).filter(Number.isInteger);
+    const images = readImages(b.images);
+    const f = await fresh(req);
+    await db.tx(async q => {
+      const { rows: old } = await q.query('SELECT id FROM feedback_images WHERE feedback_id = $1', [f.id]);
+      const kept = old.filter(i => keep.includes(i.id)).map(i => i.id);
+      if (kept.length + images.length > MAX_IMAGES) throw new HttpError(400, `Puoi aggiungere al massimo ${MAX_IMAGES} foto`);
+      await q.query('DELETE FROM feedback_images WHERE feedback_id = $1 AND NOT (id = ANY($2::int[]))', [f.id, kept]);
+      for (const img of images) {
+        await q.query('INSERT INTO feedback_images (feedback_id, name, mime, data) VALUES ($1, $2, $3, $4)', [f.id, img.name, img.mime, img.data]);
+      }
+      await q.query(`UPDATE feedback SET kind = $2, body = $3, edited_at = now(), updated_at = now(), linear_stale = (linear_id IS NOT NULL) WHERE id = $1`,
+        [f.id, kind, body]);
+    });
+    const synced = await push(f.id);
+    res.json({ ok: true, synced, identifier: f.linear_identifier });
+  });
+
+  // Ritira finché è «Da valutare»: esito «ritirato», su Linear commento «Motivo: ritirato dall'autore» e Canceled
+  app.post('/api/feedback/:id/withdraw', async (req, res) => {
+    const reason = (v.text(req.body?.reason, 'motivo', { max: 300 }) || '').replace(/\s+/g, ' ') || null;
+    const f = await fresh(req);
+    await db.query(`UPDATE feedback SET outcome = 'ritirato', outcome_reason = $2, withdrawn_at = now(), notified_outcome = 'ritirato', updated_at = now()
+                     WHERE id = $1`, [f.id, reason]);
+    const synced = await push(f.id);
+    res.json({ ok: true, synced });
+  });
+
+  // Nota dopo la valutazione: commento sull'issue
+  app.post('/api/feedback/:id/notes', async (req, res) => {
+    const body = v.text(req.body?.body, 'nota', { max: 2000 }) || '';
+    if (body.length < 2) throw new HttpError(400, 'Scrivi la nota');
+    const f = await own(req);
+    if (f.outcome === 'da_valutare') throw new HttpError(409, 'Finché non è valutato puoi modificare il feedback');
+    if (f.outcome === 'ritirato' && !f.linear_id) throw new HttpError(409, 'L\'hai ritirato prima che arrivasse a Dante: non c\'è un ticket per la nota');
+    const { rows: [n] } = await db.query('INSERT INTO feedback_notes (feedback_id, body) VALUES ($1, $2) RETURNING id, body, created_at', [f.id, body]);
+    const synced = await push(f.id);
+    res.status(201).json({ note: n, synced });
   });
 
   // esiti da Linear e invii rimandati: ogni 15 minuti (se Linear è collegato)
