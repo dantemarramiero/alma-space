@@ -163,7 +163,8 @@ test('con Linear: issue con etichette e foto, rimandati i non inviati, esito con
     assert.equal(await syncFeedback(db, notifier), 0);
     const first = (await db.query('SELECT linear_identifier FROM feedback ORDER BY id LIMIT 1')).rows[0];
     assert.equal(first.linear_identifier, 'ALM2-41');
-    assert.equal((await db.query('SELECT count(*)::int AS n FROM feedback_images')).rows[0].n, 0); // foto caricata, tolta dal database
+    // foto caricata: resta in Alma per la scheda (ALM2-144) con l'indirizzo su Linear
+    assert.deepEqual((await db.query('SELECT asset_url FROM feedback_images')).rows.map(r => r.asset_url), ['https://uploads.linear.app/asset/foto-schermo.png']);
 
     // nuovo feedback con due foto: issue subito
     const r = await ANNA('POST', '/api/feedback', { kind: 'tecnico', body: 'Il Gantt dà errore quando sposto una attività',
@@ -211,7 +212,10 @@ test('con Linear: issue con etichette e foto, rimandati i non inviati, esito con
     gantt.state = { type: 'completed', name: 'Done' };
     assert.equal(await syncFeedback(db, notifier), 1);
     const got = await notes();
-    assert.deepEqual(got.map(x => x.link), ['/feedback', '/feedback', '/feedback']);
+    // la notifica apre la scheda del feedback (ALM2-144)
+    const ids = (await db.query("SELECT id, linear_identifier FROM feedback WHERE linear_identifier IN ('ALM2-42', 'ALM2-43')")).rows;
+    const idOf = Object.fromEntries(ids.map(r => [r.linear_identifier, r.id]));
+    assert.deepEqual(got.map(x => x.link), [`/feedback/${idOf['ALM2-42']}`, `/feedback/${idOf['ALM2-43']}`, `/feedback/${idOf['ALM2-42']}`]);
     assert.match(got[0].body, /approvato.*ALM2-42/);
     assert.match(got[1].body, /non è stato accolto: c'è già nella ricerca avanzata/);
     assert.match(got[2].body, /risolto.*ALM2-42/);
