@@ -115,7 +115,7 @@ async function hrView(view, week) {
   fill(view, box);
 }
 
-// «chi segue cosa» (amministratori)
+// «chi segue cosa» (amministratori e team HR, ALM2-146)
 function whoCard(d, refresh) {
   const rows = d.types.map(t => ({ ...t }));
   const people = store.users.filter(u => !u.suspended_at).sort((a, b) => a.name.localeCompare(b.name, 'it'));
@@ -136,7 +136,7 @@ function whoCard(d, refresh) {
     try { await put('/api/hr-point/types', { types: rows.filter(t => t.name.trim()).map(t => ({ id: t.id, name: t.name, hr_user_id: t.hr_user_id, minutes: t.minutes, private: t.private, place: t.place || '', active: t.active !== false })) }); toast('Salvato: chi segue cosa'); refresh(); } catch { save.disabled = false; }
   } } }, 'Salva');
   return h('section.cv-card.pad.hp-who-card',
-    h('div.cv-row', h('div.cv-t5.cv-grow', 'Impostazioni · chi segue cosa'), h('span.cv-small.cv-muted', 'solo amministratori')),
+    h('div.cv-row', h('div.cv-t5.cv-grow', 'Impostazioni · chi segue cosa'), h('span.cv-small.cv-muted', 'amministratori e team HR')),
     body,
     h('p.cv-small.cv-muted', 'Gli orari che vede chi prenota sono quelli liberi nel calendario Outlook dell\'incaricato, dentro le sue ore di HR Point. Per gli appuntamenti riservati l\'invito non dice il motivo.'),
     h('div.cv-row', { style: { gap: '8px' } },
