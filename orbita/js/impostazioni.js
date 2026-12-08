@@ -1,6 +1,7 @@
 // Impostazioni uniche di Alma Space (canvas «Alma Space · Impostazioni», approvato da Dante il 19/11/2026):
 // #/impostazioni/<sezione> con panoramica, organigramma e ruoli, utenti, costi AI, privacy e visibilità, registro accessi
-// e azioni, integrazioni, moduli. Solo amministratori; Costi AI anche per chi ha «Costi AI: Tutto».
+// e azioni, integrazioni, moduli. Solo amministratori; Costi AI anche per chi ha «Costi AI: Tutto»; Moduli con il solo
+// HR Point anche per il ruolo «Team HR» (ALM2-146).
 // Pezzi grafici da crm-v2.js (classi cv-*), il resto in css/impostazioni.css (classi imp-*).
 import { h, fill, toast, loading, confirmDialog, fmtDate, fmtDateTime, timeAgo, debounce } from './ui.js';
 import { get, post, put, patch, del, qs } from './api.js';
@@ -34,8 +35,9 @@ export async function renderImpostazioni(view, parts = []) {
   const admin = Boolean(store.me?.is_admin);
   const costsOnly = !admin && store.me?.privacy?.costi_ai === 'all';
   // chi non è amministratore vede i Manuali d'uso (e Costi AI se ha «Costi AI: Tutto»)
-  const visible = SECTIONS.filter(([k]) => admin || k === 'manuali' || (costsOnly && k === 'costi'));
-  const section = visible.some(([k]) => k === parts[1]) ? parts[1] : admin ? 'panoramica' : 'manuali';
+  const hrTeam = !admin && Boolean(store.me?.hr);
+  const visible = SECTIONS.filter(([k]) => admin || k === 'manuali' || (costsOnly && k === 'costi') || (hrTeam && k === 'moduli'));
+  const section = visible.some(([k]) => k === parts[1]) ? parts[1] : admin ? 'panoramica' : hrTeam ? 'moduli' : 'manuali';
   const go = k => { location.hash = `#/impostazioni/${k}`; };
   const nav = h('nav.cv-snav', { 'aria-label': 'Sezioni delle impostazioni' },
     visible.map(([k, l, s2, i]) => h('button', {
@@ -76,7 +78,7 @@ async function panoramica(body, { go }) {
         p.refused_today ? `${p.refused_today} ${p.refused_today === 1 ? 'accesso rifiutato' : 'accessi rifiutati'} oggi` : 'Nessun accesso rifiutato oggi', p.refused_today ? 'rd' : ''),
       tile('integrazioni', 'plug', 'Integrazioni', 'I servizi collegati ad Alma Space. Oggi Microsoft 365: accesso, OneDrive, Outlook, Teams.',
         p.microsoft ? 'Microsoft 365 collegato' : 'Microsoft 365 non configurato', p.microsoft ? 'gr' : 'am'),
-      tile('moduli', 'grid', 'Moduli', 'Le impostazioni proprie di Alma, CRM, Mezzi, Energy e Notifiche.', '5 moduli'),
+      tile('moduli', 'grid', 'Moduli', 'Le impostazioni proprie di Alma, CRM, Mezzi, Energy, HR Point e Notifiche.', '6 moduli'),
       tile('manuali', 'book-open', 'Manuali d\'uso', 'Come si usa Alma CRM, passo per passo. Li vedono tutti, anche chi non è amministratore.', '17 manuali del CRM')));
   void go;
 }
@@ -521,6 +523,12 @@ async function moduli(body) {
   const mod = (href, name, items, moved, tone = 'gr', status = 'attivo') => h('a.cv-card.pad.imp-mod', { href },
     h('div.cv-row', { style: { justifyContent: 'space-between' } }, h('h3.cv-t', name), pill(status, tone)),
     h('ul', items.map(i => h('li', i))), h('div.imp-moved', moved));
+  // HR Point: amministratori e ruolo «Team HR» (ALM2-146); il team HR non amministratore vede solo questo
+  const hrPoint = mod('#/hr-point/hr', 'HR Point', ['Chi segue cosa: un incaricato per ogni tipo di appuntamento', 'Durata, luogo, appuntamenti riservati', 'Le ore di HR Point di ogni incaricato'], 'Gli orari liberi si prendono dal calendario Outlook dell\'incaricato.');
+  if (!store.me?.is_admin) {
+    fill(body, head('moduli', 'Impostazioni dei', 'moduli', 'Per il team HR: le impostazioni di HR Point.'), h('div.imp-grid', hrPoint));
+    return;
+  }
   fill(body,
     head('moduli', 'Impostazioni dei', 'moduli', 'Quello che riguarda un solo modulo. Utenti, permessi, costi AI e collegamenti stanno nelle sezioni comuni.'),
     h('div.imp-grid',
@@ -528,6 +536,7 @@ async function moduli(body) {
       mod('#/crm/impostazioni', 'Alma CRM', ['Radar: segnali e pesi del punteggio', 'Profili BU, fonti, playbook', 'Regole, esiti, concorrenza', 'ASA e caricamento da Zoho'], 'Chi vede il CRM si decide anche in Privacy e visibilità.'),
       mod('#/mezzi/impostazioni', 'Mezzi', ['Categorie dei mezzi e icone', 'Gestori e chi approva le richieste'], 'Chi vede i Mezzi si decide in Privacy e visibilità.'),
       mod('#/energy/parametri', 'Alma Energy', ['Parametri dei tier e del simulatore', 'Screening per provincia'], 'Chi vede Alma Energy si decide in Privacy e visibilità.'),
+      hrPoint,
       mod('#/notifiche/impostazioni', 'Notifiche', ['Le mie notifiche: campanella, telefono, email'], 'Le scelte sono di ogni persona.', 'or', 'per ognuno')));
 }
 

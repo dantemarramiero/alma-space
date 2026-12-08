@@ -6,7 +6,7 @@
 //   (getSchedule con il token di chi prenota) meno gli appuntamenti già presi.
 // - «Prenota» crea l'evento nel calendario di chi prenota con l'incaricato invitato (invito Outlook a tutti e due) e avvisa
 //   l'incaricato nella campanella. Se il punto di ascolto, l'oggetto dell'invito non dice il motivo.
-// - Chi segue cosa: solo gli amministratori. Le proprie ore: l'incaricato (o un amministratore).
+// - Chi segue cosa e le ore dei colleghi: amministratori e ruolo «Team HR» (ALM2-146). Le proprie ore: l'incaricato.
 //   GET  /api/hr-point                          tipi, i miei appuntamenti, se sono HR o amministratore
 //   GET  /api/hr-point/slots?type=&week=        orari della settimana (lunedì) per quel tipo
 //   POST /api/hr-point/bookings                 { type_id, start, teams, note }
@@ -44,7 +44,9 @@ function daySlots(day, hours, minutes, busy, now) {
   return out.sort((a, b) => a.start.localeCompare(b.start));
 }
 
-function registerHrPoint(app, { db, auth, isAdmin, notifier, calFake }) {
+function registerHrPoint(app, { db, auth, isAdmin: isAdminOnly, gov, notifier, calFake }) {
+  // ALM2-146: chi gestisce HR Point = amministratori e chi ha il ruolo «Team HR» (Impostazioni › Organigramma e ruoli)
+  const isAdmin = req => Boolean(isAdminOnly(req)) || Boolean(gov && req?.user?.email && gov.roleOf(req.user.email).key === 'hr');
   const token = async uid => (calFake ? 'fake' : auth.graphToken(uid));
   async function cal(t, method, path, opts = {}) {
     try { return await (calFake ? calFake.graph(t, method, path, opts) : graph(t, method, path, { ...opts, headers: { Prefer: `outlook.timezone="${TIMEZONE}"`, ...(opts.headers || {}) } })); } catch (err) {
@@ -178,7 +180,7 @@ function registerHrPoint(app, { db, auth, isAdmin, notifier, calFake }) {
   });
 
   app.put('/api/hr-point/types', async (req, res) => {
-    if (!isAdmin(req)) throw new HttpError(403, 'Chi segue cosa lo decidono gli amministratori');
+    if (!isAdmin(req)) throw new HttpError(403, 'Chi segue cosa lo decidono gli amministratori e il team HR');
     const list = Array.isArray(req.body?.types) ? req.body.types.slice(0, 40) : null;
     if (!list) throw new HttpError(400, 'Elenco non valido');
     for (const [i, x] of list.entries()) {
@@ -195,7 +197,7 @@ function registerHrPoint(app, { db, auth, isAdmin, notifier, calFake }) {
 
   app.put('/api/hr-point/hours', async (req, res) => {
     const uid = req.body?.user_id ? v.int(req.body.user_id, 'persona', { min: 1 }) : req.user.id;
-    if (uid !== req.user.id && !isAdmin(req)) throw new HttpError(403, 'Le ore di un collega le cambia un amministratore');
+    if (uid !== req.user.id && !isAdmin(req)) throw new HttpError(403, 'Le ore di un collega le cambiano gli amministratori e il team HR');
     if (uid === req.user.id && !isAdmin(req) && !(await isHr(uid))) throw new HttpError(403, 'Le ore di HR Point le mettono gli incaricati HR');
     const list = Array.isArray(req.body?.hours) ? req.body.hours.slice(0, 30) : null;
     if (!list) throw new HttpError(400, 'Elenco non valido');

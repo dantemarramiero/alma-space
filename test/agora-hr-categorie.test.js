@@ -8,7 +8,7 @@ const { createCalendarioFake } = require('../lib/crm-calendario-fake');
 const { daySlots, mondayOf } = require('../routes/hr-point');
 const S = require('../lib/crm-sottocategorie');
 
-let server, base, db, D, A, F, aId, fId;
+let server, base, db, gov, D, A, F, aId, fId;
 const ADMIN = 'direzione@almacis.it';
 const cal = createCalendarioFake();
 const nextMonday = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() + 14); return mondayOf(d.toISOString().slice(0, 10)); };
@@ -27,7 +27,7 @@ const me = async who => { const b = (await who('GET', '/api/me')).body; return b
 
 before(async () => {
   db = await createDb({});
-  ({ app: server } = await createApp(readConfig({ DEV_LOGIN: '1', PORT: '0', ADMIN_EMAILS: ADMIN, API_WRITE_MAX: '2000' }), { db, crmFetchEvents: async () => [], calendarioFake: cal }));
+  ({ app: server, gov } = await createApp(readConfig({ DEV_LOGIN: '1', PORT: '0', ADMIN_EMAILS: ADMIN, API_WRITE_MAX: '2000' }), { db, crmFetchEvents: async () => [], calendarioFake: cal }));
   server = server.listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -134,4 +134,20 @@ test('categorie da Target: anteprima, applica, rinomina anche nei fornitori', as
   await D('POST', '/api/crm/sottocategorie/target?category=materiali&apply=1', null, { raw: Buffer.from('Codice;Descrizione\nM1;Calcestruzzo preconfezionato\n') });
   const gone = (await F('GET', '/api/crm/sottocategorie')).body.categories.find(c => c.key === 'materiali').subs.find(x => x.name === 'Vernici e pitture');
   assert.equal(gone.gone, true);
+});
+
+// ALM2-146: chi segue cosa e le ore dei colleghi anche al ruolo «Team HR», non a tutti
+test('HR Point: il team HR gestisce chi segue cosa come gli amministratori', async () => {
+  const T = as(await login('teamhr.point@almacis.it'));
+  await me(T);
+  assert.equal((await T('GET', '/api/hr-point/hr')).status, 403, 'senza ruolo non è HR');
+  await db.query("INSERT INTO role_assignments (email, role_key) VALUES ('teamhr.point@almacis.it', 'hr')");
+  await gov.reload();
+  assert.equal((await T('GET', '/api/me')).body.hr, true, 'Impostazioni › Moduli mostra HR Point a chi ha hr in /api/me');
+  const hr = await T('GET', '/api/hr-point/hr');
+  assert.equal(hr.status, 200);
+  assert.equal(hr.body.can_admin, true);
+  assert.equal((await T('PUT', '/api/hr-point/types', { types: hr.body.types })).status, 200);
+  assert.equal((await T('PUT', '/api/hr-point/hours', { user_id: aId, hours: [{ weekday: 2, start: '14:00', end: '16:00' }] })).status, 200);
+  assert.equal((await F('PUT', '/api/hr-point/hours', { user_id: aId, hours: [] })).status, 403);
 });
