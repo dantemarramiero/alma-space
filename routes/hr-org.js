@@ -163,6 +163,43 @@ async function computeDerived(db) {
 }
 // Per Alma Strategy: ruolo e responsabile che Alma HR conosce per una persona (vuoto se non li conosce).
 async function derivedFor(db, userId) { return (await computeDerived(db)).get(userId) || {}; }
+
+// La mia scheda (ALM2-141): area, incarico e «a chi rispondo» letti dall'organigramma di BOSS, in sola lettura.
+// Incarico principale come computeDerived; chi non ricopre incarichi usa area e riporto di org_persone.
+// Il responsabile è chi ricopre il primo incarico occupato sopra (i vacanti si saltano e si dicono).
+async function orgFactsFor(db, userId) {
+  const { rows: [u] } = await db.query('SELECT lower(email) AS email FROM users WHERE id = $1', [userId]);
+  const none = { in_org: false, incarico: null, area: null, area_id: null, manager: null, vacante: null };
+  if (!u?.email) return none;
+  const [inc, pers, names] = await Promise.all([
+    db.query(`SELECT i.id, i.nome, i.area_id, a.nome AS area, i.riporta_a_id, lower(i.ricoperto_da) AS email, r.role_id
+                FROM org_incarichi i LEFT JOIN org_aree a ON a.id = i.area_id LEFT JOIN hr_incarico_roles r ON r.incarico_id = i.id WHERE i.attivo`),
+    db.query('SELECT p.incarico_principale_id, p.riporta_a_incarico_id, p.area_id, a.nome AS area FROM org_persone p LEFT JOIN org_aree a ON a.id = p.area_id WHERE p.email = $1', [u.email]),
+    db.query(`SELECT lower(email) AS email, name FROM users WHERE email IS NOT NULL
+              UNION ALL SELECT lower(email), name FROM org_people WHERE email IS NOT NULL
+              UNION ALL SELECT lower(email), trim(nome || ' ' || cognome) FROM hr_people WHERE email IS NOT NULL AND trim(nome || cognome) <> ''`),
+  ]);
+  const p = pers.rows[0] || null;
+  const incBy = new Map(inc.rows.map(i => [i.id, i]));
+  const nameBy = new Map();
+  for (const n of names.rows) if (n.name && !nameBy.has(n.email)) nameBy.set(n.email, n.name);
+  const mine = inc.rows.filter(i => i.email === u.email);
+  const main = mine.find(i => i.id === p?.incarico_principale_id) || mine.find(i => i.role_id) || mine[0] || null;
+  let cur = main ? main.riporta_a_id : p?.riporta_a_incarico_id;
+  let manager = null, vacante = null;
+  const seen = new Set();
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    const up = incBy.get(cur);
+    if (!up) break;
+    if (up.email && up.email !== u.email) { manager = { name: nameBy.get(up.email) || up.email, incarico: up.nome }; break; }
+    if (!up.email && !vacante) vacante = up.nome;
+    cur = up.riporta_a_id;
+  }
+  if (!main && !p?.riporta_a_incarico_id && !p?.area_id) return none;
+  return { in_org: true, incarico: main ? { id: main.id, nome: main.nome } : null, area: main?.area || p?.area || null, area_id: main?.area_id ?? p?.area_id ?? null,
+    manager, vacante: manager ? vacante : null };
+}
 async function syncStrategyProfiles(db) {
   let n = 0;
   for (const [userId, d] of await computeDerived(db)) {
@@ -284,4 +321,4 @@ function registerHrOrg(app, { db, gov }) {
   });
 }
 
-module.exports = { registerHrOrg, snapshot, recordEvents, saveOrgFromBoss, syncStrategyProfiles, derivedFor, orgData };
+module.exports = { registerHrOrg, snapshot, recordEvents, saveOrgFromBoss, syncStrategyProfiles, derivedFor, orgFactsFor, orgData };

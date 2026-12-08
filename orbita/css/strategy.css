@@ -298,7 +298,8 @@ button.hk-kchip.on { cursor: pointer; }
 .pm-subnav a { text-decoration: none; color: inherit; }
 .pm-pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .pm-picker { min-width: 200px; border-color: var(--rule); background: var(--card); }
-.pm-hero { flex-direction: row; align-items: center; gap: 22px; margin-bottom: var(--ap-space-4); flex-wrap: wrap; }
+.pm-hero { margin-bottom: var(--ap-space-4); }
+.pm-hero-row { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .pm-who { display: flex; flex-direction: column; gap: 2px; min-width: 220px; }
 .pm-who strong { font-size: 22px; font-weight: var(--ap-fw-medium); }
 .pm-who span { color: var(--mid); }
@@ -306,6 +307,19 @@ button.hk-kchip.on { cursor: pointer; }
 .pm-facts div { display: flex; flex-direction: column; gap: 2px; }
 .pm-facts span { font-size: var(--ap-fs-xs); color: var(--muted); }
 .pm-facts b { font-weight: var(--ap-fw-medium); }
+/* ALM2-141: dati dall'organigramma in sola lettura, tendina del ruolo, persona senza incarico */
+.pm-hero .pm-facts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pm-facts .pm-src { font-size: 12px; color: var(--muted); }
+.pm-rolepick { display: flex; flex-direction: column; gap: 4px; }
+.pm-rolepick label { font-size: var(--ap-fs-xs); color: var(--muted); }
+.pm-rolepick select { width: 100%; min-width: 0; }
+.pm-noorg { grid-column: span 2; background: var(--bg); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.pm-noorg span { font-size: 13px; color: var(--mid); }
+.pm-noorg .pm-report { align-self: flex-start; }
+.pm-orgline { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--rule); padding-top: 12px; font-size: 13px; color: var(--muted); }
+.pm-orgline > span { display: inline-flex; align-items: center; gap: 8px; }
+.pm-report { min-height: 32px; }
+.pm-change.pm-obsolete { opacity: .6; }
 .pm-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--ap-space-4); align-items: start; }
 .pm-col { display: flex; flex-direction: column; gap: var(--ap-space-4); }
 .pm-skills-wrap { display: flex; flex-direction: column; gap: var(--ap-space-4); }
@@ -383,7 +397,9 @@ td.center { text-align: center; }
 .pm-was.diff { color: var(--amber); }
 @media (max-width: 1100px) {
   .pm-cols, .pm-team, .pm-mans { grid-template-columns: 1fr; }
-  .pm-facts, .pm-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pm-facts, .pm-grid4, .pm-hero .pm-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pm-report { min-height: 44px; }
+  .pm-rolepick, .pm-noorg { grid-column: 1 / -1; }
   .pm-resprow { grid-template-columns: 30px 1fr; }
   .pm-resprow .pm-was { grid-column: 2; }
 }

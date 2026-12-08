@@ -38,9 +38,10 @@ const readDataUrl = file => new Promise((ok, ko) => {
   r.readAsDataURL(file);
 });
 
-export function openFeedback() {
+// ALM2-141: chi la apre può darle già il tipo e il testo (es. «Segnala che è sbagliato» nella scheda di Alma Strategy)
+export function openFeedback({ kind: startKind = 'tecnico', body: startBody = '' } = {}) {
   const page = currentPage();
-  let kind = 'tecnico';
+  let kind = KINDS.some(x => x[0] === startKind) ? startKind : 'tecnico';
   const images = []; // { name, mime, dataUrl }
 
   const hint = h('p.fb-hint');
@@ -59,7 +60,7 @@ export function openFeedback() {
   } } }, kindBtns);
   setKind(kind);
 
-  const text = h('textarea.input', { rows: 5, maxlength: 5000, autofocus: true, placeholder: 'Racconta cosa è successo o cosa cambieresti.' });
+  const text = h('textarea.input', { rows: 5, maxlength: 5000, autofocus: true, placeholder: 'Racconta cosa è successo o cosa cambieresti.' }, startBody);
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, hidden: true });
   const thumbs = h('div.fb-thumbs');
   const attach = h('button.btn.btn-ghost.btn-sm.fb-attach', { type: 'button', on: { click: () => file.click() } },
