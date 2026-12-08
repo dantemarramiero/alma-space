@@ -136,9 +136,10 @@ function feedbackForm({ kind: startKind = 'tecnico', body = '', existing = [], p
   };
 }
 
-export function openFeedback() {
+// ALM2-141: chi la apre può darle già il tipo e il testo (es. «Segnala che è sbagliato» nella scheda di Alma Strategy)
+export function openFeedback({ kind = 'tecnico', body = '' } = {}) {
   const page = currentPage();
-  const form = feedbackForm();
+  const form = feedbackForm({ kind: KINDS.some(x => x[0] === kind) ? kind : 'tecnico', body });
   const send = h('button.btn.btn-primary', { type: 'button', on: { click: submit } }, 'Invia feedback');
   const m = modal({
     title: h('div.fb-head', h('h2', 'Feedback su Alma Space'),

@@ -105,6 +105,12 @@ const scores = (val, field) => {
   }
   return out;
 };
+// ALM2-141 · ruoli che si scelgono nella scheda: quelli del mansionario (Alma HR) e i confermati, mai le schede vuote
+const roleLabel = r => (r.hr_family ? (r.hr_level ? `${r.hr_name || r.title} · ${r.hr_level}` : (r.hr_name || r.title)) : r.title);
+const PICKABLE = "merged_into IS NULL AND (hr_family IS NOT NULL OR (status = 'confirmed' AND title <> ''))";
+// campi che la scheda non fa più scrivere (ALM2-141): vengono dall'organigramma o dal mansionario
+const ORG_FIELDS = new Set(['title', 'area', 'reports_to']);
+
 const ROLE_FIELDS = {
   title: (x, f) => v.text(x ?? '', f, { max: 120 }) ?? '', area: (x, f) => v.text(x ?? '', f, { max: 120 }) ?? '', reports_to: (x, f) => v.text(x ?? '', f, { max: 120 }) ?? '',
   interfaces: (x, f) => textArr(x, f, { max: 20, len: 200 }), coordinates: (x, f) => v.int(x, f, { min: 0, max: 999 }),
@@ -169,6 +175,15 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const r = await rights(req, userId);
     if (!r.see) throw new HttpError(403, 'Puoi vedere solo la tua scheda e quella delle persone sotto di te');
     // chi apre la propria scheda senza un ruolo riceve una scheda vuota tutta sua, da compilare e mandare in approvazione
+    // ALM2-141: ruolo e responsabile che l'organigramma conosce valgono subito, senza aspettare la sincronizzazione della notte
+    const hrOrg = require('./hr-org');
+    const derived = await hrOrg.derivedFor(db, userId);
+    if (derived.role_id || derived.manager_id) {
+      await db.query(`INSERT INTO pm_profiles (user_id, role_id, manager_id) VALUES ($1, $2, $3)
+                      ON CONFLICT (user_id) DO UPDATE SET role_id = COALESCE($2, pm_profiles.role_id), manager_id = COALESCE($3, pm_profiles.manager_id)
+                      WHERE pm_profiles.role_id IS DISTINCT FROM COALESCE($2, pm_profiles.role_id) OR pm_profiles.manager_id IS DISTINCT FROM COALESCE($3, pm_profiles.manager_id)`,
+      [userId, derived.role_id || null, derived.manager_id || null]);
+    }
     if (r.self) await ensureOwnRole(userId);
     const year = yearOf(req.query.year);
     const soft = await softNames();
@@ -184,21 +199,30 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     ]);
     if (!user) throw new HttpError(404, 'Persona non trovata');
     const role = profile?.role_id ? (await db.query('SELECT * FROM pm_roles WHERE id = $1', [profile.role_id])).rows[0] : null;
+    if (role) role.label = roleLabel(role);
+    // ALM2-141: area e responsabile dall'organigramma; il ruolo si sceglie dal mansionario (o viene dall'incarico)
+    const org = await hrOrg.orgFactsFor(db, userId);
+    const roleLocked = Boolean(derived.role_id);
+    let roleOptions = [];
+    if (r.self && !roleLocked) {
+      const { rows } = await db.query(`SELECT r.id, r.title, r.hr_name, r.hr_level, r.hr_family,
+          EXISTS (SELECT 1 FROM hr_incarico_roles x JOIN org_incarichi i ON i.id = x.incarico_id WHERE x.role_id = r.id AND i.attivo AND i.area_id = $1) AS my_area
+        FROM pm_roles r WHERE ${PICKABLE}`, [org.area_id]);
+      roleOptions = rows.map(x => ({ id: x.id, label: roleLabel(x), my_area: x.my_area })).sort((a, b) => (b.my_area - a.my_area) || a.label.localeCompare(b.label, 'it'));
+    }
     // ultima richiesta di modifica della scheda (in attesa, o l'ultima decisa)
     const { rows: [request] } = await db.query(
       `SELECT cr.*, a.name AS approver_name, d.name AS decided_by_name FROM pm_change_requests cr
          LEFT JOIN users a ON a.id = cr.approver_id LEFT JOIN users d ON d.id = cr.decided_by
         WHERE cr.user_id = $1 AND cr.status <> 'withdrawn' ORDER BY cr.created_at DESC LIMIT 1`, [userId]);
     res.json({ year, current: CURRENT(), years: await yearsFor(userId), closed: year < CURRENT(), user, profile: profile || null, role, objectives, review: review || { status: 'self', self_scores: {}, manager_scores: {} },
-      soft_skills: soft, hard_catalog: hardCatalog, can_manage_skills: canManageSkills(req), pillars, hk_kpis: kpis, rights: r, request: request || null });
+      soft_skills: soft, hard_catalog: hardCatalog, can_manage_skills: canManageSkills(req), pillars, hk_kpis: kpis, rights: r, request: request || null, org, role_locked: roleLocked, role_options: roleOptions });
   });
 
   // ── modifiche della scheda, approvate dal responsabile ─────────────────────────────────────────
   // Campi del ruolo che la persona può cambiare: «resp» è una delle 5 responsabilità (index 0..4).
   const CHANGE_FIELDS = {
-    title: { label: 'Ruolo', clean: (x, f) => v.text(String(x ?? ''), f, { max: 120 }) ?? '' },
-    area: { label: 'Area', clean: (x, f) => v.text(String(x ?? ''), f, { max: 120 }) ?? '' },
-    reports_to: { label: 'A chi rispondo', clean: (x, f) => v.text(String(x ?? ''), f, { max: 120 }) ?? '' },
+    role_id: { label: 'Ruolo', clean: (x, f) => v.int(x, f, { min: 1 }) }, // ALM2-141: un ruolo del mansionario, non un testo
     coordinates: { label: 'Persone che coordino', clean: (x, f) => v.int(x, f, { min: 0, max: 999 }) },
     interfaces: { label: 'Con chi mi interfaccio', clean: (x, f) => textArr(x, f, { max: 20, len: 200 }) },
     description: { label: 'Io sono responsabile di…', clean: (x, f) => v.text(String(x ?? ''), f, { max: 4000 }) ?? '' },
@@ -221,7 +245,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
         [userId, c.year || YEAR, m.n, ...keys.map(k => dbVal(k, o[k]))]);
     }
   }
-  const currentValue = (role, c) => (c.field === 'resp' ? (role.responsibilities || [])[c.index] || '' : role[c.field] ?? '');
+  const currentValue = (role, c) => (c.field === 'resp' ? (role.responsibilities || [])[c.index] || '' : c.field === 'role_id' ? role.id : role[c.field] ?? '');
   const notify = (userIds, actorId, body, link) => notifier?.notify({ userIds, actorId, kind: 'strategy', body, link }).catch(() => {});
 
   // la persona invia le sue modifiche (sostituiscono una richiesta ancora in attesa)
@@ -231,7 +255,10 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const { rows: [role] } = await db.query('SELECT * FROM pm_roles WHERE id = $1', [p.role_id]);
     const list = Array.isArray(req.body?.changes) ? req.body.changes : [];
     if (!list.length || list.length > 30) throw new HttpError(400, 'Nessuna modifica da inviare');
-    const changes = list.map(ch => {
+    if (list.some(ch => ORG_FIELDS.has(ch?.field))) throw new HttpError(400, 'Ruolo, area e «a chi rispondo» vengono dall’organigramma: non si scrivono nella scheda');
+    if (list.some(ch => ch?.field === 'role_id') && list.length > 1) throw new HttpError(400, 'Invia il cambio di ruolo da solo: le responsabilità del ruolo nuovo si vedono dopo l’approvazione');
+    const changes = [];
+    for (const ch of list) {
       const def = CHANGE_FIELDS[ch?.field];
       if (!def) throw new HttpError(400, 'Campo non modificabile');
       const c = { field: ch.field, label: def.label };
@@ -240,10 +267,17 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       c.before = currentValue(role, c);
       c.decision = null;
       c.reason = '';
-      return c;
-    }).filter(c => JSON.stringify(c.after) !== JSON.stringify(c.before));
-    // ALM2-143: le hard skills proposte vengono dal catalogo (quelle già nel ruolo restano)
-    for (const c of changes) if (c.field === 'hard_skills') c.after = await PS.resolve(db, 'hard', c.after, { keep: role.hard_skills || [], addMissing: canManageSkills(req), userId: req.user.id, label: 'hard skills' });
+      if (c.field === 'role_id' && c.after !== c.before) {
+        if ((await require('./hr-org').derivedFor(db, req.user.id)).role_id) throw new HttpError(400, 'Il ruolo viene dal tuo incarico in BOSS: si cambia in Alma HR');
+        const { rows: [to] } = await db.query(`SELECT * FROM pm_roles WHERE id = $1 AND ${PICKABLE}`, [c.after]);
+        if (!to) throw new HttpError(400, 'Scegli un ruolo del mansionario');
+        c.before_label = role.title ? roleLabel(role) : '';
+        c.after_label = roleLabel(to);
+      }
+      // ALM2-143: le hard skills proposte vengono dal catalogo (quelle già nel ruolo restano)
+      if (c.field === 'hard_skills') c.after = await PS.resolve(db, 'hard', c.after, { keep: role.hard_skills || [], addMissing: canManageSkills(req), userId: req.user.id, label: 'hard skills' });
+      if (JSON.stringify(c.after) !== JSON.stringify(c.before)) changes.push(c);
+    }
     if (!changes.length) throw new HttpError(400, 'Le modifiche sono uguali alla versione in vigore');
     await db.query("UPDATE pm_change_requests SET status = 'withdrawn' WHERE user_id = $1 AND status = 'pending'", [req.user.id]);
     const { rows: [r] } = await db.query(
@@ -288,9 +322,16 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     });
     // modifiche agli obiettivi (la proposta di Alma che allinea la scheda al file HR): vanno sugli obiettivi, non sul ruolo
     const isObj = c => c.field === 'obj' || c.field === 'obj_new';
-    const roleChanges = changes.filter(c => !isObj(c));
+    // ALM2-141: le righe scritte a mano su ruolo, area e «a chi rispondo» non si applicano più; il cambio di ruolo sposta la persona
+    const roleChanges = changes.filter(c => !isObj(c) && !ORG_FIELDS.has(c.field) && c.field !== 'role_id');
+    const roleMove = changes.find(c => c.field === 'role_id' && c.decision === 'ok');
     await db.tx(async q => {
       for (const c of changes.filter(x => x.decision === 'ok' && isObj(x))) await applyObjectiveChange(q, cr.user_id, c);
+      if (roleMove) {
+        const { rows: [to] } = await q.query(`SELECT id FROM pm_roles WHERE id = $1 AND ${PICKABLE}`, [roleMove.after]);
+        if (!to) throw new HttpError(400, 'Il ruolo scelto non è più nel mansionario: rifiutalo');
+        await q.query('UPDATE pm_profiles SET role_id = $2 WHERE user_id = $1', [cr.user_id, to.id]);
+      }
       const { rows: [role] } = roleChanges.length ? await q.query('SELECT * FROM pm_roles WHERE id = $1 FOR UPDATE', [cr.role_id]) : { rows: [] };
       if (role) {
         const next = { responsibilities: [...(role.responsibilities || [])] };

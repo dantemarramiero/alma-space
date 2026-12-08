@@ -203,6 +203,35 @@ test('Strategy: le proposte sulle schede HR vanno al team HR; ruolo e responsabi
   assert.match(put.body.error, /Alma HR/);
 });
 
+test('ALM2-141: la scheda di Strategy legge area, incarico e responsabile dall\'organigramma', async () => {
+  await login('eva.neri@almacis.it');
+  const eva = (await api('eva.neri@almacis.it', 'GET', '/api/pm/person')).body;
+  assert.equal(eva.org.in_org, true);
+  assert.equal(eva.org.area, 'Reti BP/MP');
+  assert.equal(eva.org.incarico.nome, 'Capo zona Lazio');
+  assert.equal(eva.org.manager.name, 'Luca Verdi');
+  assert.equal(eva.org.manager.incarico, 'Resp. Area Metano MP');
+  assert.equal(eva.org.vacante, null);
+  assert.equal(eva.role_locked, true, 'il ruolo viene dall\'incarico');
+  assert.deepEqual(eva.role_options, []);
+  const other = (await api(HRP, 'GET', '/api/hr/incarichi')).body.roles.find(r => r.id !== eva.role.id);
+  const locked = await api('eva.neri@almacis.it', 'POST', '/api/pm/requests', { changes: [{ field: 'role_id', after: other.id }] });
+  assert.equal(locked.status, 400);
+  assert.match(locked.body.error, /incarico/);
+  assert.equal((await api('eva.neri@almacis.it', 'POST', '/api/pm/requests', { changes: [{ field: 'area', after: 'Reti' }] })).status, 400);
+  // Anna ha lasciato la Toscana: niente incarico, la scheda lo dice
+  const anna = (await api(ANNA, 'GET', '/api/pm/person')).body;
+  assert.equal(anna.org.in_org, false);
+  // sotto un incarico vacante: si sale al primo occupato e si dice quale è vacante
+  const { rows: [puglia] } = await db.query("SELECT id, area_id FROM org_incarichi WHERE nome = 'Capo zona Puglia'");
+  await db.query("INSERT INTO org_incarichi (nome, area_id, riporta_a_id, ricoperto_da) VALUES ('Operaio Puglia', $1, $2, $3)", [puglia.area_id, puglia.id, ANNA]);
+  const anna2 = (await api(ANNA, 'GET', '/api/pm/person')).body;
+  assert.equal(anna2.org.incarico.nome, 'Operaio Puglia');
+  assert.equal(anna2.org.manager.name, 'Luca Verdi');
+  assert.equal(anna2.org.vacante, 'Capo zona Puglia');
+  await db.query("DELETE FROM org_incarichi WHERE nome = 'Operaio Puglia'");
+});
+
 test('ambito: funzioni, Business Unit o una sola area su mappatura, costo, organigramma e impatto', async () => {
   const aree = (await api(LUCA, 'GET', '/api/hr/aree')).body.aree;
   const reti = aree.find(a => a.nome === 'Reti BP/MP');

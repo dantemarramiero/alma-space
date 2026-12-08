@@ -132,10 +132,12 @@ test('scheda modificabile: la persona invia, il responsabile decide modifica per
   // senza modifiche vere niente richiesta
   assert.equal((await L('POST', '/api/pm/requests', { changes: [{ field: 'title', after: 'Sistemista' }] })).status, 400);
   assert.equal((await L('POST', '/api/pm/requests', { changes: [{ field: 'stipendio', after: 'x' }] })).status, 400);
+  // ALM2-141: ruolo, area e «a chi rispondo» non si scrivono più nella scheda
+  for (const field of ['title', 'area', 'reports_to']) assert.equal((await L('POST', '/api/pm/requests', { changes: [{ field, after: 'Capo sistemista' }] })).status, 400, field);
   const sent = await L('POST', '/api/pm/requests', { changes: [
     { field: 'description', after: 'Gestisco server, rete e backup.' },
     { field: 'resp', index: 1, after: 'Backup e ripristino' },
-    { field: 'title', after: 'Capo sistemista' },
+    { field: 'resp', index: 0, after: 'Solo server' },
   ] });
   assert.equal(sent.status, 201);
   // la scheda mostra ancora la versione in vigore, con la richiesta in attesa
@@ -148,13 +150,13 @@ test('scheda modificabile: la persona invia, il responsabile decide modifica per
   const stranger = as(await login('marco.neri@almacis.it'));
   assert.equal((await stranger('POST', `/api/pm/requests/${sent.body.id}/decide`, { decisions: [] })).status, 403);
   assert.equal((await D('POST', `/api/pm/requests/${sent.body.id}/decide`, { decisions: [{ decision: 'ok' }] })).status, 400); // vanno decise tutte
-  assert.equal((await D('POST', `/api/pm/requests/${sent.body.id}/decide`, { decisions: [{ decision: 'ok' }, { decision: 'ok' }, { decision: 'no', reason: 'Il titolo resta Sistemista' }] })).status, 200);
+  assert.equal((await D('POST', `/api/pm/requests/${sent.body.id}/decide`, { decisions: [{ decision: 'ok' }, { decision: 'ok' }, { decision: 'no', reason: 'La prima resta Server' }] })).status, 200);
   luca = (await L('GET', '/api/pm/person')).body;
   assert.equal(luca.role.description, 'Gestisco server, rete e backup.');
   assert.deepEqual(luca.role.responsibilities, ['Server', 'Backup e ripristino']);
   assert.equal(luca.role.title, 'Sistemista');
   assert.equal(luca.request.status, 'decided');
-  assert.equal(luca.request.changes[2].reason, 'Il titolo resta Sistemista');
+  assert.equal(luca.request.changes[2].reason, 'La prima resta Server');
   const notes = (await L('GET', '/api/notifications')).body;
   assert.ok(JSON.stringify(notes).includes('ha deciso le modifiche alla tua scheda'));
   // una nuova richiesta si può ritirare
@@ -231,15 +233,61 @@ test('chi non ha un ruolo trova la sua scheda vuota, la compila e la manda in ap
   assert.equal((await N('GET', '/api/pm/person')).body.role.id, first.role.id);
   // le schede vuote non compaiono nel mansionario
   assert.ok(!(await X('GET', '/api/pm/admin/roles')).body.some(r => r.id === first.role.id));
-  const sent = await N('POST', '/api/pm/requests', { changes: [{ field: 'title', after: 'Project manager' }, { field: 'resp', index: 0, after: 'Consegnare le commesse in tempo' }] });
+  // il titolo non si scrive più (ALM2-141): la scheda vuota scrive responsabilità, il ruolo si sceglie dal mansionario
+  assert.equal((await N('POST', '/api/pm/requests', { changes: [{ field: 'title', after: 'Project manager' }] })).status, 400);
+  const sent = await N('POST', '/api/pm/requests', { changes: [{ field: 'resp', index: 0, after: 'Consegnare le commesse in tempo' }] });
   assert.equal(sent.status, 201);
   // senza responsabile la decide un amministratore
   const pending = (await X('GET', '/api/pm/requests')).body.find(r => r.user_id === nId);
   assert.ok(pending);
-  assert.equal((await X('POST', `/api/pm/requests/${pending.id}/decide`, { decisions: [{ decision: 'ok' }, { decision: 'ok' }] })).status, 200);
+  assert.equal((await X('POST', `/api/pm/requests/${pending.id}/decide`, { decisions: [{ decision: 'ok' }] })).status, 200);
   const after = (await N('GET', '/api/pm/person')).body.role;
-  assert.equal(after.title, 'Project manager');
   assert.deepEqual(after.responsibilities, ['Consegnare le commesse in tempo']);
   assert.equal(after.status, 'confirmed');
-  assert.ok((await X('GET', '/api/pm/admin/roles')).body.some(r => r.id === first.role.id));
+});
+
+test('ALM2-141: il ruolo si sceglie dal mansionario, da solo, e sposta la persona senza creare ruoli', async () => {
+  const P = as(await login('pia.rossi@almacis.it'));
+  const pId = (await P('GET', '/api/me')).body.id;
+  const own = (await P('GET', '/api/pm/person')).body;
+  assert.equal(own.org.in_org, false, 'non è su nessun incarico: la scheda lo dice');
+  assert.equal(own.role_locked, false);
+  // un ruolo confermato del mansionario compare nella tendina; una scheda vuota o in revisione no
+  const pm = (await X('POST', '/api/pm/admin/roles', { title: 'Project manager', description: 'Seguo le commesse.', responsibilities: ['Tempi', 'Costi'] })).body;
+  assert.equal((await X('POST', `/api/pm/admin/roles/${pm.id}/confirm`, {})).status, 200);
+  const cio = (await X('POST', '/api/pm/admin/roles', { title: 'Ruolo in prova' })).body; // non confermato
+  const person = (await P('GET', '/api/pm/person')).body;
+  assert.ok(person.role_options.some(o => o.id === pm.id && o.label === 'Project manager'));
+  assert.ok(!person.role_options.some(o => o.id === own.role.id), 'la propria scheda vuota non è una voce');
+  assert.ok(!person.role_options.some(o => o.id === cio.id), 'un ruolo non confermato non si sceglie');
+  // non si sceglie un ruolo fuori dal mansionario né insieme ad altre modifiche
+  assert.equal((await P('POST', '/api/pm/requests', { changes: [{ field: 'role_id', after: cio.id }] })).status, 400);
+  assert.equal((await P('POST', '/api/pm/requests', { changes: [{ field: 'role_id', after: pm.id }, { field: 'resp', index: 0, after: 'x' }] })).status, 400);
+  const roles = (await db.query('SELECT count(*)::int AS n FROM pm_roles')).rows[0].n;
+  const sent = await P('POST', '/api/pm/requests', { changes: [{ field: 'role_id', after: pm.id }] });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.body.changes[0].after_label, 'Project manager');
+  // nella scheda resta la versione di oggi finché non si decide
+  assert.equal((await P('GET', '/api/pm/person')).body.role.id, own.role.id);
+  const pending = (await X('GET', '/api/pm/requests')).body.find(r => r.user_id === pId);
+  assert.equal((await X('POST', `/api/pm/requests/${pending.id}/decide`, { decisions: [{ decision: 'ok' }] })).status, 200);
+  const now = (await P('GET', '/api/pm/person')).body.role;
+  assert.equal(now.id, pm.id);
+  assert.deepEqual(now.responsibilities, ['Tempi', 'Costi'], 'la scheda prende responsabilità del ruolo scelto');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM pm_roles')).rows[0].n, roles, 'nessun ruolo nuovo');
+});
+
+test('ALM2-141: le vecchie richieste con ruolo, area o «a chi rispondo» scritti a mano non si applicano più', async () => {
+  const Q = as(await login('quinto.bruni@almacis.it'));
+  const qId = (await Q('GET', '/api/me')).body.id;
+  const own = (await Q('GET', '/api/pm/person')).body.role;
+  await db.query(`INSERT INTO pm_change_requests (user_id, role_id, changes) VALUES ($1, $2, $3)`, [qId, own.id, JSON.stringify([
+    { field: 'area', label: 'Area', before: '', after: 'UT', decision: null, reason: '' },
+    { field: 'description', label: 'Io sono responsabile di…', before: '', after: 'Progetti', decision: null, reason: '' },
+  ])]);
+  const pending = (await X('GET', '/api/pm/requests')).body.find(r => r.user_id === qId);
+  assert.equal((await X('POST', `/api/pm/requests/${pending.id}/decide`, { decisions: [{ decision: 'ok' }, { decision: 'ok' }] })).status, 200);
+  const role = (await Q('GET', '/api/pm/person')).body.role;
+  assert.equal(role.area, '', 'l\'area scritta a mano non entra');
+  assert.equal(role.description, 'Progetti');
 });

@@ -9,6 +9,7 @@ import { store, userById } from './store.js';
 import { icon } from './icons.js';
 import { VERSI, parseTarget, targetOf, computedAchievement, achievementOf, pillarSummary } from './pm-calc.js';
 import { pickMenu, skillPicker } from './pm-pick.js';
+import { openFeedback } from './feedback.js';
 
 // ALM2-120 · anno scelto: resta lo stesso passando tra Obiettivi, Scheda e Dashboard team (vuoto = anno in corso)
 const YEAR_KEY = 'alma.pmYear';
@@ -32,6 +33,7 @@ const flash = () => {
 };
 const REVIEW = { self: ['Autovalutazione da fare', 'warn'], manager: ['Valutazione del responsabile in corso', 'info'], closed: ['Valutazione chiusa', 'ok'] };
 const ROLE_ST = { missing: ['Ruolo da compilare', 'muted'], review: ['Proposta in revisione', 'warn'], confirmed: ['Ruolo confermato', 'ok'] };
+const ORG_KEYS = ['title', 'area', 'reports_to']; // ALM2-141: dall'organigramma e dal mansionario, non dalla scheda
 const itDate = iso => (iso ? new Date(iso).toLocaleDateString('it-IT') : '');
 const notAdmin = c => fill(c, head('Riservato'), h('div.card.empty', 'Questa pagina è riservata agli amministratori.'));
 
@@ -98,13 +100,14 @@ async function schedaPage(container, userId) {
   const DRAFT_KEY = `alma.pmDraft.${userId}`;
   let draft = {};
   try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { draft = {}; }
+  for (const k of ORG_KEYS) delete draft[k]; // ALM2-141: ruolo, area e «a chi rispondo» non si scrivono più
   const keepDraft = () => { try { if (Object.keys(draft).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else localStorage.removeItem(DRAFT_KEY); } catch { /* niente */ } };
   const req = d.request;
   const pending = req?.status === 'pending' ? req : null;
   const canEdit = mine && role && !pending;
   const pendingKey = c => (c.field === 'resp' ? `resp:${c.index}` : c.field);
   const pendingSet = new Set((pending?.changes || []).map(pendingKey));
-  const cur = key => (key.startsWith('resp:') ? (role.responsibilities || [])[Number(key.slice(5))] || '' : role[key] ?? '');
+  const cur = key => (key.startsWith('resp:') ? (role.responsibilities || [])[Number(key.slice(5))] || '' : key === 'role_id' ? role.id : role[key] ?? '');
   const valOf = key => (key in draft ? draft[key] : cur(key));
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
   const setDraft = (key, val) => { if (same(val, cur(key))) delete draft[key]; else draft[key] = val; keepDraft(); render(); };
@@ -114,7 +117,8 @@ async function schedaPage(container, userId) {
   // segno accanto a un valore: «da inviare» (bozza), «in approvazione» (inviata)
   const mark = key => (key in draft ? h('span.pm-mark.draft', 'da inviare') : pendingSet.has(key) ? h('span.pm-mark.wait', 'in approvazione') : null);
   const was = key => (key in draft && cur(key) ? h('span.pm-was-old', Array.isArray(cur(key)) ? cur(key).join(', ') : String(cur(key))) : null);
-  const editBtn = sec => (canEdit ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { editing.has(sec) ? editing.delete(sec) : editing.add(sec); render(); } } }, icon('pencil', { size: 14 }), editing.has(sec) ? 'Fatto' : 'Modifica') : null);
+  // il cambio di ruolo si invia da solo: finché è in bozza gli altri riquadri non si modificano
+  const editBtn = sec => (canEdit && (sec === 'who' || !('role_id' in draft)) ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { editing.has(sec) ? editing.delete(sec) : editing.add(sec); render(); } } }, icon('pencil', { size: 14 }), editing.has(sec) ? 'Fatto' : 'Modifica') : null);
   const toApprover = d.profile?.manager_name ? `a ${d.profile.manager_name}` : 'all’amministratore';
 
   async function send() {
@@ -128,18 +132,19 @@ async function schedaPage(container, userId) {
   function reviewBox() {
     // sulla propria scheda decide solo un amministratore senza responsabile (altrimenti nessuno potrebbe)
     if (!pending || !(rights.manager || rights.admin) || (mine && !(rights.admin && !d.profile?.manager_name))) return null;
-    const dec = pending.changes.map(() => ({ decision: null, reason: '' }));
+    const dec = pending.changes.map(c => (ORG_KEYS.includes(c.field) ? { decision: 'no', reason: 'Viene dall’organigramma: non si scrive più nella scheda', fixed: true } : { decision: null, reason: '' }));
+    const show = (c, side) => { const val = c[`${side}_label`] ?? c[side]; return Array.isArray(val) ? val.join(', ') || '—' : String(val ?? '') || '—'; };
     const box = h('section.hk-card.pm-review');
     const drawReview = () => {
       const n = dec.filter(x => x.decision).length;
       fill(box,
         h('div.row.spread', h('div', h('h2.pm-h', 'Modifiche da approvare'), h('span.muted.small', `inviate il ${itDate(pending.created_at)}`)),
           h('button.btn', { type: 'button', on: { click: () => { dec.forEach(x => { x.decision = 'ok'; }); drawReview(); } } }, 'Accetta tutto')),
-        pending.changes.map((c, i) => h('div.pm-change', { class: dec[i].decision || '' },
+        pending.changes.map((c, i) => h('div.pm-change', { class: dec[i].fixed ? 'pm-obsolete' : dec[i].decision || '' },
           h('span.pm-lbl', c.label),
-          h('span.pm-before', Array.isArray(c.before) ? c.before.join(', ') || '—' : String(c.before ?? '') || '—'),
-          h('span.pm-after', Array.isArray(c.after) ? c.after.join(', ') : String(c.after)),
-          h('div.row', h('button.btn.btn-sm', { type: 'button', class: dec[i].decision === 'ok' ? 'pm-ok' : '', 'aria-pressed': String(dec[i].decision === 'ok'), on: { click: () => { dec[i].decision = 'ok'; drawReview(); } } }, 'Accetta'),
+          h('span.pm-before', show(c, 'before')),
+          h('span.pm-after', show(c, 'after')),
+          dec[i].fixed ? h('span.muted.small', 'Non più modificabile: viene dall’organigramma') : h('div.row', h('button.btn.btn-sm', { type: 'button', class: dec[i].decision === 'ok' ? 'pm-ok' : '', 'aria-pressed': String(dec[i].decision === 'ok'), on: { click: () => { dec[i].decision = 'ok'; drawReview(); } } }, 'Accetta'),
             h('button.btn.btn-sm', { type: 'button', class: dec[i].decision === 'no' ? 'pm-no' : '', 'aria-pressed': String(dec[i].decision === 'no'), on: { click: () => { dec[i].decision = 'no'; drawReview(); } } }, 'Rifiuta'),
             dec[i].decision === 'no' ? h('input.hk-in.pm-reason', { value: dec[i].reason, placeholder: 'Perché? (lo legge la persona)', on: { input: e => { dec[i].reason = e.target.value; } } }) : null))),
         h('div.row.spread', h('span.muted.small', `${n} di ${dec.length} decise · le accettate entrano nel mansionario e valgono per chi ha lo stesso ruolo`),
@@ -167,7 +172,7 @@ async function schedaPage(container, userId) {
     if (n) return h('div.pm-banner.draft', h('span', h('b', n === 1 ? '1 modifica' : `${n} modifiche`), n === 1 ? ' non ancora inviata' : ' non ancora inviate'),
       h('div.row', h('button.btn.btn-sm', { type: 'button', on: { click: () => { draft = {}; keepDraft(); render(); } } }, 'Annulla le modifiche'),
         h('button.btn.btn-sm.btn-primary', { type: 'button', on: { click: send } }, `Invia ${toApprover} per l’approvazione`)));
-    if (blank) return h('div.pm-banner.draft', h('span', h('b', 'La tua scheda è da compilare'), ` · scrivi ruolo, responsabilità e competenze, poi inviala ${toApprover}: dopo l’approvazione entra nel mansionario`));
+    if (blank) return h('div.pm-banner.draft', h('span', h('b', 'La tua scheda è da compilare'), ` · scegli il ruolo dal mansionario, scrivi responsabilità e competenze, poi inviala ${toApprover}`));
     if (req?.status === 'decided' && mine) {
       const ok = req.changes.filter(c => c.decision === 'ok').length, no = req.changes.filter(c => c.decision === 'no');
       return h('div.pm-banner.done', h('span', h('b', `Decise da ${req.decided_by_name || 'il responsabile'}`), ` il ${itDate(req.decided_at)}: ${ok} ${ok === 1 ? 'accettata' : 'accettate'}, ${no.length} ${no.length === 1 ? 'rifiutata' : 'rifiutate'}`,
@@ -184,6 +189,45 @@ async function schedaPage(container, userId) {
     tabs, inbox, page);
   const reviewCard = reviewBox();
 
+  // ── ALM2-141: ruolo dal mansionario, area e responsabile dall'organigramma ──
+  const org = d.org || { in_org: false };
+  const options = d.role_options || [];
+  const labelOf = id => options.find(o => o.id === id)?.label || (role && id === role.id ? role.label || role.title : '');
+  const roleShown = () => ('role_id' in draft ? labelOf(draft.role_id) : role?.label || role?.title || '');
+  // il ruolo provvisorio scritto a mano (non è una voce del mansionario): si vede barrato accanto alla tendina
+  const oldText = role && !d.role_locked && role.title && !options.some(o => o.id === role.id) ? role.title : '';
+  function report(kind) {
+    const who = mine ? 'nella mia scheda' : `nella scheda di ${user.name}`;
+    const body = kind === 'role' ? `Nel mansionario manca il mio ruolo (${user.name}).\nIl mio ruolo è: `
+      : kind === 'noorg' ? `${user.name} non risulta su nessun incarico dell'organigramma di BOSS.\nL'incarico giusto è: `
+      : `Organigramma sbagliato ${who}.\nIn Alma risulta: Ruolo «${roleShown() || '—'}» · Area «${org.area || '—'}» · A chi rispondo «${org.manager?.name || '—'}».\nQuello giusto è: `;
+    openFeedback({ kind: 'procedura', body });
+  }
+  const reportLink = (label, kind) => h('button.cv-lnk.pm-report', { type: 'button', on: { click: () => report(kind) } }, label);
+  function roleFact() {
+    if (d.role_locked) return h('div', h('span', 'Ruolo'), h('b', role.label || role.title || '—'),
+      h('span.pm-src', org.incarico ? `${mine ? 'dal tuo incarico' : 'dall’incarico'} in BOSS «${org.incarico.nome}»` : 'da Alma HR'));
+    if (!(editing.has('who') && canEdit)) return h('div', h('span', 'Ruolo ', mark('role_id')), h('b', roleShown() || 'Da scegliere'),
+      'role_id' in draft && oldText ? h('span.pm-was-old', oldText) : null);
+    const others = Object.keys(draft).some(k => k !== 'role_id');
+    const curId = valOf('role_id');
+    const opt = o => h('option', { value: o.id, selected: o.id === curId }, o.label);
+    const mineArea = options.filter(o => o.my_area), rest = options.filter(o => !o.my_area);
+    const sel = h('select.hk-in.pm-edit#pm-role', { disabled: others, on: { change: e => {
+      if (e.target.value === 'missing') { e.target.value = options.some(o => o.id === curId) ? String(curId) : ''; report('role'); return; }
+      if (!e.target.value) return;
+      for (const sec of [...editing]) if (sec !== 'who') editing.delete(sec); // il cambio di ruolo si invia da solo
+      setDraft('role_id', Number(e.target.value));
+    } } },
+      h('option', { value: '', selected: !options.some(o => o.id === curId) }, 'Scegli dal mansionario'),
+      mineArea.length ? h('optgroup', { label: org.area ? `Della tua area · ${org.area}` : 'Della tua area' }, mineArea.map(opt)) : null,
+      rest.length ? h('optgroup', { label: mineArea.length ? 'Altri ruoli' : 'Ruoli del mansionario' }, rest.map(opt)) : null,
+      h('option', { value: 'missing' }, 'Il mio ruolo non c’è: segnalalo'));
+    return h('div.pm-rolepick', h('label', { for: 'pm-role' }, 'Ruolo ', mark('role_id')), sel,
+      oldText ? [h('span.pm-was-old', oldText), h('span.pm-src', `Prima avevi scritto «${oldText}»: si vede barrato finché non invii.`)] : null,
+      others ? h('span.pm-src', 'Invia prima le altre modifiche: il ruolo si cambia da solo.') : null);
+  }
+
   function render() {
     const textIn = (key, { rows = 0, placeholder = '' } = {}) => (rows
       ? h('textarea.hk-in.pm-edit', { rows, placeholder, on: { change: e => setDraft(key, e.target.value) } }, valOf(key))
@@ -194,14 +238,24 @@ async function schedaPage(container, userId) {
       banner(),
       reviewCard,
       h('section.hk-card.pm-hero',
-        avatar(userById(user.id) || user, 56),
-        h('div.pm-who', h('strong', user.name), h('span', [valOf('title'), valOf('area')].filter(Boolean).join(' · ') || 'Nessun ruolo assegnato')),
-        role ? h('div.pm-facts',
-          fact('Ruolo', 'title', v => v || '—'), fact('Area', 'area', v => v || '—'),
-          fact('A chi rispondo', 'reports_to', v => v || '—'), fact('Persone che coordino', 'coordinates', v => (v ? `Sì · ${v}` : 'No')),
-          h('div', h('span', 'Responsabile in Alma Space'), h('b', d.profile?.manager_name || '—')),
-          h('div', h('span', 'Ruolo nel mansionario'), h('b', { class: rst[1] }, role.status === 'confirmed' && role.confirmed_at ? `Confermato il ${itDate(role.confirmed_at)}` : rst[0]))) : null,
-        role ? editBtn('who') : null),
+        h('div.pm-hero-row',
+          avatar(userById(user.id) || user, 56),
+          h('div.pm-who', h('strong', user.name), h('span', [roleShown(), org.area].filter(Boolean).join(' · ') || (org.in_org ? 'Nessun ruolo assegnato' : 'Fuori dall’organigramma'))),
+          role ? h('div.pm-facts',
+            roleFact(),
+            org.in_org ? [
+              h('div', h('span', 'Area'), h('b', org.area || '—')),
+              h('div', h('span', 'A chi rispondo'), h('b', org.manager?.name || 'Nessuno: è in cima all’organigramma'),
+                org.manager ? h('span.pm-src', org.manager.incarico + (org.vacante ? ` · «${org.vacante}» è vacante` : '')) : null),
+            ] : h('div.pm-noorg',
+              h('b', mine ? 'Non sei ancora su nessun incarico dell’organigramma' : 'Non è ancora su nessun incarico dell’organigramma'),
+              h('span', `Area e «A chi rispondo» arrivano da soli quando HR ${mine ? 'ti mette' : 'la mette'} su un incarico in BOSS. Intanto qui non compaiono.`),
+              reportLink('Segnalalo', 'noorg')),
+            fact('Persone che coordino', 'coordinates', v => (v ? `Sì · ${v}` : 'No')),
+            h('div', h('span', 'Ruolo nel mansionario'), h('b', { class: rst[1] }, role.status === 'confirmed' && role.confirmed_at ? `Confermato il ${itDate(role.confirmed_at)}` : rst[0]))) : null,
+          role ? editBtn('who') : null),
+        role && org.in_org ? h('div.pm-orgline', h('span', icon('lock', { size: 14 }), `${d.role_locked ? 'Ruolo, area e responsabile vengono' : 'Area e responsabile vengono'} dall’organigramma di BOSS: non si cambiano qui`),
+          reportLink('Segnala che è sbagliato', 'wrong')) : null),
       h('div.pm-cols',
         h('div.pm-col',
           role ? [
