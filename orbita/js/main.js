@@ -441,7 +441,7 @@ async function route() {
       await renderImpostazioni(view, parts);
       break;
     case 'feedback': // «I miei feedback»: esito dei feedback su Alma Space (ALM2-56)
-      cleanup = keep(seq, (await feedbackView(view)) || null);
+      cleanup = keep(seq, (await feedbackView(view, parts)) || null); // #/feedback/12 apre la scheda (ALM2-144)
       break;
     case 'alma': // Alma, l'assistente: chat e (amministratori) impostazioni
       cleanup = keep(seq, (await almaView(view, parts, params)) || null);
