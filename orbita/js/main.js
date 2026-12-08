@@ -520,6 +520,7 @@ async function start() {
   for (const el of document.querySelectorAll('[data-it-team]')) el.hidden = !store.me.software;
   // Alma Strategy: dashboard dei team e mansionario solo agli amministratori (il server lo rifiuta comunque agli altri)
   document.getElementById('nav-pm-mans').hidden = !store.me.is_admin;
+  document.getElementById('nav-pm-skills').hidden = !(store.me.is_admin || store.me.hr); // ALM2-143: catalogo delle competenze, amministratori e team HR
   document.getElementById('nav-crm-asa').hidden = !store.me.is_admin; // CRM: ASA e accessi solo per la direzione
   document.getElementById('nav-crm-settings').hidden = !store.me.is_admin; // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)

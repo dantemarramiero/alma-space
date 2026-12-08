@@ -126,6 +126,7 @@ function flashSaved() {
 export async function strategyView(container, parts = []) {
   // performance management: pagine a parte (performance.js)
   if (['scheda', 'obiettivi', 'team', 'mansionario'].includes(parts[1])) return performanceView(container, parts[1], parts[2]);
+  if (parts[1] === 'competenze') return (await import('./pm-skills.js')).competenzePage(container); // ALM2-143: catalogo delle competenze
   const page = parts[1] === 'matrix' ? 'hoshin' : ['hoshin', 'gestione', 'a3', 'dashboard'].includes(parts[1]) ? parts[1] : 'hoshin';
   if (parts[1] === 'invito') return invitePage(container, Number(parts[2]));
   fill(container, loading());

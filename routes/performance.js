@@ -9,8 +9,10 @@ const { seedStrategy } = require('../lib/strategy-seed');
 const PO = require('../lib/pm-objectives');
 const { proposeFileAlignment } = require('../lib/pm-file');
 const { exportScheda } = require('../lib/pm-export');
+const PS = require('../lib/pm-skills');
 
 const YEAR = 2026;
+// soft skills di partenza: dal 08/12 (ALM2-143) stanno nel catalogo pm_skills (migrazione 192); qui solo se il catalogo è vuoto
 const SOFT_SKILLS = [
   'Gestione dello stress', 'Autonomia, integrità e rispetto delle regole', 'Orientamento al cambiamento e all’innovazione',
   'Leadership (chi coordina) / team working', 'Pianificazione e organizzazione', 'Comunicazione e capacità relazionale',
@@ -62,6 +64,8 @@ async function seed(db) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'review',$9, now()) RETURNING id`,
       [CIO.title, CIO.area, CIO.reports_to, JSON.stringify(CIO.interfaces), CIO.coordinates, CIO.description, JSON.stringify(CIO.responsibilities), JSON.stringify(CIO.hard_skills),
         JSON.stringify({ ...CIO, responsibilities: CIO_PROPOSAL_RESP })]);
+    // le sue hard skills entrano nel catalogo delle competenze (ALM2-143)
+    for (const [i, s] of CIO.hard_skills.entries()) await q.query("INSERT INTO pm_skills (kind, name, position) VALUES ('hard', $1, $2) ON CONFLICT DO NOTHING", [s, i]);
     // un ruolo da compilare per ogni BU e funzione dell'Hoshin Kanri
     const { rows: funcs } = await q.query('SELECT name FROM hk_functions WHERE year = $1 ORDER BY position', [YEAR]).catch(() => ({ rows: [] }));
     for (const f of funcs) {
@@ -107,7 +111,8 @@ const ROLE_FIELDS = {
   description: (x, f) => v.text(x ?? '', f, { max: 4000 }) ?? '', responsibilities: (x, f) => textArr(x, f, { max: 5, len: 400 }), hard_skills: (x, f) => textArr(x, f, { max: 12, len: 200 }),
 };
 const cleanRole = body => { const out = {}; for (const [k, fn] of Object.entries(ROLE_FIELDS)) if (body[k] !== undefined) out[k] = fn(body[k], k); return out; };
-const OBJ_FIELDS = ['responsibility', 'pillar', 'objective', 'kpi', 'formula', 'unit', 'source', 'frequency', 'target', 'notes', 'obstacles', 'last_value'];
+// ALM2-143: il pilastro non si scrive a mano (pillar_id tra i pilastri dell'Hoshin Kanri, il testo segue il nome)
+const OBJ_FIELDS = ['responsibility', 'objective', 'kpi', 'formula', 'unit', 'source', 'frequency', 'target', 'notes', 'obstacles', 'last_value'];
 
 function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   const admin = req => Boolean(isAdmin(req));
@@ -135,6 +140,9 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     return { self, manager, below: under, hr, admin: admin(req), see: self || manager || under || hr || admin(req) };
   }
   const json = val => (val === undefined ? undefined : JSON.stringify(val));
+  // ALM2-143 · catalogo unico delle competenze: lo curano amministratori e team HR
+  const canManageSkills = req => admin(req) || isHr(req);
+  const softNames = async () => { const n = await PS.names(db, 'soft'); return n.length ? n : SOFT_SKILLS; };
   // ALM2-120 · anno scelto: anno in corso se non detto; gli anni passati si modificano solo da amministratore
   const CURRENT = () => Math.max(YEAR, new Date().getFullYear());
   const yearOf = x => (x === undefined || x === null || x === '' ? CURRENT() : v.int(x, 'anno', { min: 2020, max: CURRENT() + 1 }));
@@ -163,13 +171,16 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     // chi apre la propria scheda senza un ruolo riceve una scheda vuota tutta sua, da compilare e mandare in approvazione
     if (r.self) await ensureOwnRole(userId);
     const year = yearOf(req.query.year);
-    await proposeFileAlignment(db, { softSkills: SOFT_SKILLS, year: YEAR }).catch(() => {});
-    const [{ rows: [user] }, { rows: [profile] }, { rows: objectives }, { rows: [review] }, { rows: kpis }] = await Promise.all([
+    const soft = await softNames();
+    await proposeFileAlignment(db, { softSkills: soft, year: YEAR }).catch(() => {});
+    const [{ rows: [user] }, { rows: [profile] }, { rows: objectives }, { rows: [review] }, { rows: kpis }, { rows: pillars }, hardCatalog] = await Promise.all([
       db.query('SELECT id, name, email FROM users WHERE id = $1', [userId]),
       db.query(`SELECT pp.*, m.name AS manager_name FROM pm_profiles pp LEFT JOIN users m ON m.id = pp.manager_id WHERE pp.user_id = $1`, [userId]),
       db.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, year]),
       db.query('SELECT * FROM pm_reviews WHERE user_id = $1 AND year = $2', [userId, year]),
-      db.query('SELECT id, letter, name FROM hk_kpis WHERE year = $1 ORDER BY position', [year]),
+      db.query('SELECT id, letter, name, pillar_id FROM hk_kpis WHERE year = $1 ORDER BY position', [year]),
+      db.query('SELECT id, name, description, color FROM hk_pillars WHERE year = $1 ORDER BY position, id', [year]),
+      PS.names(db, 'hard'),
     ]);
     if (!user) throw new HttpError(404, 'Persona non trovata');
     const role = profile?.role_id ? (await db.query('SELECT * FROM pm_roles WHERE id = $1', [profile.role_id])).rows[0] : null;
@@ -179,7 +190,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
          LEFT JOIN users a ON a.id = cr.approver_id LEFT JOIN users d ON d.id = cr.decided_by
         WHERE cr.user_id = $1 AND cr.status <> 'withdrawn' ORDER BY cr.created_at DESC LIMIT 1`, [userId]);
     res.json({ year, current: CURRENT(), years: await yearsFor(userId), closed: year < CURRENT(), user, profile: profile || null, role, objectives, review: review || { status: 'self', self_scores: {}, manager_scores: {} },
-      soft_skills: SOFT_SKILLS, hk_kpis: kpis, rights: r, request: request || null });
+      soft_skills: soft, hard_catalog: hardCatalog, can_manage_skills: canManageSkills(req), pillars, hk_kpis: kpis, rights: r, request: request || null });
   });
 
   // ── modifiche della scheda, approvate dal responsabile ─────────────────────────────────────────
@@ -231,6 +242,8 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       c.reason = '';
       return c;
     }).filter(c => JSON.stringify(c.after) !== JSON.stringify(c.before));
+    // ALM2-143: le hard skills proposte vengono dal catalogo (quelle già nel ruolo restano)
+    for (const c of changes) if (c.field === 'hard_skills') c.after = await PS.resolve(db, 'hard', c.after, { keep: role.hard_skills || [], addMissing: canManageSkills(req), userId: req.user.id, label: 'hard skills' });
     if (!changes.length) throw new HttpError(400, 'Le modifiche sono uguali alla versione in vigore');
     await db.query("UPDATE pm_change_requests SET status = 'withdrawn' WHERE user_id = $1 AND status = 'pending'", [req.user.id]);
     const { rows: [r] } = await db.query(
@@ -286,6 +299,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
           else next[c.field] = c.after;
         }
         next.responsibilities = next.responsibilities.filter(Boolean).slice(0, 5);
+        await PS.renameResponsibilities(q, role.id, role.responsibilities, next.responsibilities); // ALM2-143: gli obiettivi seguono il testo nuovo
         const keys = Object.keys(next);
         await q.query(`UPDATE pm_roles SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, status = 'confirmed', confirmed_by = $${keys.length + 2}, confirmed_at = now()${role.hr_family && roleChanges.some(x => x.decision === 'ok') ? ', version = version + 1, version_at = now()' : ''} WHERE id = $1`,
           [role.id, ...keys.map(k => (Array.isArray(next[k]) ? JSON.stringify(next[k]) : next[k])), req.user.id]);
@@ -324,7 +338,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
         ORDER BY pp.team NULLS LAST, u.name`, [year, all, req.user.id]);
     // la revisione la fa il responsabile diretto (o un amministratore); gli altri la vedono soltanto
     for (const p of people) p.can_review = isAdm || p.manager_id === req.user.id;
-    res.json({ year, current: CURRENT(), years: await yearsFor(null), people, soft_skills: SOFT_SKILLS, admin: isAdm });
+    res.json({ year, current: CURRENT(), years: await yearsFor(null), people, soft_skills: await softNames(), admin: isAdm });
   });
 
   async function quarterRights(req, userId) {
@@ -404,8 +418,23 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
 
   // ── obiettivi ───────────────────────────────────────────────────────────────────────────────
   const canEditObjectives = r => r.self || r.manager || r.admin;
-  function cleanObjective(b, r) {
+  // ALM2-143: responsabilità tra le 5 del ruolo della persona, pilastro tra quelli dell'Hoshin Kanri dell'anno,
+  // competenze dal catalogo. Un valore già salvato (scritto prima) resta valido finché non lo si cambia.
+  async function cleanObjective(b, r, { userId, year, cur = null }) {
     const out = {};
+    if (b.pillar_id !== undefined) {
+      if (b.pillar_id === null || b.pillar_id === '') { out.pillar_id = null; out.pillar = ''; }
+      else {
+        const pid = v.int(b.pillar_id, 'pilastro', { min: 1 });
+        const { rows: [p] } = await db.query('SELECT id, name FROM hk_pillars WHERE id = $1 AND year = $2', [pid, year]);
+        if (!p) throw new HttpError(400, `Il pilastro non è tra quelli dell’Hoshin Kanri ${year}`);
+        out.pillar_id = p.id; out.pillar = p.name;
+      }
+    }
+    if (b.responsibility !== undefined && String(b.responsibility ?? '').trim() && String(b.responsibility).trim() !== (cur?.responsibility || '').trim()) {
+      const { rows: [role] } = await db.query('SELECT r.responsibilities FROM pm_profiles pp JOIN pm_roles r ON r.id = pp.role_id WHERE pp.user_id = $1', [userId]);
+      if (!(role?.responsibilities || []).includes(String(b.responsibility).trim())) throw new HttpError(400, 'Scegli una delle responsabilità del ruolo');
+    }
     for (const k of OBJ_FIELDS) if (b[k] !== undefined) out[k] = v.text(b[k] ?? '', k, { max: 1000 }) ?? '';
     if (b.weight !== undefined) out.weight = v.int(b.weight, 'peso', { min: 0, max: 100 });
     if (b.position !== undefined) out.position = v.int(b.position, 'ordine', { min: 0 });
@@ -424,7 +453,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     for (const k of ['hard_skills', 'soft_skills']) {
       if (b[k] === undefined) continue;
       const list = textArr(b[k], k === 'hard_skills' ? 'competenze del ruolo' : 'soft skills', { max: 3, len: 200 });
-      out[k] = JSON.stringify([...new Set(list)]);
+      out[k] = JSON.stringify(await PS.resolve(db, k === 'hard_skills' ? 'hard' : 'soft', list, { keep: cur?.[k] || [], label: k === 'hard_skills' ? 'hard skills' : 'soft skills' }));
     }
     if (b.achievement !== undefined) out.achievement = b.achievement === null || b.achievement === '' ? null : v.int(b.achievement, 'raggiungimento', { min: 0, max: 100 });
     if (b.approved !== undefined) {
@@ -439,7 +468,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     if (!canEditObjectives(r)) throw new HttpError(403, 'Non puoi aggiungere obiettivi a questa persona');
     const year = yearOf(req.body?.year);
     checkOpen(year, r);
-    const { position, ...row } = { objective: 'Nuovo obiettivo', ...cleanObjective(req.body || {}, r) };
+    const { position, ...row } = { objective: 'Nuovo obiettivo', ...await cleanObjective(req.body || {}, r, { userId, year }) };
     const { rows: [m] } = await db.query('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, year]);
     const keys = Object.keys(row);
     const { rows: [created] } = await db.query(
@@ -449,12 +478,12 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   });
   app.patch('/api/pm/objectives/:id', async (req, res) => {
     const id = v.int(req.params.id, 'id', { min: 1 });
-    const { rows: [o] } = await db.query('SELECT user_id, year FROM pm_objectives WHERE id = $1', [id]);
+    const { rows: [o] } = await db.query('SELECT user_id, year, responsibility, hard_skills, soft_skills FROM pm_objectives WHERE id = $1', [id]);
     if (!o) throw new HttpError(404, 'Obiettivo non trovato');
     const r = await rights(req, o.user_id);
     if (!canEditObjectives(r)) throw new HttpError(403, 'Non puoi modificare questo obiettivo');
     checkOpen(o.year, r);
-    const row = cleanObjective(req.body || {}, r);
+    const row = await cleanObjective(req.body || {}, r, { userId: o.user_id, year: o.year, cur: o });
     const keys = Object.keys(row);
     if (!keys.length) throw new HttpError(400, 'Niente da salvare');
     if (row.approved) {
@@ -501,9 +530,11 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       const { rows: [c] } = await q.query('SELECT count(*)::int AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, to]);
       if (c.n) throw new HttpError(400, `Il ${to} ha già degli obiettivi`);
       const F = 'responsibility, pillar, objective, kpi, formula, unit, source, frequency, target, notes, obstacles, weight, position, direction, target_num, hard_skills, soft_skills';
-      const { rowCount } = await q.query(`INSERT INTO pm_objectives (user_id, year, ${F}, hk_kpi_id)
+      // il pilastro passa all'anno nuovo se l'Hoshin Kanri di quell'anno ha un pilastro con lo stesso nome (ALM2-143)
+      const { rowCount } = await q.query(`INSERT INTO pm_objectives (user_id, year, ${F}, hk_kpi_id, pillar_id)
         SELECT o.user_id, $3, ${F.split(', ').map(k => `o.${k}`).join(', ')},
-               (SELECT k2.id FROM hk_kpis k1 JOIN hk_kpis k2 ON k2.letter = k1.letter AND k2.year = $3 WHERE k1.id = o.hk_kpi_id LIMIT 1)
+               (SELECT k2.id FROM hk_kpis k1 JOIN hk_kpis k2 ON k2.letter = k1.letter AND k2.year = $3 WHERE k1.id = o.hk_kpi_id LIMIT 1),
+               (SELECT p2.id FROM hk_pillars p1 JOIN hk_pillars p2 ON lower(btrim(p2.name)) = lower(btrim(p1.name)) AND p2.year = $3 WHERE p1.id = o.pillar_id ORDER BY p2.position LIMIT 1)
           FROM pm_objectives o WHERE o.user_id = $1 AND o.year = $2 ORDER BY o.position, o.id`, [userId, from, to]);
       if (!rowCount) throw new HttpError(400, `Il ${from} non ha obiettivi da copiare`);
       return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, to])).rows;
@@ -514,7 +545,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   app.get('/api/pm/export.xlsx', async (req, res) => {
     const userId = req.query.user ? v.int(req.query.user, 'persona', { min: 1 }) : req.user.id;
     if (!(await rights(req, userId)).see) throw new HttpError(403, 'Puoi scaricare solo la tua scheda e quella delle persone sotto di te');
-    const { buffer, filename } = await exportScheda(db, userId, yearOf(req.query.year), SOFT_SKILLS);
+    const { buffer, filename } = await exportScheda(db, userId, yearOf(req.query.year), await softNames());
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.send(buffer);
@@ -537,6 +568,10 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const { rows: [mine] } = await db.query('SELECT 1 FROM pm_profiles WHERE user_id = $1 AND role_id = $2', [req.user.id, id]);
     if (!mine && !admin(req)) throw new HttpError(403, 'Puoi proporre modifiche solo al tuo ruolo');
     const proposal = cleanRole(req.body || {});
+    if (proposal.hard_skills) {
+      const { rows: [cur] } = await db.query('SELECT hard_skills FROM pm_roles WHERE id = $1', [id]);
+      proposal.hard_skills = await PS.resolve(db, 'hard', proposal.hard_skills, { keep: cur?.hard_skills || [], addMissing: canManageSkills(req), userId: req.user.id, label: 'hard skills' });
+    }
     await db.query("UPDATE pm_roles SET proposal = $2, proposed_by = $3, proposed_at = now(), status = 'review' WHERE id = $1", [id, JSON.stringify(proposal), req.user.id]);
     res.json({ ok: true });
   });
@@ -554,6 +589,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   });
   app.post('/api/pm/admin/roles', async (req, res) => {
     const row = { title: 'Nuovo ruolo', ...cleanRole(req.body || {}) };
+    if (row.hard_skills) row.hard_skills = await PS.resolve(db, 'hard', row.hard_skills, { addMissing: true, userId: req.user.id });
     const keys = Object.keys(row);
     const { rows: [r] } = await db.query(`INSERT INTO pm_roles (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
       keys.map(k => (Array.isArray(row[k]) ? JSON.stringify(row[k]) : row[k])));
@@ -563,10 +599,15 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   app.post('/api/pm/admin/roles/:id/confirm', async (req, res) => {
     const id = v.int(req.params.id, 'ruolo', { min: 1 });
     const row = cleanRole(req.body || {});
+    if (row.hard_skills) row.hard_skills = await PS.resolve(db, 'hard', row.hard_skills, { addMissing: true, userId: req.user.id });
     const keys = Object.keys(row);
     const sets = keys.map((k, i) => `${k} = $${i + 3}`);
-    await db.query(`UPDATE pm_roles SET ${[...sets, "status = 'confirmed'", 'proposal = NULL', 'confirmed_by = $2', 'confirmed_at = now()'].join(', ')} WHERE id = $1`,
-      [id, req.user.id, ...keys.map(k => (Array.isArray(row[k]) ? JSON.stringify(row[k]) : row[k]))]);
+    await db.tx(async q => {
+      const { rows: [before] } = await q.query('SELECT responsibilities FROM pm_roles WHERE id = $1 FOR UPDATE', [id]);
+      await q.query(`UPDATE pm_roles SET ${[...sets, "status = 'confirmed'", 'proposal = NULL', 'confirmed_by = $2', 'confirmed_at = now()'].join(', ')} WHERE id = $1`,
+        [id, req.user.id, ...keys.map(k => (Array.isArray(row[k]) ? JSON.stringify(row[k]) : row[k]))]);
+      if (row.responsibilities && before) await PS.renameResponsibilities(q, id, before.responsibilities, row.responsibilities);
+    });
     res.json({ ok: true });
   });
   app.delete('/api/pm/admin/roles/:id', async (req, res) => {
@@ -603,7 +644,79 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
          LEFT JOIN pm_reviews rv ON rv.user_id = u.id AND rv.year = $1
         WHERE pp.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1)
         ORDER BY pp.team NULLS LAST, u.name`, [year]);
-    res.json({ year, people, soft_skills: SOFT_SKILLS });
+    res.json({ year, people, soft_skills: await softNames() });
+  });
+
+  // ── catalogo delle competenze (ALM2-143) ─────────────────────────────────────────────────────
+  // tutti leggono le voci attive (per scegliere); amministratori e HR vedono anche usi e archiviate, e le curano
+  app.get('/api/pm/skills', async (req, res) => {
+    const manage = canManageSkills(req);
+    const list = await PS.catalog(db, { archived: manage });
+    if (manage) { const u = await PS.usage(db); for (const s of list) Object.assign(s, u.get(s.id) || { roles: 0, objectives: 0 }); }
+    res.json({ skills: list, can_manage: manage });
+  });
+  const skillGuard = req => { if (!canManageSkills(req)) throw new HttpError(403, 'Il catalogo delle competenze lo curano il team HR e gli amministratori'); };
+  const skillName = x => { const n = v.text(String(x ?? ''), 'nome', { max: 200 })?.trim(); if (!n) throw new HttpError(400, 'Scrivi il nome della competenza'); return n; };
+  const kindOf = x => { if (!['hard', 'soft'].includes(x)) throw new HttpError(400, 'Scegli hard o soft skill'); return x; };
+  const sameName = async (kind, name, id = 0, q = db) => {
+    const { rows: [d] } = await q.query('SELECT id, archived_at FROM pm_skills WHERE kind = $1 AND lower(btrim(name)) = lower(btrim($2)) AND id <> $3', [kind, name, id]);
+    if (d) throw new HttpError(409, d.archived_at ? `«${name}» c’è già, tra le archiviate: riprendila da lì` : `«${name}» c’è già nel catalogo: usa «Unisci» se sono doppioni`);
+  };
+  app.post('/api/pm/skills', async (req, res) => {
+    skillGuard(req);
+    const kind = kindOf(req.body?.kind);
+    const name = skillName(req.body?.name);
+    await sameName(kind, name);
+    const description = v.text(String(req.body?.description ?? ''), 'descrizione', { max: 500 }) ?? '';
+    const { rows: [s] } = await db.query(
+      `INSERT INTO pm_skills (kind, name, description, position, created_by) VALUES ($1, $2, $3, (SELECT COALESCE(MAX(position), -1) + 1 FROM pm_skills WHERE kind = $1), $4) RETURNING *`,
+      [kind, name, description, req.user.id]);
+    res.status(201).json(s);
+  });
+  app.patch('/api/pm/skills/:id', async (req, res) => {
+    skillGuard(req);
+    const id = v.int(req.params.id, 'competenza', { min: 1 });
+    const b = req.body || {};
+    const out = await db.tx(async q => {
+      const { rows: [s] } = await q.query('SELECT * FROM pm_skills WHERE id = $1 FOR UPDATE', [id]);
+      if (!s) throw new HttpError(404, 'Competenza non trovata');
+      const next = {};
+      if (b.name !== undefined) {
+        const name = skillName(b.name);
+        if (name !== s.name) { await sameName(s.kind, name, id, q); await PS.replaceWord(q, s.kind, s.name, name); next.name = name; }
+      }
+      if (b.description !== undefined) next.description = v.text(String(b.description ?? ''), 'descrizione', { max: 500 }) ?? '';
+      if (b.archived !== undefined) next.archived_at = b.archived ? new Date() : null;
+      const keys = Object.keys(next);
+      if (!keys.length) return s;
+      return (await q.query(`UPDATE pm_skills SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [id, ...keys.map(k => next[k])])).rows[0];
+    });
+    res.json(out);
+  });
+  // unisci: la voce sparisce e chi la usava ha quella che resta
+  app.post('/api/pm/skills/:id/merge', async (req, res) => {
+    skillGuard(req);
+    const id = v.int(req.params.id, 'competenza', { min: 1 });
+    const into = v.int(req.body?.into, 'competenza che resta', { min: 1 });
+    if (id === into) throw new HttpError(400, 'Scegli un’altra competenza');
+    await db.tx(async q => {
+      const { rows } = await q.query('SELECT * FROM pm_skills WHERE id = ANY($1::int[]) FOR UPDATE', [[id, into]]);
+      const from = rows.find(r => r.id === id), to = rows.find(r => r.id === into);
+      if (!from || !to) throw new HttpError(404, 'Competenza non trovata');
+      if (from.kind !== to.kind) throw new HttpError(400, 'Si uniscono solo due hard skill o due soft skill');
+      await PS.replaceWord(q, from.kind, from.name, to.name);
+      await q.query('DELETE FROM pm_skills WHERE id = $1', [id]);
+    });
+    res.json({ ok: true });
+  });
+  // elimina: solo se non la usa nessuno (altrimenti si archivia)
+  app.delete('/api/pm/skills/:id', async (req, res) => {
+    skillGuard(req);
+    const id = v.int(req.params.id, 'competenza', { min: 1 });
+    const u = (await PS.usage(db)).get(id);
+    if (u && (u.roles || u.objectives)) throw new HttpError(400, 'È usata da ruoli o obiettivi: archiviala invece di eliminarla');
+    await db.query('DELETE FROM pm_skills WHERE id = $1', [id]);
+    res.json({ ok: true });
   });
 }
 

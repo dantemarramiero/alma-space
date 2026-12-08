@@ -6,6 +6,7 @@ import { h, fill, toast, modal, confirmDialog, loading, fmtDateTime } from './ui
 import { get, post, patch, api } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
+import { skillPicker } from './pm-pick.js'; // ALM2-143
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.append(...kids.flat().filter(Boolean)); return el; };
@@ -215,7 +216,7 @@ function editRole(r, families, done) {
     grade: h('select.select', [1, 2, 3, 4, 5, 6, 7, 8].map(g => h('option', { value: g, selected: r?.grade === g }, `G${g}`))),
     description: h('textarea.input', { rows: 3 }, r?.description || ''),
     responsibilities: h('textarea.input', { rows: 4, placeholder: 'una per riga' }, (r?.responsibilities || []).join('\n')),
-    hard_skills: h('input.input', { value: (r?.hard_skills || []).join(', '), placeholder: 'separate da virgola' }),
+    hard_skills: skillPicker({ selected: r?.hard_skills || [], kind: 'hard', canAdd: true }), // ALM2-143: dal catalogo unico (il team HR può aggiungere)
     requirements: h('input.input', { value: (r?.requirements || []).join(', '), placeholder: 'Preposto, PES…' }),
     next_criteria: h('textarea.input', { rows: 2 }, r?.next_criteria || ''),
   };
@@ -225,14 +226,14 @@ function editRole(r, families, done) {
     title: r ? `Modifica · ${r.title}` : 'Nuovo ruolo', wide: true,
     body: h('div.hr-form', h('div.hr-grid3', fld('Famiglia', f.hr_family), fld('Nome del ruolo', f.hr_name), fld('Livello', f.hr_level)),
       r ? null : fld('Grade', f.grade), fld('Scopo del ruolo', f.description), fld('Responsabilità chiave', f.responsibilities),
-      h('div.hr-grid2', fld('Competenze', f.hard_skills), fld('Requisiti di sicurezza e formazione', f.requirements)),
+      h('div.hr-grid2', h('div.field', h('span', 'Competenze · dal catalogo'), f.hard_skills), fld('Requisiti di sicurezza e formazione', f.requirements)),
       h('div.hr-label', 'Autonomia per complessità di commessa'), h('div.hr-grid5', Object.entries(aut).map(([k, el]) => fld(k, el))),
       fld('Per passare al livello successivo', f.next_criteria),
       r ? h('p.small.muted', `Salvando nasce la versione ${r.version + 1}: chi ha questo ruolo dovrà firmare di nuovo la presa visione.`) : null),
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
       h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
         const body = { hr_family: f.hr_family.value, hr_name: f.hr_name.value, hr_level: f.hr_level.value, description: f.description.value,
-          responsibilities: f.responsibilities.value.split('\n').map(s => s.trim()).filter(Boolean), hard_skills: f.hard_skills.value.split(',').map(s => s.trim()).filter(Boolean),
+          responsibilities: f.responsibilities.value.split('\n').map(s => s.trim()).filter(Boolean), hard_skills: f.hard_skills.selected,
           requirements: f.requirements.value.split(',').map(s => s.trim()).filter(Boolean), next_criteria: f.next_criteria.value,
           autonomy: Object.fromEntries(Object.entries(aut).map(([k, el]) => [k, el.value])) };
         if (r) await patch(`/api/hr/mansionario/${r.id}`, body); else await post('/api/hr/mansionario', { ...body, grade: Number(f.grade.value) });

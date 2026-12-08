@@ -18,6 +18,7 @@ const express = require('express');
 const { HttpError, v } = require('../lib/http');
 const { readXlsx } = require('../lib/xlsx');
 const H = require('../lib/hr');
+const PS = require('../lib/pm-skills');
 
 const BASE = '/api/hr';
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -367,11 +368,16 @@ function registerHr(app, { db, gov }) {
     if (!before) throw new HttpError(404, 'Ruolo non trovato');
     const f = Object.fromEntries(Object.entries(roleBody(req.body)).filter(([, x]) => x !== undefined));
     if (!Object.keys(f).length) throw new HttpError(400, 'Niente da cambiare');
+    // ALM2-143: competenze dal catalogo unico (il team HR lo cura: una parola nuova ci entra)
+    if (f.hard_skills) f.hard_skills = JSON.stringify(await PS.resolve(db, 'hard', JSON.parse(f.hard_skills), { keep: before.hard_skills || [], addMissing: true, userId: req.user.id }));
     const merged = { ...before, ...f };
     f.title = H.roleTitle(merged);
     const keys = Object.keys(f);
-    await db.query(`UPDATE pm_roles SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(', ')}, version = version + 1, version_at = now(), confirmed_by = $${keys.length + 1}, confirmed_at = now()
-                    WHERE id = $${keys.length + 2}`, [...keys.map(k => f[k]), req.user.id, id]);
+    await db.tx(async q => {
+      await q.query(`UPDATE pm_roles SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(', ')}, version = version + 1, version_at = now(), confirmed_by = $${keys.length + 1}, confirmed_at = now()
+                      WHERE id = $${keys.length + 2}`, [...keys.map(k => f[k]), req.user.id, id]);
+      if (f.responsibilities) await PS.renameResponsibilities(q, id, before.responsibilities, JSON.parse(f.responsibilities));
+    });
     await log(req, 'modifica', 'scheda ruolo', { before: { id, version: before.version }, after: { id, version: before.version + 1, campi: keys } });
     res.json({ ok: true, version: before.version + 1 });
   });

@@ -475,6 +475,8 @@ function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts })
     if (!updated) throw new HttpError(404, 'Elemento non trovato');
     if (req.params.entity === 'tasks') await taskToTicket(db, updated, row);
     if (req.params.entity === 'areas' && row.function_id !== undefined) await db.query('UPDATE hk_areas SET function_id = $2 WHERE parent_id = $1', [id, row.function_id]);
+    // ALM2-143: gli obiettivi collegati al pilastro ne portano il nome (riepilogo per pilastro ed Excel)
+    if (req.params.entity === 'pillars' && row.name !== undefined) await db.query('UPDATE pm_objectives SET pillar = $2 WHERE pillar_id = $1', [id, updated.name]);
     if (req.params.entity === 'projects' && row.name !== undefined && updated.project_id) {
       await db.query('UPDATE projects SET name = $2, updated_at = now() WHERE id = $1', [updated.project_id, (updated.name || 'A3').slice(0, 200)]);
     }
