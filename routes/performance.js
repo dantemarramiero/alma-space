@@ -108,6 +108,15 @@ const ROLE_FIELDS = {
 };
 const cleanRole = body => { const out = {}; for (const [k, fn] of Object.entries(ROLE_FIELDS)) if (body[k] !== undefined) out[k] = fn(body[k], k); return out; };
 const OBJ_FIELDS = ['responsibility', 'pillar', 'objective', 'kpi', 'formula', 'unit', 'source', 'frequency', 'target', 'notes', 'obstacles', 'last_value'];
+// ALM2-142 · misure 2 e 3 di un obiettivo (la misura 1 sono i campi dell'obiettivo): le aggiunge a ogni obiettivo in o.measures
+const MEASURE_TEXT = ['kpi', 'formula', 'unit', 'source', 'frequency', 'target'];
+async function withMeasures(q, objectives) {
+  const ids = objectives.map(o => o.id);
+  if (!ids.length) return objectives;
+  const { rows } = await q.query('SELECT * FROM pm_objective_measures WHERE objective_id = ANY($1) ORDER BY objective_id, position, id', [ids]);
+  for (const o of objectives) o.measures = rows.filter(m => m.objective_id === o.id);
+  return objectives;
+}
 
 function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   const admin = req => Boolean(isAdmin(req));
@@ -172,6 +181,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       db.query('SELECT id, letter, name FROM hk_kpis WHERE year = $1 ORDER BY position', [year]),
     ]);
     if (!user) throw new HttpError(404, 'Persona non trovata');
+    await withMeasures(db, objectives);
     const role = profile?.role_id ? (await db.query('SELECT * FROM pm_roles WHERE id = $1', [profile.role_id])).rows[0] : null;
     // ultima richiesta di modifica della scheda (in attesa, o l'ultima decisa)
     const { rows: [request] } = await db.query(
@@ -313,7 +323,9 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       `SELECT u.id, u.name, pp.team, pp.manager_id, r.title AS role, rv.status AS review_status, rv.manager_scores,
               COALESCE((SELECT json_agg(json_build_object('id', o.id, 'objective', o.objective, 'target', o.target, 'weight', o.weight, 'achievement', o.achievement,
                                                           'source', o.source, 'hk_kpi_id', o.hk_kpi_id, 'last_value', o.last_value,
-                                                          'pillar', o.pillar, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual) ORDER BY o.position, o.id)
+                                                          'pillar', o.pillar, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual,
+                                                          'kpi', o.kpi, 'measure_weight', o.measure_weight,
+                                                          'measures', COALESCE((SELECT json_agg(m ORDER BY m.position) FROM pm_objective_measures m WHERE m.objective_id = o.id), '[]')) ORDER BY o.position, o.id)
                           FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1), '[]') AS objectives,
               COALESCE((SELECT json_agg(json_build_object('quarter', q.quarter, 'status', q.status, 'values', q."values", 'note', q.note, 'actions', q.actions, 'closed_at', q.closed_at))
                           FROM pm_quarter_reviews q WHERE q.user_id = u.id AND q.year = $1), '[]') AS quarters
@@ -427,6 +439,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       out[k] = JSON.stringify([...new Set(list)]);
     }
     if (b.achievement !== undefined) out.achievement = b.achievement === null || b.achievement === '' ? null : v.int(b.achievement, 'raggiungimento', { min: 0, max: 100 });
+    if (b.measure_weight !== undefined) out.measure_weight = b.measure_weight === null || b.measure_weight === '' ? null : v.int(b.measure_weight, 'peso della misura', { min: 0, max: 100 });
     if (b.approved !== undefined) {
       if (!(r.manager || r.admin)) throw new HttpError(403, 'Gli obiettivi li approva il responsabile');
       out.approved = Boolean(b.approved);
@@ -460,12 +473,17 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     if (row.approved) {
       await checkWeights(o.user_id, o.year, id, row.weight);
       // ALM2-117: senza target scritto («TBD», «da definire»…) non si approva
-      const { rows: [cur] } = await db.query('SELECT target FROM pm_objectives WHERE id = $1', [id]);
-      const t = String(row.target ?? cur.target ?? '').trim();
-      if (!t || /^(tbd|tbc|n\.?\s?d\.?|da definire|da decidere|[-—?.]+)$/i.test(t)) throw new HttpError(400, 'Manca il target: scrivilo prima di approvare l’obiettivo');
+      const { rows: [cur] } = await db.query('SELECT * FROM pm_objectives WHERE id = $1', [id]);
+      const [full] = await withMeasures(db, [{ ...cur, ...row }]);
+      const list = PO.measuresOf(full);
+      if (PO.missingTargetText(list[0].target)) throw new HttpError(400, 'Manca il target: scrivilo prima di approvare l’obiettivo');
+      const miss = list.findIndex(m => PO.missingTargetText(m.target));
+      if (miss > 0) throw new HttpError(400, `Manca il target della misura ${miss + 1}: scrivilo prima di approvare l’obiettivo`);
+      const { written, sum } = PO.measureWeights(list);
+      if (list.length > 1 && written && sum !== 100) throw new HttpError(400, `I pesi delle misure fanno ${sum}: portali a 100 prima di approvare`);
     }
     const { rows: [updated] } = await db.query(`UPDATE pm_objectives SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [id, ...keys.map(k => row[k])]);
-    res.json(updated);
+    res.json((await withMeasures(db, [updated]))[0]);
   });
   // il responsabile non approva finché i pesi superano 100 (sotto 100 sì: obiettivi ancora da aggiungere)
   async function checkWeights(userId, year, id, newWeight) {
@@ -484,7 +502,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       const { rows } = await q.query('SELECT id, weight FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id FOR UPDATE', [userId, year]);
       const next = PO.rebalance(rows.map(o => o.weight));
       for (const [i, o] of rows.entries()) if (next[i] !== o.weight) await q.query('UPDATE pm_objectives SET weight = $2 WHERE id = $1', [o.id, next[i]]);
-      return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, year])).rows;
+      return withMeasures(q, (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, year])).rows);
     });
     res.json(objectives);
   });
@@ -500,15 +518,94 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const objectives = await db.tx(async q => {
       const { rows: [c] } = await q.query('SELECT count(*)::int AS n FROM pm_objectives WHERE user_id = $1 AND year = $2', [userId, to]);
       if (c.n) throw new HttpError(400, `Il ${to} ha già degli obiettivi`);
-      const F = 'responsibility, pillar, objective, kpi, formula, unit, source, frequency, target, notes, obstacles, weight, position, direction, target_num, hard_skills, soft_skills';
-      const { rowCount } = await q.query(`INSERT INTO pm_objectives (user_id, year, ${F}, hk_kpi_id)
-        SELECT o.user_id, $3, ${F.split(', ').map(k => `o.${k}`).join(', ')},
-               (SELECT k2.id FROM hk_kpis k1 JOIN hk_kpis k2 ON k2.letter = k1.letter AND k2.year = $3 WHERE k1.id = o.hk_kpi_id LIMIT 1)
-          FROM pm_objectives o WHERE o.user_id = $1 AND o.year = $2 ORDER BY o.position, o.id`, [userId, from, to]);
-      if (!rowCount) throw new HttpError(400, `Il ${from} non ha obiettivi da copiare`);
-      return (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, to])).rows;
+      const F = 'responsibility, pillar, objective, kpi, formula, unit, source, frequency, target, notes, obstacles, weight, position, direction, target_num, hard_skills, soft_skills, measure_weight';
+      const hk = col => `(SELECT k2.id FROM hk_kpis k1 JOIN hk_kpis k2 ON k2.letter = k1.letter AND k2.year = $3 WHERE k1.id = ${col} LIMIT 1)`;
+      const { rows: src } = await q.query('SELECT id FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, from]);
+      if (!src.length) throw new HttpError(400, `Il ${from} non ha obiettivi da copiare`);
+      // uno alla volta, per portare con l'obiettivo anche le sue misure 2 e 3 (senza consuntivi né raggiungimenti)
+      for (const { id: oldId } of src) {
+        const { rows: [made] } = await q.query(`INSERT INTO pm_objectives (user_id, year, ${F}, hk_kpi_id)
+          SELECT o.user_id, $3, ${F.split(', ').map(k => `o.${k}`).join(', ')}, ${hk('o.hk_kpi_id')}
+            FROM pm_objectives o WHERE o.id = $4 AND o.user_id = $1 AND o.year = $2 RETURNING id`, [userId, from, to, oldId]);
+        await q.query(`INSERT INTO pm_objective_measures (objective_id, position, kpi, formula, unit, source, frequency, target, direction, target_num, weight, hk_kpi_id)
+          SELECT $4, m.position, m.kpi, m.formula, m.unit, m.source, m.frequency, m.target, m.direction, m.target_num, m.weight, ${hk('m.hk_kpi_id')}
+            FROM pm_objective_measures m JOIN pm_objectives o ON o.id = m.objective_id
+           WHERE m.objective_id = $5 AND o.user_id = $1 AND o.year = $2 ORDER BY m.position`, [userId, from, to, made.id, oldId]);
+      }
+      return withMeasures(q, (await q.query('SELECT * FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, to])).rows);
     });
     res.status(201).json(objectives);
+  });
+  // ── misure 2 e 3 dell'obiettivo (ALM2-142): chi modifica l'obiettivo modifica anche le sue misure ─────────
+  function cleanMeasure(b) {
+    const out = {};
+    for (const k of MEASURE_TEXT) if (b[k] !== undefined) out[k] = v.text(b[k] ?? '', k, { max: 1000 }) ?? '';
+    for (const [k, label] of [['achievement', 'raggiungimento'], ['weight', 'peso della misura']]) {
+      if (b[k] !== undefined) out[k] = b[k] === null || b[k] === '' ? null : v.int(b[k], label, { min: 0, max: 100 });
+    }
+    if (b.hk_kpi_id !== undefined) out.hk_kpi_id = b.hk_kpi_id === null || b.hk_kpi_id === '' ? null : v.int(b.hk_kpi_id, 'KPI di livello 0', { min: 1 });
+    if (b.direction !== undefined) {
+      if (!(b.direction === null || b.direction === '' || ['su', 'giu', 'entro'].includes(b.direction))) throw new HttpError(400, 'Verso non valido');
+      out.direction = b.direction || null;
+    }
+    for (const k of ['target_num', 'actual']) {
+      if (b[k] === undefined) continue;
+      if (b[k] === null || b[k] === '') { out[k] = null; continue; }
+      const n = typeof b[k] === 'number' ? b[k] : PO.itNumber(b[k]);
+      if (n === null || !Number.isFinite(n) || Math.abs(n) > 1e12) throw new HttpError(400, k === 'actual' ? 'Il consuntivo deve essere un numero' : 'Il target deve essere un numero');
+      out[k] = n;
+    }
+    return out;
+  }
+  async function objectiveForEdit(req, objectiveId) {
+    const { rows: [o] } = await db.query('SELECT * FROM pm_objectives WHERE id = $1', [objectiveId]);
+    if (!o) throw new HttpError(404, 'Obiettivo non trovato');
+    const r = await rights(req, o.user_id);
+    if (!canEditObjectives(r)) throw new HttpError(403, 'Non puoi modificare questo obiettivo');
+    checkOpen(o.year, r);
+    return o;
+  }
+  const reloadObjective = async id => (await withMeasures(db, (await db.query('SELECT * FROM pm_objectives WHERE id = $1', [id])).rows))[0];
+  app.post('/api/pm/objectives/:id/measures', async (req, res) => {
+    const o = await objectiveForEdit(req, v.int(req.params.id, 'id', { min: 1 }));
+    const row = cleanMeasure(req.body || {});
+    await db.tx(async q => {
+      await q.query('SELECT id FROM pm_objectives WHERE id = $1 FOR UPDATE', [o.id]);
+      const { rows: [c] } = await q.query('SELECT count(*)::int AS n FROM pm_objective_measures WHERE objective_id = $1', [o.id]);
+      if (c.n + 1 >= PO.MAX_MEASURES) throw new HttpError(400, `Al massimo ${PO.MAX_MEASURES} misure: per uno scopo diverso crea un altro obiettivo`);
+      const keys = Object.keys(row);
+      await q.query(`INSERT INTO pm_objective_measures (objective_id, position${keys.map(k => `, ${k}`).join('')}) VALUES ($1, $2${keys.map((_, i) => `, $${i + 3}`).join('')})`,
+        [o.id, c.n + 2, ...keys.map(k => row[k])]);
+      // una misura nuova cambia cosa si sta approvando
+      await q.query('UPDATE pm_objectives SET approved = false WHERE id = $1', [o.id]);
+    });
+    res.status(201).json(await reloadObjective(o.id));
+  });
+  async function measureForEdit(req) {
+    const id = v.int(req.params.id, 'id', { min: 1 });
+    const { rows: [m] } = await db.query('SELECT id, objective_id FROM pm_objective_measures WHERE id = $1', [id]);
+    if (!m) throw new HttpError(404, 'Misura non trovata');
+    return { m, o: await objectiveForEdit(req, m.objective_id) };
+  }
+  app.patch('/api/pm/measures/:id', async (req, res) => {
+    const { m, o } = await measureForEdit(req);
+    const row = cleanMeasure(req.body || {});
+    const keys = Object.keys(row);
+    if (!keys.length) throw new HttpError(400, 'Niente da salvare');
+    await db.query(`UPDATE pm_objective_measures SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [m.id, ...keys.map(k => row[k])]);
+    res.json(await reloadObjective(o.id));
+  });
+  app.delete('/api/pm/measures/:id', async (req, res) => {
+    const { m, o } = await measureForEdit(req);
+    await db.tx(async q => {
+      await q.query('DELETE FROM pm_objective_measures WHERE id = $1', [m.id]);
+      // la misura 3 diventa la 2
+      const { rows } = await q.query('SELECT id FROM pm_objective_measures WHERE objective_id = $1 ORDER BY position, id', [o.id]);
+      for (const [i, x] of rows.entries()) await q.query('UPDATE pm_objective_measures SET position = $2 WHERE id = $1', [x.id, i + 2]);
+      // con una misura sola il peso interno non serve più
+      if (!rows.length) await q.query('UPDATE pm_objectives SET measure_weight = NULL WHERE id = $1', [o.id]);
+    });
+    res.json(await reloadObjective(o.id));
   });
   // la scheda nel formato del file HR «Performance Management» (3 fogli, riepilogo con formule)
   app.get('/api/pm/export.xlsx', async (req, res) => {
@@ -597,7 +694,8 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const { rows: people } = await db.query(
       `SELECT u.id, u.name, pp.team, pp.manager_id, r.title AS role, rv.status AS review_status, rv.self_scores, rv.manager_scores,
               COALESCE((SELECT json_agg(json_build_object('weight', o.weight, 'achievement', o.achievement, 'approved', o.approved, 'source', o.source, 'hk_kpi_id', o.hk_kpi_id,
-                                                'target', o.target, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual))
+                                                'target', o.target, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual, 'measure_weight', o.measure_weight,
+                                                'measures', COALESCE((SELECT json_agg(m ORDER BY m.position) FROM pm_objective_measures m WHERE m.objective_id = o.id), '[]')))
                           FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1), '[]') AS objectives
          FROM users u LEFT JOIN pm_profiles pp ON pp.user_id = u.id LEFT JOIN pm_roles r ON r.id = pp.role_id
          LEFT JOIN pm_reviews rv ON rv.user_id = u.id AND rv.year = $1

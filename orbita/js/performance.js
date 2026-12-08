@@ -7,7 +7,7 @@ import { h, fill, toast, confirmDialog, modal, loading, avatar } from './ui.js';
 import { get, post, patch, put, del } from './api.js';
 import { store, userById } from './store.js';
 import { icon } from './icons.js';
-import { VERSI, parseTarget, targetOf, computedAchievement, achievementOf, pillarSummary } from './pm-calc.js';
+import { VERSI, parseTarget, targetOf, computedAchievement, pillarSummary, measuresOf, objectiveDetail, missingTargetText, MAX_MEASURES } from './pm-calc.js';
 
 // ALM2-120 · anno scelto: resta lo stesso passando tra Obiettivi, Scheda e Dashboard team (vuoto = anno in corso)
 const YEAR_KEY = 'alma.pmYear';
@@ -266,10 +266,16 @@ function hoshinAchievement(hk, kpiId) {
   return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100);
 }
 const isHoshin = o => /hoshin/i.test(o.source || '');
-// target non scritto o rimandato («TBD», «da definire»…): l'obiettivo non si può approvare (ALM2-117)
-const missingTarget = o => { const t = String(o.target ?? '').trim(); return !t || /^(tbd|tbc|n\.?\s?d\.?|da definire|da decidere|[-—?.]+)$/i.test(t); };
-// raggiungimento: dai progetti Hoshin, poi scritto a mano, poi calcolato dal consuntivo (ALM2-115)
-const achOf = (o, hk) => achievementOf(o, isHoshin(o) && o.hk_kpi_id ? hoshinAchievement(hk, o.hk_kpi_id) : null);
+// target non scritto o rimandato («TBD», «da definire»…) su una qualunque misura: l'obiettivo non si può approvare (ALM2-117, ALM2-142)
+const missingTarget = o => measuresOf(o).some(m => missingTargetText(m.target));
+// raggiungimento di una misura: dai progetti Hoshin, poi scritto a mano, poi calcolato dal consuntivo (ALM2-115)
+const hoshinOf = hk => m => (isHoshin(m) && m.hk_kpi_id ? hoshinAchievement(hk, m.hk_kpi_id) : null);
+// raggiungimento dell'obiettivo: media delle sue misure, pesata con i pesi interni (ALM2-142)
+const detailOf = (o, hk) => objectiveDetail(o, hoshinOf(hk));
+const achOf = (o, hk) => detailOf(o, hk).achievement;
+// peso interno di una misura a parole: ½ e ⅓ con le parti uguali, altrimenti il numero scritto
+const mWeightLabel = (det, i) => (det.count < 2 ? '' : det.written ? String(det.measures[i].weight ?? 0) : det.count === 2 ? '½' : '⅓');
+const mWeightsText = det => (det.written ? det.measures.map(m => m.weight ?? 0).join(' · ') : 'parti uguali');
 function weighted(objs, hk) {
   let w = 0, s = 0;
   for (const o of objs) { const a = achOf(o, hk); if (a === null || a === undefined) continue; w += o.weight; s += o.weight * Math.min(100, a); }
@@ -310,12 +316,14 @@ async function obiettiviPage(container, userId) {
     const stat = (label, value, cls) => h('div.hk-stat', h('span', label), h('strong', { class: cls || '' }, value));
     const measured = objs.filter(o => achOf(o, hk) !== null && achOf(o, hk) !== undefined).length;
     fill(tiles, stat(`Raggiungimento pesato · su ${measured} ${measured === 1 ? 'obiettivo misurato' : 'obiettivi misurati'}`, score === null ? '—' : `${score}%`), stat('Obiettivi a target', `${ok} su ${objs.length}`, 'ok'),
-      stat('Pesi assegnati', `${tot}%`, tot === 100 ? 'ok' : 'ko'), stat('Dato dall’Hoshin Kanri', String(objs.filter(isHoshin).length)),
+      stat('Pesi assegnati', `${tot}%`, tot === 100 ? 'ok' : 'ko'), stat('Misure', `${objs.reduce((n, o) => n + measuresOf(o).length, 0)} su ${objs.length} ${objs.length === 1 ? 'obiettivo' : 'obiettivi'}`),
       stat('Approvati dal responsabile', `${objs.filter(o => o.approved).length} su ${objs.length}`));
     // approvazione (ALM2-117): un target mancante la blocca, e lo si dice accanto al pulsante
     const noTarget = objs.filter(missingTarget).length;
     const toApprove = objs.filter(o => !o.approved);
-    const block = noTarget ? (noTarget === 1 ? '1 obiettivo senza target: scrivilo per approvare' : `${noTarget} obiettivi senza target: scrivili per approvare`) : tot > 100 ? `Pesi al ${tot}%: portali a 100 per approvare` : '';
+    const badMw = objs.filter(o => { const det = detailOf(o, hk); return det.count > 1 && det.written && det.weightSum !== 100; }).length;
+    const block = noTarget ? (noTarget === 1 ? '1 obiettivo senza target: scrivilo per approvare' : `${noTarget} obiettivi senza target: scrivili per approvare`) : tot > 100 ? `Pesi al ${tot}%: portali a 100 per approvare`
+      : badMw ? (badMw === 1 ? '1 obiettivo con i pesi delle misure diversi da 100' : `${badMw} obiettivi con i pesi delle misure diversi da 100`) : '';
     const approveRow = !objs.length || !toApprove.length ? null : h('div.pm-approvebar',
       h('span', h('b', `${toApprove.length === 1 ? '1 obiettivo da approvare' : `${toApprove.length} obiettivi da approvare`}`), rights.manager || rights.admin ? '' : ' dal responsabile'),
       block ? h('span.pm-block', block) : null,
@@ -348,6 +356,9 @@ async function obiettiviPage(container, userId) {
       if (o.achievement !== null && o.achievement !== undefined) return h('span.muted.small', 'scritto a mano');
       return h('span.pm-miss', 'manca');
     };
+    const dets = new Map(d.objectives.map(o => [o, detailOf(o, hk)]));
+    const nMeasures = [...dets.values()].reduce((t, x) => t + x.count, 0);
+    const nWithAch = [...dets.values()].reduce((t, x) => t + x.measured, 0);
     const bar = a => h('div.pm-achin', h('span.pm-bar', h('i', { style: { width: `${Math.min(100, a)}%` }, class: achCls(a) })), h('span', `${a}%`));
     const measured = p => p.objectives.length - (p.missing || 0);
     const nMeasured = S.rows.reduce((t, p) => t + measured(p), 0);
@@ -363,18 +374,34 @@ async function obiettiviPage(container, userId) {
               : h('div.pm-achrow', bar(p.achievement), h('span.muted.small', `su ${measured(p)} ${measured(p) === 1 ? 'KPI misurato' : 'KPI misurati'}`))),
             h('td', p.points === null ? '—' : `${fmtNum(p.points)} pt`)),
           p.objectives.map(o => {
-            const a = achOf(o, hk);
-            return h('tr.pm-krow',
-              h('td', o.kpi || o.objective || '—'),
-              h('td.muted', String(o.weight)),
-              h('td', missingTarget(o) ? h('span.pm-missing', 'Manca il target') : o.target),
-              h('td', consuntivo(o)),
-              h('td', a === null || a === undefined ? h('span.muted', '—') : bar(a)),
-              h('td'));
+            const det = dets.get(o);
+            const a = det.achievement;
+            if (det.count === 1) {
+              return h('tr.pm-krow',
+                h('td', o.kpi || o.objective || '—'),
+                h('td.muted', String(o.weight)),
+                h('td', missingTarget(o) ? h('span.pm-missing', 'Manca il target') : o.target),
+                h('td', consuntivo(o)),
+                h('td', a === null || a === undefined ? h('span.muted', '—') : bar(a)),
+                h('td'));
+            }
+            return [h('tr.pm-krow.pm-orow',
+              h('td', o.objective || 'Obiettivo senza nome', ' ', h('span.pm-mchip', `${det.count} misure`)),
+              h('td.muted', String(o.weight)), h('td'), h('td'),
+              h('td', a === null ? h('span.muted', '—') : h('div.pm-achrow', bar(a), det.measured < det.count ? h('span.muted.small', `${det.measured} di ${det.count} misurate`) : null)),
+              h('td')),
+            det.measures.map((m, i) => h('tr.pm-krow.pm-mrow',
+              h('td', `${i + 1} · ${m.kpi || 'Misura senza nome'}`),
+              h('td.muted', mWeightLabel(det, i)),
+              h('td', missingTargetText(m.target) ? h('span.pm-missing', 'Manca il target') : m.target),
+              h('td', consuntivo(m)),
+              h('td', det.achievements[i] === null ? h('span.muted', '—') : bar(det.achievements[i])),
+              h('td')))];
           }))),
-        h('tbody', h('tr.pm-total', h('td', `Totale · ${d.objectives.length} KPI, ${nMeasured} ${nMeasured === 1 ? 'misurato' : 'misurati'}`), h('td', `${S.weight}%`), h('td'), h('td'),
+        h('tbody', h('tr.pm-total', h('td', nMeasures === d.objectives.length ? `Totale · ${d.objectives.length} KPI, ${nMeasured} ${nMeasured === 1 ? 'misurato' : 'misurati'}`
+          : `Totale · ${d.objectives.length} obiettivi, ${nMeasures} misure (${nWithAch} con consuntivo)`), h('td', `${S.weight}%`), h('td'), h('td'),
           h('td', S.achievement === null ? '—' : `${S.achievement}%`), h('td', `${fmtNum(S.points)} pt su 100`)))),
-      h('p.muted.small', 'Nelle righe dei KPI il peso è quello dell’obiettivo, nella riga del pilastro la somma. Pilastro = media dei suoi KPI misurati, pesata con i pesi; contributo = raggiungimento × peso del pilastro. «Manca» = consuntivo da scrivere nell’obiettivo.')));
+      h('p.muted.small', 'Nelle righe dei KPI il peso è quello dell’obiettivo, nella riga del pilastro la somma; nelle righe delle misure il peso interno all’obiettivo (½, ⅓ = parti uguali). Obiettivo = media delle sue misure con consuntivo; pilastro = media degli obiettivi misurati, pesata con i pesi; contributo = raggiungimento × peso del pilastro. «Manca» = consuntivo da scrivere.')));
   }
 
   const save = async (o, body) => { const up = await patch(`/api/pm/objectives/${o.id}`, body); Object.assign(o, up); flash(); };
@@ -389,17 +416,6 @@ async function obiettiviPage(container, userId) {
     } } };
     return rows ? h(`textarea.hk-in${cls ? `.${cls}` : ''}`, { rows, ...attrs }, o[field] ?? '') : h(`input.hk-in${cls ? `.${cls}` : ''}`, { type, value: o[field] ?? '', ...attrs });
   };
-  // verso del KPI: «auto» = letto dal target scritto
-  const versoSel = o => {
-    const t = targetOf(o);
-    const auto = parseTarget(o.target).direction;
-    return h('select.hk-in.small', { disabled: !can, 'aria-label': 'Verso del KPI', title: t.num === null ? 'Il target non ha un numero: scrivilo nel target' : `Target numerico: ${fmtNum(t.num)}`,
-      on: { change: async e => { await save(o, { direction: e.target.value || null }); drawTiles(); draw(); } } },
-      h('option', { value: '', selected: !o.direction }, auto ? `auto · ${VERSI[auto].split(' ')[0]}` : 'auto · —'),
-      Object.entries(VERSI).map(([k, label]) => h('option', { value: k, selected: o.direction === k }, label)));
-  };
-  const actualIn = o => h('input.hk-in.center', { type: 'text', inputmode: 'decimal', value: fmtNum(o.actual), placeholder: '—', disabled: !can, 'aria-label': `Consuntivo: ${o.objective}`,
-    on: { change: async e => { await save(o, { actual: e.target.value.trim() || null }); e.target.value = fmtNum(o.actual); drawTiles(); draw(); } } });
   // competenze allenate dall'obiettivo: del ruolo (mansionario) e soft skills, al massimo 3 + 3
   const skillChips = o => {
     const chips = [...(o.hard_skills || []).map(s => h('span.pm-chip.pm-hs', { title: roleHard.includes(s) ? `Competenza del ruolo: ${s}` : `Non più nel ruolo: ${s}`, class: roleHard.includes(s) ? '' : 'pm-gone' }, s)),
@@ -427,41 +443,142 @@ async function obiettiviPage(container, userId) {
   // raggiungimento; tutto il resto, intero, nel pannello a destra, dove si modifica. Target mancante = niente approvazione.
   let selId = null;
   const manager = rights.manager || rights.admin;
+  const achBar = a => h('div.pm-achin', h('span.pm-bar', h('i', { style: { width: `${Math.min(100, a)}%` }, class: achCls(a) })), h('span', `${a}%`));
   const achCell = o => {
     if (missingTarget(o)) return h('span.muted.small', 'manca il target');
-    const a = achOf(o, hk);
-    if (a === null || a === undefined) return h('span.muted.small', 'manca');
-    return h('div.pm-achin', h('span.pm-bar', h('i', { style: { width: `${Math.min(100, a)}%` }, class: achCls(a) })), h('span', `${a}%`));
+    const det = detailOf(o, hk);
+    if (det.achievement === null) return h('span.muted.small', 'manca');
+    return [achBar(det.achievement), det.count > 1 ? h('small.muted', det.measured < det.count ? `${det.measured} di ${det.count} misurate` : `media ${det.written ? 'pesata ' : ''}di ${det.count} misure`) : null];
   };
   const field = (label, ...kids) => h('div.pm-pf', h('span', label), ...kids);
+  // ── misure dell'obiettivo (ALM2-142): la 1 sono i campi dell'obiettivo, la 2 e la 3 si salvano a parte ──
+  const mOpen = new Set();   // misure con il dettaglio aperto: «idObiettivo:indice»
+  const wOpen = new Set();   // obiettivi in cui si stanno scrivendo i pesi delle misure
+  const saveM = async (o, m, i, body) => {
+    if (i === 0) { const b = { ...body }; if ('weight' in b) { b.measure_weight = b.weight; delete b.weight; } return save(o, b); }
+    Object.assign(o, await patch(`/api/pm/measures/${m.id}`, body)); flash();
+  };
+  const MGROW = ['kpi', 'formula', 'source', 'frequency', 'target', 'unit'];
+  const mcell = (o, m, i, field, { cls = '', type = 'text', placeholder = '', redraw = false } = {}) => {
+    const attrs = { 'aria-label': `${field} della misura ${i + 1}`, placeholder, disabled: !can, on: { input: e => grow(e.target), change: async e => {
+      const val = type === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value;
+      await saveM(o, m, i, { [field]: val }); drawTiles(); if (redraw) draw();
+    } } };
+    return MGROW.includes(field) ? h(`textarea.hk-in.pm-grow${cls ? `.${cls}` : ''}`, { rows: 1, ...attrs }, m[field] ?? '')
+      : h(`input.hk-in${cls ? `.${cls}` : ''}`, { type, value: m[field] ?? '', ...attrs });
+  };
+  const mVerso = (o, m, i) => {
+    const t = targetOf(m);
+    const auto = parseTarget(m.target).direction;
+    return h('select.hk-in.small', { disabled: !can, 'aria-label': `Verso della misura ${i + 1}`, title: t.num === null ? 'Il target non ha un numero: scrivilo nel target' : `Target numerico: ${fmtNum(t.num)}`,
+      on: { change: async e => { await saveM(o, m, i, { direction: e.target.value || null }); draw(); } } },
+      h('option', { value: '', selected: !m.direction }, auto ? `auto · ${VERSI[auto].split(' ')[0]}` : 'auto · —'),
+      Object.entries(VERSI).map(([k, label]) => h('option', { value: k, selected: m.direction === k }, label)));
+  };
+  const mActual = (o, m, i) => (hoshinOf(hk)(m) !== null ? h('span.muted.small', 'dai progetti Hoshin')
+    : h('input.hk-in.center', { type: 'text', inputmode: 'decimal', value: fmtNum(m.actual), placeholder: '—', disabled: !can, 'aria-label': `Consuntivo della misura ${i + 1}`,
+      on: { change: async e => { await saveM(o, m, i, { actual: e.target.value.trim() || null }); drawTiles(); draw(); } } }));
+  const mHand = (o, m, i) => {
+    const auto = hoshinOf(hk)(m);
+    if (auto !== null) return h('span.pm-ach', { class: achCls(auto) }, `${auto}%`);
+    const calc = computedAchievement(m);
+    return [h('input.hk-in.center', { type: 'number', min: 0, max: 100, value: m.achievement ?? '', placeholder: calc === null ? '%' : `${calc}`, disabled: !can,
+      'aria-label': `Raggiungimento della misura ${i + 1}`, title: 'Vuoto = calcolato dal consuntivo; scritto a mano vince sul calcolo',
+      on: { change: async e => { await saveM(o, m, i, { achievement: e.target.value === '' ? null : Number(e.target.value) }); draw(); } } }),
+    (m.achievement === null || m.achievement === undefined) && calc !== null ? h('small.muted', 'dal consuntivo') : null];
+  };
+  const mSource = (o, m, i) => [mcell(o, m, i, 'source', { redraw: true }),
+    isHoshin(m) ? h('select.hk-in.small', { disabled: !can, 'aria-label': `KPI di livello 0 della misura ${i + 1}`, on: { change: async e => { await saveM(o, m, i, { hk_kpi_id: e.target.value ? Number(e.target.value) : null }); draw(); } } },
+      h('option', { value: '' }, 'KPI di livello 0…'), d.hk_kpis.map(k => h('option', { value: k.id, selected: k.id === m.hk_kpi_id }, `${k.letter} · ${k.name}`))) : null];
+  async function addMeasure(o) {
+    Object.assign(o, await post(`/api/pm/objectives/${o.id}/measures`, {}));
+    mOpen.add(`${o.id}:${measuresOf(o).length - 1}`); flash(); draw();
+  }
+  async function removeMeasure(o, m, i) {
+    if (!await confirmDialog(`Togliere la misura ${i + 1}${m.kpi ? ` «${m.kpi}»` : ''}?`, { ok: 'Togli', danger: true })) return;
+    if (i > 0) Object.assign(o, await del(`/api/pm/measures/${m.id}`));
+    else {
+      // si toglie la misura 1: la 2 prende il suo posto nei campi dell'obiettivo
+      const next = (o.measures || [])[0];
+      await save(o, { kpi: next.kpi, formula: next.formula, unit: next.unit, source: next.source, frequency: next.frequency, target: next.target, direction: next.direction,
+        target_num: next.target_num, actual: next.actual, achievement: next.achievement, hk_kpi_id: next.hk_kpi_id, measure_weight: next.weight });
+      Object.assign(o, await del(`/api/pm/measures/${next.id}`));
+    }
+    mOpen.clear(); flash(); draw();
+  }
+  function measureCard(o, m, i, det) {
+    const multi = det.count > 1;
+    const key = `${o.id}:${i}`;
+    const open = !multi || mOpen.has(key);
+    const showW = multi && (det.written || wOpen.has(o.id));
+    const a = det.achievements[i];
+    const toggle = () => { if (mOpen.has(key)) mOpen.delete(key); else mOpen.add(key); draw(); };
+    return h('div.pm-ms', { class: multi && open ? 'open' : '' },
+      multi ? h('div.pm-mh', h('span.pm-mn', String(i + 1)), h('div.pm-mk', mcell(o, m, i, 'kpi', { placeholder: 'KPI' })),
+        h('span.muted.small', det.written ? `${m.weight ?? 0}%` : `${Math.round(100 / det.count)}%`),
+        a === null ? h('span.muted.small.pm-mach', '—') : h('div.pm-mach', achBar(a))) : field('KPI', mcell(o, m, i, 'kpi', { placeholder: 'KPI' })),
+      h('div.pm-m4',
+        field('Target', mcell(o, m, i, 'target', { placeholder: 'Es. ≥ 12', redraw: true })),
+        field('Verso', mVerso(o, m, i)),
+        field('Consuntivo', mActual(o, m, i)),
+        multi ? field('Peso misura', h('input.hk-in.center', { type: 'number', min: 0, max: 100, value: m.weight ?? '', placeholder: '—', disabled: !can || !showW,
+          'aria-label': `Peso della misura ${i + 1}`, on: { change: async e => { await saveM(o, m, i, { weight: e.target.value === '' ? null : Number(e.target.value) }); drawTiles(); draw(); } } }))
+          : field('Raggiungimento', mHand(o, m, i))),
+      missingTargetText(m.target) ? h('span.pm-missing', 'Manca il target') : null,
+      open ? [
+        field('Formula', mcell(o, m, i, 'formula', { placeholder: 'Come si calcola' })),
+        h('div.pm-m2', field('Fonte del dato', mSource(o, m, i)), field('Frequenza', mcell(o, m, i, 'frequency'))),
+        h('div.pm-m2', field('Unità di misura', mcell(o, m, i, 'unit')), multi ? field('Raggiungimento a mano', mHand(o, m, i)) : null),
+      ] : null,
+      multi ? h('div.row.spread',
+        h('button.btn.btn-ghost.btn-sm', { type: 'button', 'aria-expanded': String(open), on: { click: toggle } }, icon(open ? 'chevron-up' : 'chevron-down', { size: 14 }), open ? 'Chiudi il dettaglio' : 'Formula, fonte, frequenza, unità'),
+        can && open ? h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: () => removeMeasure(o, m, i) } }, 'Togli la misura') : null) : null);
+  }
+  function measuresBlock(o) {
+    const det = detailOf(o, hk);
+    const multi = det.count > 1;
+    const fmt1 = x => x.toLocaleString('it-IT', { maximumFractionDigits: 1 });
+    let formula = '';
+    if (multi && det.achievement !== null) {
+      const parts = det.achievements.map((a, i) => (a === null ? null : det.written ? `${a} × ${det.measures[i].weight ?? 0}` : String(a))).filter(Boolean);
+      const den = det.written ? det.measures.reduce((t, m, i) => t + (det.achievements[i] === null ? 0 : Number(m.weight) || 0), 0) : det.measured;
+      const raw = det.written ? (den ? det.achievements.reduce((t, a, i) => t + (a === null ? 0 : a * (Number(det.measures[i].weight) || 0)), 0) / den : null) : det.achievements.reduce((t, a) => t + (a || 0), 0) / det.measured;
+      formula = raw === null ? '' : `(${parts.join(' + ')}) ÷ ${den} = ${fmt1(raw)} → ${det.achievement}%`;
+    }
+    if (!can) {
+      // sola lettura (anno chiuso, chi guarda e basta): le misure come testo (tavola C)
+      return h('div.pm-pf', h('span', multi ? `Misure · ${det.count}` : 'Misura'),
+        h('table.hk-grid.pm-mread', h('thead', h('tr', ['', 'KPI', 'Target', 'Consuntivo', 'Raggiung.'].map(t => h('th', t)))),
+          h('tbody', det.measures.map((m, i) => h('tr', h('td', h('span.pm-mn', String(i + 1))), h('td', m.kpi || '—'), h('td', m.target || '—'),
+            h('td', hoshinOf(hk)(m) !== null ? 'Hoshin' : fmtNum(m.actual) || '—'), h('td', det.achievements[i] === null ? '—' : h('span', { class: achCls(det.achievements[i]) }, `${det.achievements[i]}%`)))))),
+        multi ? h('div.pm-mtot', h('div.row.spread', h('strong', 'Raggiungimento'), h('strong', det.achievement === null ? '—' : `${det.achievement}% · media ${det.written ? 'pesata ' : ''}di ${det.measured}`))) : null);
+    }
+    return h('div.pm-measures',
+      multi ? h('div.row.spread', h('strong.pm-mtitle', 'Misure ', h('span.muted.small', `· ${det.count} di ${MAX_MEASURES}`)),
+        h('span.small.muted', 'Pesi: ', h('b', det.written ? mWeightsText(det) : 'parti uguali'),
+          !det.written && !wOpen.has(o.id) ? [' · ', h('button.btn-link', { type: 'button', on: { click: () => { wOpen.add(o.id); draw(); } } }, 'scrivi i pesi')] : null)) : null,
+      det.measures.map((m, i) => measureCard(o, m, i, det)),
+      multi && det.written && det.weightSum !== 100 ? h('span.pm-missing', `Pesi delle misure: ${det.weightSum} su 100`) : null,
+      h('div.row', h('button.btn.btn-sm', { type: 'button', disabled: det.count >= MAX_MEASURES, on: { click: () => addMeasure(o) } }, icon('plus', { size: 14 }), 'Aggiungi misura'),
+        det.count >= MAX_MEASURES ? h('span.muted.small', `Al massimo ${MAX_MEASURES} misure: per uno scopo diverso crea un altro obiettivo.`) : null),
+      multi ? h('div.pm-mtot',
+        h('div.row.spread', h('strong', 'Raggiungimento dell’obiettivo'), det.achievement === null ? h('span.muted', '—') : h('div.pm-mach', achBar(det.achievement))),
+        h('span.muted.small', det.achievement === null ? 'Nessuna misura ha ancora un consuntivo'
+          : `${formula} · media di ${det.measured} ${det.measured === 1 ? 'misura' : 'misure'} su ${det.count}, ${det.written ? 'con i pesi scritti' : 'a parti uguali'}`)) : null);
+  }
   function panel(o) {
-    if (!o) return h('aside.pm-panel.pm-panel-empty', h('p.muted', 'Scegli un obiettivo: qui vedi e modifichi formula, fonte, note e competenze.'));
-    const auto = isHoshin(o) && o.hk_kpi_id ? hoshinAchievement(hk, o.hk_kpi_id) : null;
-    const calc = computedAchievement(o);
+    if (!o) return h('aside.pm-panel.pm-panel-empty', h('p.muted', 'Scegli un obiettivo: qui vedi e modifichi le misure, note e competenze.'));
     const approveBlock = !manager ? null : missingTarget(o) ? 'Prima va scritto il target' : null;
     return h('aside.pm-panel', { 'aria-label': 'Dettaglio obiettivo' },
       h('div.row.spread', h('span.hk-eyebrow', 'Obiettivo'), h('button.hk-icon', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => { selId = null; draw(); } } }, icon('x', { size: 16 }))),
       cell(o, 'objective', { cls: 'strong.pm-ptitle', rows: 2 }),
-      field('KPI', cell(o, 'kpi', { placeholder: 'KPI' })),
-      h('div.pm-ptwo', field('Target', cell(o, 'target', { placeholder: 'Es. ≥ 12' }), versoSel(o)), field('Peso', cell(o, 'weight', { type: 'number', cls: 'center' }))),
-      missingTarget(o) ? h('span.pm-missing', 'Manca il target') : null,
-      field('Formula', cell(o, 'formula', { placeholder: 'Come si calcola' })),
-      field('Fonte del dato', cell(o, 'source'),
-        isHoshin(o) ? h('select.hk-in.small', { disabled: !can, 'aria-label': 'KPI di livello 0', on: { change: async e => { await save(o, { hk_kpi_id: e.target.value ? Number(e.target.value) : null }); draw(); } } },
-          h('option', { value: '' }, 'KPI di livello 0…'), d.hk_kpis.map(k => h('option', { value: k.id, selected: k.id === o.hk_kpi_id }, `${k.letter} · ${k.name}`))) : null),
-      field('Frequenza', cell(o, 'frequency')),
-      h('div.pm-ptwo',
-        field('Consuntivo', auto !== null ? h('span.muted.small', 'dai progetti Hoshin') : actualIn(o)),
-        field('Raggiungimento', auto !== null ? h('span.pm-ach', { class: achCls(auto) }, `${auto}%`)
-          : h('input.hk-in.center', { type: 'number', min: 0, max: 100, value: o.achievement ?? '', placeholder: calc === null ? '%' : `${calc}`, disabled: !can,
-            'aria-label': `Raggiungimento: ${o.objective}`, title: 'Vuoto = calcolato dal consuntivo; scritto a mano vince sul calcolo',
-            on: { change: async e => { await save(o, { achievement: e.target.value === '' ? null : Number(e.target.value) }); draw(); } } }),
-          auto === null && o.achievement === null && calc !== null ? h('small.muted', 'dal consuntivo') : null)),
+      h('div.pm-ptwo2', field('Peso sul totale', cell(o, 'weight', { type: 'number', cls: 'center' })), field('Pilastro', cell(o, 'pillar', { placeholder: 'Pilastro' }))),
+      measuresBlock(o),
       field('Competenze allenate', skillChips(o)),
-      field('Responsabilità e pilastro', cell(o, 'responsibility', { placeholder: 'Responsabilità principale' }), cell(o, 'pillar', { placeholder: 'Pilastro' })),
-      field('Unità di misura', cell(o, 'unit')),
-      field('Note', cell(o, 'notes', { rows: 2 })),
-      field('Ostacoli principali', cell(o, 'obstacles', { rows: 2 })),
+      h('details.pm-more', h('summary', 'Responsabilità, note e ostacoli principali'),
+        field('Responsabilità principale', cell(o, 'responsibility', { placeholder: 'Responsabilità principale' })),
+        field('Note', cell(o, 'notes', { rows: 2 })),
+        field('Ostacoli principali', cell(o, 'obstacles', { rows: 2 }))),
       h('div.pm-pfoot',
         h('label.pm-approve', { title: approveBlock || '' }, h('input', { type: 'checkbox', checked: o.approved, disabled: !manager || (Boolean(approveBlock) && !o.approved), on: { change: async e => {
           try { await save(o, { approved: e.target.checked }); } catch { e.target.checked = !e.target.checked; return; }
@@ -486,6 +603,14 @@ async function obiettiviPage(container, userId) {
     const groups = [];
     for (const o of list) { const g = groups.find(x => x.r === o.responsibility); if (g) g.list.push(o); else groups.push({ r: o.responsibility, p: o.pillar, list: [o] }); }
     const sel = d.objectives.find(o => o.id === selId) || null;
+    // sotto il nome: il KPI, oppure «N misure» con i pesi; sul telefono anche le misure col loro raggiungimento (tavola E)
+    const objSub = o => {
+      const det = detailOf(o, hk);
+      if (det.count === 1) return [o.kpi ? h('small.muted', o.kpi) : null];
+      return [h('small.muted.pm-msub', h('span.pm-mchip', `${det.count} misure`), mWeightsText(det)),
+        h('div.pm-mlist', det.measures.map((m, i) => h('div', h('span.pm-mn', String(i + 1)), h('span', m.kpi || 'Misura senza nome'),
+          h('span', { class: det.achievements[i] === null ? 'muted' : achCls(det.achievements[i]) }, det.achievements[i] === null ? '—' : `${det.achievements[i]}%`))))];
+    };
     const open = o => { selId = o.id; draw(); if (innerWidth <= 1100) body.querySelector('.pm-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     fill(body,
       only ? h('div.row.pm-filter', h('span', 'Obiettivi che allenano ', h('b', only), ` · ${list.length} su ${d.objectives.length}`),
@@ -497,12 +622,12 @@ async function obiettiviPage(container, userId) {
             h('tr.pm-group', h('td', { colspan: 4 }, h('strong', g.r || 'Senza responsabilità'), g.p ? h('span.pm-chip', g.p) : null)),
             g.list.map(o => h('tr.pm-row', { class: o.id === selId ? 'on' : '', tabindex: 0, 'aria-label': `Apri l’obiettivo ${o.objective}`,
               on: { click: () => open(o), keydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(o); } } } },
-              h('td', h('span.pm-oname', o.objective || 'Obiettivo senza nome'), o.kpi ? h('small.muted', o.kpi) : null, o.approved ? h('small.pm-okmark', icon('check', { size: 13 }), 'approvato') : null),
-              h('td', missingTarget(o) ? h('span.pm-missing', 'Manca il target') : o.target),
+              h('td', h('span.pm-oname', o.objective || 'Obiettivo senza nome'), ...objSub(o), o.approved ? h('small.pm-okmark', icon('check', { size: 13 }), 'approvato') : null),
+              h('td', missingTarget(o) ? h('span.pm-missing', 'Manca il target') : measuresOf(o).length > 1 ? h('span.small', `${measuresOf(o).length} target`) : o.target),
               h('td', `${o.weight}%`),
               h('td', achCell(o)))))))),
         panel(sel)),
-      h('p.muted.pm-foot', 'Raggiungimento: dai progetti Hoshin Kanri se la fonte è «Hoshin Kanri», altrimenti quello scritto a mano, altrimenti calcolato dal consuntivo con il verso del KPI (↑ consuntivo / target · ↓ target / consuntivo · ± 100% dentro la soglia), massimo 100%. Il verso «auto» si legge dal target scritto.'));
+      h('p.muted.pm-foot', 'Raggiungimento di ogni misura: dai progetti Hoshin Kanri se la fonte è «Hoshin Kanri», altrimenti quello scritto a mano, altrimenti calcolato dal consuntivo con il verso del KPI (↑ consuntivo / target · ↓ target / consuntivo · ± 100% dentro la soglia), massimo 100%. Il verso «auto» si legge dal target scritto. Obiettivo con più misure: media delle misure che hanno un raggiungimento, a parti uguali o con i pesi scritti.'));
     requestAnimationFrame(() => body.querySelectorAll('.pm-grow').forEach(grow));
   }
   draw();

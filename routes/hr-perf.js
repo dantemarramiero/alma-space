@@ -152,13 +152,13 @@ function registerHrPerf(app, { db, gov, notifier, auth }) {
     const { rows: [inc] } = await db.query('SELECT r.role_id FROM org_incarichi i JOIN hr_incarico_roles r ON r.incarico_id = i.id WHERE i.attivo AND lower(i.ricoperto_da) = $1 AND r.role_id IS NOT NULL LIMIT 1', [u.email]);
     const roleId = inc?.role_id || hp?.role_id || u.role_id || null;
     const { rows: [role] } = roleId ? await db.query('SELECT * FROM pm_roles WHERE id = $1', [roleId]) : { rows: [] };
-    const { rows: objectives } = await db.query('SELECT id, objective, kpi, target, weight, achievement, approved, direction, target_num, actual FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id', [userId, year]);
+    const { rows: objectives } = await db.query(`SELECT id, objective, kpi, target, weight, achievement, approved, direction, target_num, actual, measure_weight, (SELECT COALESCE(json_agg(m ORDER BY m.position), '[]') FROM pm_objective_measures m WHERE m.objective_id = pm_objectives.id) AS measures FROM pm_objectives WHERE user_id = $1 AND year = $2 ORDER BY position, id`, [userId, year]);
     const { rows: [rev] } = await db.query('SELECT * FROM pm_reviews WHERE user_id = $1 AND year = $2', [userId, year]);
     const scale = rev?.scale || 10;
     const sc = (side, key) => P.toTen(rev?.[side]?.[key], scale);
     const comps = P.competencesFor(role);
-    // raggiungimento scritto a mano, altrimenti calcolato dal consuntivo (ALM2-115)
-    for (const o of objectives) o.achievement = PO.achievementOf(o);
+    // raggiungimento scritto a mano, altrimenti calcolato dal consuntivo (ALM2-115); con più misure la loro media (ALM2-142)
+    for (const o of objectives) o.achievement = PO.objectiveAchievement(o);
     const objs = objectives.map(o => ({ ...o, proposto: P.objScoreFromAchievement(o.achievement), self: sc('self_scores', `obj:${o.id}`), manager: sc('manager_scores', `obj:${o.id}`) }));
     const compRows = comps.map(c => ({ nome: c, self: sc('self_scores', c), manager: sc('manager_scores', c) }));
     const grade = role?.grade || null;
