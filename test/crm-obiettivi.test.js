@@ -68,6 +68,10 @@ test('proposto dal responsabile, approvato dalla direzione; sforzi e ritmo presi
   assert.equal(card.objective.months.at(-1).n, 2);
   assert.ok(card.log.length >= 3);
   assert.equal(card.objective.can_manage, true);
+  // «Perché sentirlo adesso»: senza P.IVA niente ANAC, ma i segnali del Radar progettati da lui ci sono
+  assert.equal(card.why_now.has_cf, false);
+  assert.deepEqual(card.why_now.works, []);
+  assert.ok(Array.isArray(card.why_now.signals));
 });
 
 test('la direzione lo segna già attivo; limite per persona; chi non è responsabile non lo segna per altri', async () => {

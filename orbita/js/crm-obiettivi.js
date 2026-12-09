@@ -214,8 +214,25 @@ export async function objectiveCard(s, refresh) {
     r.log.length ? [h('div.cv-lbl', { style: { marginTop: '14px' } }, 'Cosa abbiamo fatto'),
       r.log.map(e => h('div.ob-ev', h('span.ob-d', short(e.day)), pill(KIND[e.kind][0], KIND[e.kind][1]), h('span.cv-grow.cv-ell', e.title || '—'), e.who_name ? h('span.cv-muted.cv-small', e.who_name) : null))]
       : h('p.cv-small.cv-muted', 'Nessun contatto negli ultimi sei mesi.'),
+    whyNowBox(r.why_now),
     o.people.length ? [h('div.cv-lbl', { style: { marginTop: '14px' } }, 'Chi lo conosce'),
       h('div.cv-row.cv-wrap', { style: { gap: '6px' } }, o.people.map(p => pill(`${p.us.name} · ${p.name} (${LEVEL_TEXT[p.level || '']})`, 'line')))] : null);
+}
+
+// «Perché sentirlo adesso» del progettista: opere che progetta (ANAC) e segnali del Radar progettati da lui
+const EUR = n => (n >= 1e6 ? `${(n / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 1 })} M€` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString('it-IT')} k€` : `${Math.round(n)} €`);
+const SIGNAL = { nuovo: 'da decidere', interessa: 'preso in carico', scartato: 'scartato', progetto: 'in un progetto' };
+function whyNowBox(w) {
+  if (!w) return null;
+  const stato = o => (o.stato === 'da_bandire' ? pill(`da mandare in gara${o.year ? ` · ${o.year}` : ''}`, 'or') : o.stato === 'aggiudicata' ? pill(o.impresa ? `lavori a ${o.impresa}` : 'lavori aggiudicati', 'line') : pill('lavori da capire', 'line'));
+  return h('div.ob-why',
+    h('div.cv-lbl', { style: { marginTop: '14px' } }, 'Perché sentirlo adesso'),
+    h('p.cv-small.cv-muted', w.total ? `Opere che sta progettando (incarichi ANAC degli ultimi 24 mesi: ${w.total}${w.to_tender ? `, ${w.to_tender} ancora da mandare in gara` : ''}) e segnali del Radar progettati da lui.`
+      : w.has_cf ? 'Nessun incarico di progettazione su ANAC negli ultimi 24 mesi.' : 'Senza P.IVA o codice fiscale non si trovano i suoi incarichi su ANAC: aggiungili nei dati dell’azienda.'),
+    w.works.map(o => h('div.ob-work', h('div.cv-grow', h('b', o.object || 'Incarico di progettazione'), h('div.cv-small.cv-muted', [o.sa_name, o.tipo, o.awarded_on ? `incarico del ${fmtDate(String(o.awarded_on).slice(0, 10))}` : null].filter(Boolean).join(' · '))),
+      o.amount ? h('span.ob-eur', { title: 'Importo dei lavori' }, EUR(Number(o.amount))) : o.fee ? h('span.ob-eur.cv-muted', { title: 'Onorario di progettazione' }, `onorario ${EUR(Number(o.fee))}`) : null, stato(o))),
+    w.signals.length ? h('div.ob-sig', ic('radar', 14), h('span', `${w.signals.length === 1 ? 'Un segnale' : `${w.signals.length} segnali`} nel Radar progettati da lui: `,
+      w.signals.map((g, i) => [i ? ', ' : '', h('a', { href: `#/crm/radar${g.bu ? `/bu-${g.bu}` : ''}` }, g.title), h('span.cv-muted', ` (${[g.bu_label, SIGNAL[g.status] || g.status].filter(Boolean).join(', ')})`)]))) : null);
 }
 
 // ── «La mia settimana»: da sentire (tutti) e da approvare (direzione) ──────────────────────────────

@@ -901,3 +901,7 @@ td.ob-rd { font-weight: 500; }
 .ob-found { display: grid; gap: 4px; margin-top: 6px; }
 .ob-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--cv-line-2); background: var(--cv-card); font: inherit; cursor: pointer; }
 .ob-hit:hover { border-color: var(--cv-orange); }
+.ob-work { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--cv-line-2); font-size: 13.5px; }
+.ob-work b { font-weight: 500; }
+.ob-eur { flex: 0 0 auto; font-weight: 500; }
+.ob-sig { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--cv-or-t); font-size: 13.5px; }

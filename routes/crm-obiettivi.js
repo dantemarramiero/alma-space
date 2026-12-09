@@ -66,8 +66,32 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
     const log = (await effortEvents(db, [id], since)).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id).slice(0, 8)
       .map(e => ({ ...e, who_name: users.find(u => u.id === e.who)?.name || '' }));
     const settings = await loadSettings(db);
-    res.json({ objective: { ...o, can_manage: canManage(req, o, busOf(settings, users, req.user.id)) }, log, remove_reasons: REMOVE_REASONS });
+    res.json({ objective: { ...o, can_manage: canManage(req, o, busOf(settings, users, req.user.id)) }, log, remove_reasons: REMOVE_REASONS,
+      why_now: o.kind === 'progettista' ? await whyNow(id) : null });
   });
+
+  // «Perché sentirlo adesso» (tavola B): le opere che progetta (incarichi ANAC, prima quelle ancora da mandare in gara)
+  // e i segnali del Radar in cui è il progettista
+  async function whyNow(subjectId) {
+    const { rows: [s] } = await db.query('SELECT vat, tax_code FROM crm_subjects WHERE id = $1', [subjectId]);
+    const cf = [s?.vat, s?.tax_code].map(x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^IT(?=\d{11}$)/, '')).find(Boolean);
+    let works = [], toTender = 0, total = 0;
+    if (cf) {
+      const d = await require('../lib/crm-progettisti').scheda(db, cf, { months: 24 }).catch(() => null);
+      if (d) {
+        total = d.incarichi; toTender = d.da_bandire;
+        const rank = o => (o.dopo?.stato === 'da_bandire' ? 0 : o.dopo?.stato === 'aggiudicata' ? 2 : 1);
+        works = [...d.opere].sort((x, y) => rank(x) - rank(y) || String(y.awarded_on).localeCompare(String(x.awarded_on))).slice(0, 3)
+          .map(o => ({ object: o.object, sa_name: o.sa_name, amount: o.dopo?.amount ?? null, fee: o.amount, tipo: o.tipo, awarded_on: o.awarded_on,
+            stato: o.dopo?.stato || '', impresa: o.dopo?.impresa?.name || '', year: o.dopo?.year || null }));
+      }
+    }
+    const { rows: signals } = await db.query(
+      `SELECT g.id, g.title, g.entity, g.status, g.bu, a.label AS bu_label FROM crm_signal_links l JOIN crm_signals g ON g.id = l.signal_id
+          LEFT JOIN crm_asa a ON a.key = g.bu
+        WHERE l.subject_id = $1 AND l.role LIKE 'progettista%' ORDER BY g.id DESC LIMIT 5`, [subjectId]);
+    return { works, to_tender: toTender, total, signals, has_cf: Boolean(cf) };
+  }
 
   // da approvare (direzione): in cima a «La mia settimana»
   app.get('/api/crm/obiettivi/da-approvare', async (req, res) => {
