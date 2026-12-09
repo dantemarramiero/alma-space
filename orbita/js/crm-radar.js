@@ -573,6 +573,9 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
     const { opereSection } = await import('./crm-gare-opere.js');
     return opereSection(box, { st, buLabel: asaName, tabs: subTabs, again: () => again('opere') });
   }
+  // ALM2-147: dal riquadro «Radar da trattare» e dall'avviso del lunedì si arriva con la BU (e le scadute) già filtrate
+  const pre = !imp && /^(bu|scadute)(-|$)/.test(sub || '') ? sub.match(/^(bu|scadute)(?:-(.+))?$/) : null;
+  if (pre) { st.f = { ...emptyFilters(), bu: pre[2] || '', scartate: pre[1] === 'scadute' }; st.more = {}; sub = ''; history.replaceState(null, '', '#/crm/radar'); }
   const load = () => get(`/api/crm/radar/board?${imp ? 'scope=impianti&' : ''}${st.f?.altri ? 'altri=1&' : ''}${st.f?.scartate ? 'scartate=1' : ''}`);
   let r = await load();
   if (!st.f) { const def = (r.filtri || []).find(x => x.predefinito); st.f = upgradeFilters(def ? def.filtri : {}); if (st.f.altri || st.f.scartate) r = await load(); }

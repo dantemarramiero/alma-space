@@ -14,6 +14,7 @@ const { getSetting, saveSetting } = require('../lib/settings');
 const { draftTemplate, draftAI, moveFrom } = require('../lib/crm-primo-passo');
 const SEGUI = require('../lib/crm-segui-progettista');
 const IMP = require('../lib/impianti');
+const PROC = require('../lib/crm-procedura'); // ALM2-147: Radar da trattare per BU, avviso del lunedì
 const RS = require('../lib/radar-segnala'); // ALM2-94: messaggi Teams/email a chi deve decidere
 // filtri preferiti: quelli del Radar del CRM e quelli del Radar di Alma Impianti sono separati
 const filtriKey = (req, scope) => (scope === 'impianti' ? `crm.radar_filtri.impianti.${req.user.id}` : `crm.radar_filtri.${req.user.id}`);
@@ -935,6 +936,56 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
     await db.query('UPDATE crm_radar_spend SET alerted_at = NULL WHERE month = $1 AND bu = $2', [month(), req.params.bu]);
     res.json({ quota_eur: radar.bu[req.params.bu].quota_eur, budget_eur: radar.budget_eur });
   });
+  // ── Procedura commerciale (ALM2-147, canvas approvato 09/12/2026) ─────────────────────────────────────────────
+  // «Radar da trattare» in «La mia settimana»: segnali ancora nuovi per BU. Lo vedono la direzione (tutte le BU) e i
+  // responsabili di BU (solo la loro riga); tutti vedono le proprie prese in carico ancora senza progetto.
+  app.get('/api/crm/radar/da-trattare', async (req, res) => {
+    const c = await ctx(req);
+    const days = PROC.decideDays(c.settings);
+    const scope = req.crm.admin ? 'admin' : c.myBus.length ? 'bu' : 'none';
+    const bus = scope === 'admin' ? Object.keys(c.settings.profiles) : c.myBus;
+    const { rows: labels } = await db.query('SELECT key, label FROM crm_asa');
+    const labelOf = k => labels.find(a => a.key === k)?.label || k;
+    const all = await PROC.untreated(db, bus, days);
+    // la direzione vede le BU con qualcosa da fare; il responsabile vede sempre la sua riga (anche a zero)
+    const rows = all.filter(r => scope === 'bu' || r.n || r.taken_no_project)
+      .map(r => ({ ...r, label: labelOf(r.bu), manager_name: managerOf(c.settings.profiles[r.bu], c.users)?.name || '' }))
+      .sort((a, b) => b.late - a.late || b.n - a.n || a.label.localeCompare(b.label));
+    const sum = k => rows.reduce((s, r) => s + (r[k] || 0), 0);
+    const { from, to } = PROC.monthRange(todayRome().slice(0, 7));
+    const expired = bus.length ? await PROC.expiredCount(db, bus, from, to) : 0;
+    res.json({
+      days, scope, rows: scope === 'none' ? [] : rows,
+      total: { n: sum('n'), late: sum('late'), taken_no_project: sum('taken_no_project'), oldest_days: Math.max(0, ...rows.map(r => r.oldest_days || 0)) || null, bus_late: rows.filter(r => r.late).length },
+      expired_month: scope === 'none' ? 0 : expired,
+      mine: await PROC.myTakenWithoutProject(db, req.user.id, days),
+    });
+  });
+
+  // il lunedì dalle 8 (ora di Roma): un avviso al responsabile di ogni BU con segnali oltre il limite, una volta a settimana
+  async function remindUntreated(now = new Date()) {
+    const wd = now.toLocaleDateString('en-GB', { timeZone: 'Europe/Rome', weekday: 'short' });
+    const hour = Number(now.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false }));
+    if (wd !== 'Mon' || hour < 8 || !notifier) return [];
+    const settings = await loadSettings(db);
+    const days = PROC.decideDays(settings);
+    const { rows: users } = await db.query('SELECT id, name, email FROM users');
+    const week = now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+    const sent = [];
+    for (const r of await PROC.untreated(db, Object.keys(settings.profiles), days)) {
+      const m = managerOf(settings.profiles[r.bu], users);
+      if (!r.late || !m) continue;
+      const { rowCount } = await db.query('INSERT INTO crm_radar_reminders (week, bu, user_id, n) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [week, r.bu, m.id, r.late]);
+      if (!rowCount) continue;
+      const label = (await db.query('SELECT label FROM crm_asa WHERE key = $1', [r.bu])).rows[0]?.label || r.bu;
+      await notifier.notify({ userIds: [m.id], actorId: null, kind: 'crm',
+        body: `Radar ${label}: ${r.late} ${r.late === 1 ? 'segnale è' : 'segnali sono'} da più di ${days} giorni senza decisione${r.oldest_days ? ` (il più vecchio da ${r.oldest_days} giorni)` : ''}. Prendili in carico o scartali questa settimana.`,
+        link: `/crm/radar/bu-${r.bu}` });
+      sent.push({ bu: r.bu, user_id: m.id, n: r.late });
+    }
+    return sent;
+  }
+
   // ogni ora controlla se è l'ora del giro notturno (una volta al giorno); spento nei test e senza chiave
   if (process.env.OPENAI_API_KEY && !process.env.NODE_TEST_CONTEXT) {
     let lastDay = '';
@@ -942,6 +993,7 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
       try {
         const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false }));
         await remindDue().catch(err => console.warn('[radar] promemoria', err.message)); // ALM2-94: chi non ha risposto entro la data
+        await remindUntreated().catch(err => console.warn('[radar] avviso del lunedì', err.message)); // ALM2-147
         const settings = await loadSettings(db);
         if (hour !== settings.radar.run_hour || lastDay === todayRome()) return;
         lastDay = todayRome();
@@ -955,7 +1007,7 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
     t.unref?.();
   }
 
-  return { addSignal, runRadar, remindDue, runWatches: opts => SEGUI.runWatches(db, opts) };
+  return { addSignal, runRadar, remindDue, remindUntreated, runWatches: opts => SEGUI.runWatches(db, opts) };
 }
 
 module.exports = { registerCrmRadar };

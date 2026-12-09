@@ -255,7 +255,8 @@ export async function mieiProgetti(container) {
       h('section.pv-hero',
         h('div.pv-row.top', h('div.pv-grow',
           h('span.pv-kicker', now.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' })),
-          h('h1.pv-h1', `${hello} ${firstName(store.me.name)}`), h('p.pv-hero-sub', `${sentence}.`)), seg),
+          h('h1.pv-h1', `${hello} ${firstName(store.me.name)}`), h('p.pv-hero-sub', `${sentence}.`),
+          h('a.pv-riunione', { href: '#/crm/progetti/riunione' }, ic('presentation', 15), 'Riunione commerciale del mese')), seg), // ALM2-147
         h('div.pv-glasses',
           glassTile('Gare e trattative', String(gare.length + trattative.length), totVal ? `${eur(totVal)} di valore` : 'dal Radar e dalle email'),
           glassTile('Nuovi settori', String(settori.length), nextGate ? `G${nextGate.n}${nextGate.due_date ? ` il ${day(nextGate.due_date)}` : ''}` : 'da Nuovi business'),

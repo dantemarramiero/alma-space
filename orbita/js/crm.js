@@ -18,6 +18,7 @@ import { weekTab, settingsTab, stepsCard, keyAccountPill, keyAccountDialog, step
 import { compitiTab, personeCard, shareDialog, markShareOpened } from './crm-compiti.js';
 import { gareTab, belowTab, radarTab, plansTab, openSignal } from './crm-radar.js';
 import { launchRoom, mieiProgetti, crmProjectPage, touchBadges } from './crm-progetti.js';
+import { riunionePage } from './crm-procedura.js';
 import { gareHub } from './crm-gare.js';
 import { soaCard, soaShort } from './crm-soa-card.js';
 import { certCard, certPills, certFilterButton, hqsePill, CERT_LEGEND } from './crm-cert-card.js'; // ALM2-135
@@ -144,6 +145,7 @@ export async function crmView(container, parts = [], opts = {}) {
   if (parts[1] === 'business') return businessView(container, parts.slice(2), data); // Nuovi business
   // «Porta avanti» e «I miei progetti» (canvas v9): sala di lancio, portafoglio e scheda del progetto
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));
+  if (parts[1] === 'progetti' && parts[2] === 'riunione') return riunionePage(container); // riunione commerciale del mese (ALM2-147)
   if (parts[1] === 'progetti') return mieiProgetti(container);
   if (parts[1] === 'calendario') return calendarioPage(container); // il proprio Outlook coi colori del CRM (ALM2-65)
   if (parts[1] === 'fiere') return fierePage(container, parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109)

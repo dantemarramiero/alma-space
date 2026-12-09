@@ -142,6 +142,8 @@
 .pv-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255,255,255,.08); flex-wrap: wrap; }
 .pv-seg button { border: 0; background: transparent; color: rgba(255,255,255,.75); font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .pv-seg button.on { background: #fff; color: #2C2C2C; font-weight: 600; }
+.pv-riunione { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font-size: 12.5px; text-decoration: none; }
+.pv-riunione:hover { background: rgba(255,255,255,.16); } /* ALM2-147: entrata alla riunione commerciale */
 .pv-seg button:focus-visible, .pv-ghost:focus-visible, .pv-stepper button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255,138,38,.55); }
 
 /* ── I miei progetti ─────────────────────────────────────────────────────────────────────────── */

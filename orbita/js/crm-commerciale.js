@@ -12,6 +12,7 @@ import { signalRow, newSignalDialog, openPlan } from './crm-radar.js';
 import { ic, dots, pill, av, pageTop, title, kpiRow, card, link, sect, listRow, emptyState, seg, toggle, choiceChips, cvModal, scoreRing, settingsCrumb } from './crm-v2.js';
 import { todoRows } from './crm-esiti.js';
 import { peoplePicker } from './people.js';
+import { radarToTreatCard, radarToTreatBits } from './crm-procedura.js';
 
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro', sopralluogo: 'Sopralluogo', altro: 'Altro' };
 const CH_ICON = { telefonata: 'phone', email: 'mail', incontro: 'users', sopralluogo: 'map-pin', altro: 'circle' };
@@ -293,6 +294,8 @@ export async function weekTab(box, data, { userId = null } = {}) {
     get('/api/crm/radar/signals').catch(() => null), get('/api/crm/radar/plans').catch(() => ({ plans: [] })),
     data.gare ? get('/api/crm/radar/signals?view=gare').catch(() => null) : null,
     get('/api/crm/esiti/da-registrare?mine=1').catch(() => ({ items: [] }))]) : [null, { plans: [] }, null, { items: [] }];
+  // ALM2-147: «Radar da trattare» per BU (direzione e responsabili di BU) e le mie prese in carico senza progetto
+  const toTreat = self ? await get('/api/crm/radar/da-trattare').catch(() => null) : null;
   const signals = sig?.signals || [];
   const hi = sig?.highlight ?? 70;
   const toAccept = plans.plans.filter(p => p.status === 'proposto');
@@ -302,7 +305,7 @@ export async function weekTab(box, data, { userId = null } = {}) {
   const hour = Number(new Date().toLocaleString('it-IT', { hour: 'numeric', hour12: false, timeZone: 'Europe/Rome' }));
   const hello = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const first = (w.user.name || '').split(' ')[0];
-  const bits = [late.length ? h('b.rd', `${late.length} ${late.length === 1 ? 'passo scaduto' : 'passi scaduti'}`) : null,
+  const bits = [...radarToTreatBits(toTreat), late.length ? h('b.rd', `${late.length} ${late.length === 1 ? 'passo scaduto' : 'passi scaduti'}`) : null,
     strong ? `${strong} ${strong === 1 ? 'segnale in evidenza' : 'segnali in evidenza'} da decidere` : null,
     toAccept.length ? `${toAccept.length} ${toAccept.length === 1 ? 'primo passo pronto' : 'primi passi pronti'} da approvare` : null].filter(Boolean);
   const sentence = self ? [`${hello} ${first}: `, ...(bits.length ? bits.flatMap((b, i) => (i ? [i === bits.length - 1 ? ' e ' : ', ', b] : [b])) : ['niente di urgente oggi']), '.']
@@ -414,6 +417,7 @@ export async function weekTab(box, data, { userId = null } = {}) {
   fill(box,
     pageTop({ eyebrow: ['Alma CRM', pill(longDay(today), 'line')], heading: title('La mia', 'settimana'), sub: h('span', sentence),
       actions: [who, h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
+    radarToTreatCard(toTreat), // ALM2-147 (tavola A): subito sotto la frase, prima dei contatori
     self && new Date().getDay() === 1 ? dupBanner('subject') : null, // il lunedì: i doppioni delle mie aziende (canvas v15)
     kpiRow([
       { icon: 'alarm-clock', n: late.length, label: ['passi', 'scaduti'], tone: 'hot', onClick: scrollTo('cv-wk-steps') },

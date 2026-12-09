@@ -9,6 +9,7 @@ const { HttpError, v } = require('../lib/http');
 const { loadSettings, managerOf } = require('../lib/crm-commerciale');
 const { relationsFor, pathsOf } = require('../lib/crm-relazioni');
 const { addDays } = require('../lib/workdays');
+const PROC = require('../lib/crm-procedura'); // ALM2-147: numeri della riunione commerciale
 
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const STEPS = {
@@ -370,6 +371,116 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
       tasks: mine.map(t => ({ ...t, due_date: iso(t.due_date), late: Boolean(t.due_date && iso(t.due_date) < today), today: iso(t.due_date) === today })),
       meetings,
     });
+  });
+
+  // ── Riunione commerciale del mese (ALM2-147, canvas approvato 09/12/2026, tavola B) ───────────────────────────
+  // Ogni BU mostra i progetti (pre-opportunità) che porta avanti: quattro numeri contro il mese prima, i progetti con
+  // cosa è successo nel mese e il prossimo passo, e «Da decidere in questa riunione» (fermi da 30 giorni o senza passo).
+  // La vedono tutti; continuare, cambiare responsabile o chiudere spetta alla direzione e al responsabile della BU.
+  const PROJECT_BU = `COALESCE((SELECT g.bu FROM crm_signals g WHERE g.project_id = p.id LIMIT 1), (SELECT i.asa FROM crm_initiatives i WHERE i.project_id = p.id LIMIT 1), '')`;
+  async function canDecide(req, bu, settings, users) {
+    if (req.crm.admin) return true;
+    return Boolean(bu && managerOf(settings.profiles[bu], users)?.id === req.user.id);
+  }
+  app.get('/api/crm/riunione', async (req, res) => {
+    const today = todayRome();
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? String(req.query.month) : today.slice(0, 7);
+    if (month > today.slice(0, 7)) throw new HttpError(400, 'Il mese non è ancora arrivato');
+    const [settings, users, { rows: labels }] = await Promise.all([loadSettings(db), people(), db.query('SELECT key, label FROM crm_asa')]);
+    const labelOf = k => labels.find(a => a.key === k)?.label || k || 'Senza BU';
+    const { rows: all } = await db.query(`SELECT p.id, ${PROJECT_BU} AS bu FROM projects p WHERE p.crm_kind <> '' AND p.status <> 'archived'
+      AND NOT EXISTS (SELECT 1 FROM crm_initiatives ni WHERE ni.project_id = p.id AND ni.launched_at IS NULL)`);
+    const bu = req.query.bu && Object.keys(settings.profiles).includes(String(req.query.bu)) ? String(req.query.bu) : '';
+    const counts = {};
+    for (const r of all) if (r.bu) counts[r.bu] = (counts[r.bu] || 0) + 1;
+    const ids = all.filter(r => !bu || r.bu === bu).map(r => r.id);
+    const buOf = Object.fromEntries(all.map(r => [r.id, r.bu]));
+    const { from, to, prev } = PROC.monthRange(month);
+    const list = await summaries(ids, users);
+    // cosa è successo nel mese e l'ultimo movimento di ogni progetto
+    const [{ rows: act }, { rows: last }] = ids.length ? await Promise.all([
+      db.query(`SELECT p.id,
+          (SELECT count(*)::int FROM project_meetings m WHERE m.project_id = p.id AND m.start_at >= $2::date AND m.start_at < $3::date) AS meetings,
+          (SELECT count(*)::int FROM project_emails e WHERE e.project_id = p.id AND e.sent_at >= $2::date AND e.sent_at < $3::date) AS emails,
+          (SELECT count(*)::int FROM notes n WHERE n.project_id = p.id AND n.deleted_at IS NULL AND n.note_date >= $2::date AND n.note_date < $3::date) AS notes,
+          (SELECT count(*)::int FROM tickets t WHERE t.project_id = p.id AND t.status = 'done' AND t.updated_at >= $2::date AND t.updated_at < $3::date) AS done,
+          (SELECT count(*)::int FROM tickets t WHERE t.project_id = p.id AND t.created_at >= $2::date AND t.created_at < $3::date) AS added
+        FROM projects p WHERE p.id = ANY($1::int[])`, [ids, from, to]),
+      db.query(`SELECT p.id, GREATEST(p.created_at,
+          (SELECT max(t.updated_at) FROM tickets t WHERE t.project_id = p.id),
+          (SELECT max(n.created_at) FROM notes n WHERE n.project_id = p.id AND n.deleted_at IS NULL),
+          (SELECT max(m.start_at) FROM project_meetings m WHERE m.project_id = p.id AND m.start_at <= now()),
+          (SELECT max(e.sent_at) FROM project_emails e WHERE e.project_id = p.id)) AS at
+        FROM projects p WHERE p.id = ANY($1::int[])`, [ids]),
+    ]) : [{ rows: [] }, { rows: [] }];
+    const projects = await Promise.all(list.map(async p => {
+      const a = act.find(x => x.id === p.id) || {};
+      const at = last.find(x => x.id === p.id)?.at;
+      const idle = at ? Math.floor((Date.now() - new Date(at).getTime()) / 864e5) : null;
+      const b = buOf[p.id] || '';
+      return { ...p, bu: b, bu_label: labelOf(b), month: { meetings: a.meetings || 0, emails: a.emails || 0, notes: a.notes || 0, done: a.done || 0, added: a.added || 0 },
+        idle_days: idle, no_next: !(p.next && p.next.due_date), can_decide: await canDecide(req, b, settings, users) || p.owner_id === req.user.id };
+    }));
+    projects.sort((x, y) => (Number(x.no_next) - Number(y.no_next)) || (Number(y.goal?.value || 0) - Number(x.goal?.value || 0)));
+    // i quattro numeri contro il mese prima (le BU di chi guarda: tutte o quella scelta)
+    const days = PROC.decideDays(settings);
+    const scopeBus = bu ? [bu] : Object.keys(settings.profiles);
+    const [cur, before] = await Promise.all([PROC.monthKpis(db, scopeBus, month, days), PROC.monthKpis(db, scopeBus, prev, days)]);
+    const noNext = projects.filter(p => p.no_next).length;
+    if (month === today.slice(0, 7)) {
+      await db.query(`INSERT INTO crm_riunione_snap (month, bu, no_next) VALUES ($1, $2, $3)
+        ON CONFLICT (month, bu) DO UPDATE SET no_next = EXCLUDED.no_next, seen_at = now()`, [month, bu, noNext]);
+    }
+    const snap = async m => (await db.query('SELECT no_next FROM crm_riunione_snap WHERE month = $1 AND bu = $2', [m, bu])).rows[0]?.no_next ?? null;
+    const noNextShown = month === today.slice(0, 7) ? noNext : await snap(month);
+    res.json({
+      month, prev, current: month === today.slice(0, 7), bu, bu_label: bu ? labelOf(bu) : '', days,
+      bus: Object.entries(counts).map(([k, n]) => ({ bu: k, label: labelOf(k), projects: n })).sort((a, b) => b.projects - a.projects || a.label.localeCompare(b.label)),
+      total_projects: all.filter(r => r.bu).length,
+      kpis: {
+        late: { n: cur.late, prev: before.late },
+        expired: { n: cur.expired, prev: before.expired },
+        taken: { n: cur.taken, prev: before.taken },
+        no_next: { n: noNextShown, prev: await snap(prev) },
+      },
+      projects,
+      decide: projects.filter(p => p.no_next || (p.idle_days != null && p.idle_days > 30)),
+    });
+  });
+
+  // alla riunione: chiudere un progetto come «rimandato» o «perso» (resta archiviato col perché)
+  app.post('/api/crm/progetti/:id/chiudi', async (req, res) => {
+    const id = v.int(req.params.id, 'id', { min: 1 });
+    await crmProject(req, id);
+    const b = req.body || {};
+    if (!['rimandato', 'perso'].includes(b.outcome)) throw new HttpError(400, 'Scegli rimandato o perso');
+    const [settings, users] = await Promise.all([loadSettings(db), people()]);
+    const { rows: [p] } = await db.query(`SELECT p.owner_id, ${PROJECT_BU} AS bu FROM projects p WHERE p.id = $1`, [id]);
+    if (p.owner_id !== req.user.id && !(await canDecide(req, p.bu, settings, users))) throw new HttpError(403, 'Chiude il responsabile del progetto, quello della BU o la direzione');
+    await db.query(`UPDATE projects SET crm_closed = $2, crm_closed_at = now(), crm_closed_note = $3, status = 'archived', updated_at = now() WHERE id = $1`,
+      [id, b.outcome, String(b.note || '').trim().slice(0, 1000)]);
+    res.json({ ok: true });
+  });
+
+  // alla riunione: cambiare il responsabile del progetto (direzione e responsabile della BU); chi lo seguiva resta in squadra
+  app.post('/api/crm/progetti/:id/responsabile', async (req, res) => {
+    const id = v.int(req.params.id, 'id', { min: 1 });
+    await crmProject(req, id);
+    const ownerId = v.int((req.body || {}).owner_id, 'responsabile', { min: 1 });
+    const [settings, users] = await Promise.all([loadSettings(db), people()]);
+    if (!users.some(u => u.id === ownerId)) throw new HttpError(400, 'Persona non trovata');
+    const { rows: [p] } = await db.query(`SELECT p.owner_id, p.name, ${PROJECT_BU} AS bu FROM projects p WHERE p.id = $1`, [id]);
+    if (!(await canDecide(req, p.bu, settings, users))) throw new HttpError(403, 'Cambia il responsabile quello della BU o la direzione');
+    if (p.owner_id === ownerId) return res.json({ ok: true });
+    await db.tx(async q => {
+      await q.query('UPDATE projects SET owner_id = $2, updated_at = now() WHERE id = $1', [id, ownerId]);
+      await q.query('DELETE FROM project_members WHERE project_id = $1 AND user_id = $2', [id, ownerId]);
+      if (p.owner_id) await q.query('INSERT INTO project_members (project_id, user_id) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2)', [id, p.owner_id]);
+    });
+    if (notifier && ownerId !== req.user.id) {
+      await Promise.resolve(notifier.notify({ userIds: [ownerId], actorId: req.user.id, kind: 'crm', body: `ti ha affidato il progetto «${p.name}»`, link: `/crm/progetto/${id}` })).catch(() => {});
+    }
+    res.json({ ok: true });
   });
 
   async function crmProject(req, id) {
