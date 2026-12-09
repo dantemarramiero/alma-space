@@ -9,6 +9,7 @@ const { CHANNELS, PILOT, SECTIONS, clean, loadSettings, managerOf } = require('.
 const { registerCrmRadar } = require('./crm-radar');
 const { registerCrmEsiti } = require('./crm-esiti');
 const { registerCrmConcorrenza } = require('./crm-concorrenza');
+const { registerCrmObiettivi } = require('./crm-obiettivi'); // ALM2-148
 
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const nowRome = () => new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).replace(' ', 'T').slice(0, 19);
@@ -17,6 +18,8 @@ const dayOf = x => (x ? (x instanceof Date ? x.toISOString() : String(x)).slice(
 
 function registerCrmCommerciale(app, { db, subjectById, notifier, adminEmails, radarFetch, anacFetch }) {
   const adminOnly = req => { if (!req.crm.admin) throw new HttpError(403, 'Solo la direzione cambia le impostazioni del lavoro commerciale'); };
+  const obiettivi = registerCrmObiettivi(app, { db, notifier }); // ALM2-148: obiettivi del responsabile
+  app.locals.crmObiettivi = obiettivi;
 
   // il primo passo aperto torna sulla scheda: le liste e le card lo mostrano con il «!» se è scaduto
   async function syncNext(subjectId) {
@@ -304,6 +307,13 @@ function registerCrmCommerciale(app, { db, subjectById, notifier, adminEmails, r
       radar: { pilot: PILOT, on: myBus.filter(k => settings.radar.bu[k]?.on) },
       steps: steps.map(s => ({ ...s, due_date: dayOf(s.due_date), late: dayOf(s.due_date) < today })),
       keyAccounts: { total: keys.length, silent },
+      // ALM2-148: gli obiettivi prendono il posto dei key account (da sentire; da approvare per la direzione)
+      objectives: await (async () => {
+        const silentOb = await obiettivi.silentFor(userId);
+        const { rows: [{ n }] } = await db.query("SELECT count(*)::int AS n FROM crm_objectives WHERE owner_id = $1 AND status = 'attivo'", [userId]);
+        const pending = req.crm.admin && userId === req.user.id ? (await db.query(`${require('../lib/crm-obiettivi').OPEN_SELECT} AND o.status = 'proposto' ORDER BY o.created_at`)).rows : [];
+        return { total: n, silent: silentOb, pending };
+      })(),
       missingNotes: meetings,
       leadsWithoutStep: { total: leads.length, list: leads.slice(0, 20) },
       business: business.map(t => ({ ...t, due_date: dayOf(t.due_date), late: Boolean(t.due_date) && dayOf(t.due_date) < today })),
@@ -318,7 +328,7 @@ function registerCrmCommerciale(app, { db, subjectById, notifier, adminEmails, r
   app.locals.crmRadar = radar; // ALM2-94: promemoria di chi deve decidere (anche nei test)
   const concorrenza = registerCrmConcorrenza(app, { db, radar, anacFetch }); // concorrenza ANAC e prima del bando (17/11)
   app.locals.crmRadar = radar; // per chi crea segnali da fuori (OpenCUP, v16)
-  return { syncNext, concorrenza };
+  return { syncNext, concorrenza, obiettivi };
 }
 
 module.exports = { registerCrmCommerciale };

@@ -1,0 +1,293 @@
+// Obiettivi del responsabile (ALM2-148, canvas «ALM2-148/149», tavole A–D approvate da Dante il 09/12/2026):
+// clienti (anche lead) e progettisti su cui ognuno punta, con il ritmo di contatto e gli sforzi presi dal CRM.
+// A · pagina «Obiettivi» · B · riquadro nella scheda dell'azienda · C · «Segna come obiettivo» e approvazione · D · riunione.
+import { h, fill, toast, fmtDate, loading, debounce } from './ui.js';
+import { get, post, patch } from './api.js';
+import { store } from './store.js';
+import { ic, pill, title, pageTop, card, emptyState, cvModal, choiceChips, link, listRow } from './crm-v2.js';
+
+const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+const MONTHS_LONG = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const LEVEL = { '': 0, debole: 1, media: 2, forte: 3 };
+const LEVEL_TEXT = { '': 'nessuno', debole: 'debole', media: 'medio', forte: 'forte' };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const monthLong = m => MONTHS_LONG[Number(String(m).slice(5, 7)) - 1] || '';
+const ago = d => (d == null ? 'mai' : d === 0 ? 'oggi' : d === 1 ? 'ieri' : `${d} giorni fa`);
+const short = d => (d ? `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}` : '');
+const roleText = o => (o.kind === 'progettista' ? 'Progettista' : (o.roles || []).includes('cliente') ? 'Cliente' : (o.roles || []).includes('lead') ? 'Lead' : 'Azienda');
+const STATE = { ok: ['In ritmo', 'gr'], late: ['Da sentire', 'rd'], step: ['Manca il passo', 'am'], proposto: ['Proposto', 'line'] };
+
+let pageState = { scope: 'mine' };
+
+// tre tacche arancioni per il rapporto (nessuno, debole, medio, forte)
+function relBars(level) {
+  const n = LEVEL[level || ''];
+  return h('span.ob-bars', { role: 'img', 'aria-label': `Rapporto ${LEVEL_TEXT[level || '']}` }, [1, 2, 3].map(i => h('i', { class: i <= n ? 'on' : '' })));
+}
+function effortText(e) {
+  const bits = [e.incontri ? plural(e.incontri, 'incontro', 'incontri') : null, e.email ? plural(e.email, 'email', 'email') : null,
+    e.note ? plural(e.note, 'nota', 'note') : null, e.passi ? plural(e.passi, 'passo', 'passi') : null].filter(Boolean);
+  return bits.length ? bits.join(' · ') : null;
+}
+function trend(o) {
+  if (o.rel_up) return h('span.ob-up', `▲ da ${LEVEL_TEXT[o.level_prev || '']}`);
+  if (o.rel_down) return h('span.ob-down', `▼ da ${LEVEL_TEXT[o.level_prev || '']}`);
+  return null; // uguale al mese prima: basta la riga sopra
+}
+
+// ── A · I miei obiettivi ────────────────────────────────────────────────────────────────────────
+export async function obiettiviPage(container) {
+  fill(container, h('div.cv', loading()));
+  let r;
+  try { r = await get(`/api/crm/obiettivi?scope=${encodeURIComponent(pageState.scope)}`); } catch (e) {
+    if (pageState.scope !== 'mine') { pageState.scope = 'mine'; return obiettiviPage(container); }
+    throw e;
+  }
+  const again = () => obiettiviPage(container);
+  const prevName = monthLong(r.prev);
+  const mine = r.scope === 'mine';
+  const k = r.kpis;
+  const cmp = (n, prev, good) => {
+    if (prev == null) return h('div.cv-rm-cmp', '');
+    const d = n - prev;
+    if (!d) return h('div.cv-rm-cmp', `= come ${prevName}`);
+    const better = good === 'up' ? d > 0 : d < 0;
+    return h('div.cv-rm-cmp', { class: better ? 'down' : 'up' }, `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} rispetto a ${prevName}`);
+  };
+  const kpi = (label, n, extra, rd) => h('div.cv-rm-kpi', h('div.cv-rm-kl', label), h('div.cv-rm-kn', { class: rd && n ? 'rd' : '' }, String(n)), extra);
+  const all = r.blocks.flatMap(b => b.rows);
+  const late = all.filter(o => o.state === 'late').length;
+  const noStep = all.filter(o => o.state === 'step').length;
+  const sentence = all.length
+    ? [mine ? 'Segui ' : 'Si seguono ', h('b', plural(r.blocks[0].rows.length, 'cliente', 'clienti')), ' e ', h('b', plural(r.blocks[1].rows.length, 'progettista', 'progettisti')), ' su cui la BU punta: ',
+      plural(k.in_ritmo.n, 'sentito', 'sentiti') + ' nel loro ritmo', late ? [', ', h('b.ob-rd', `${late} da sentire`)] : null, noStep ? `, ${noStep} senza prossimo passo` : null, '.']
+    : 'Nessun obiettivo ancora: scegli i clienti e i progettisti su cui puntare.';
+
+  const scopes = [['mine', 'Miei'], ...r.me.bus.map(b => [b.key, `BU ${b.label}`]), ...(r.me.admin ? [['all', 'Tutte le BU']] : [])];
+  const row = o => {
+    const [st, tone] = STATE[o.state];
+    const eff = effortText(o.effort);
+    return h('tr.cv-click', { on: { click: () => { location.hash = `#/crm/scheda/${o.subject_id}`; } } },
+      h('td', h('b', o.short_name || o.subject_name), h('div.cv-muted', [roleText(o), `ogni ${o.rhythm_days} giorni`, mine ? null : o.owner_name].filter(Boolean).join(' · '))),
+      h('td', h('div.cv-row', { style: { gap: '8px' } }, relBars(o.level), h('span', LEVEL_TEXT[o.level || ''])), h('div.cv-small', trend(o))),
+      h('td', { class: o.late ? 'ob-rd' : '' }, ago(o.days)),
+      h('td', eff || h('span.ob-rd', 'nessuno')),
+      h('td', o.next_step ? [h('div', o.next_step), h('div.cv-muted', { class: o.next_overdue ? 'ob-rd' : '' }, o.next_step_date ? `${o.next_overdue ? 'scaduto il' : 'entro il'} ${fmtDate(o.next_step_date)}` : 'senza data')]
+        : h('span.cv-muted', 'nessun passo con data')),
+      h('td', pill(st, tone)));
+  };
+  const block = b => {
+    const isCli = b.kind === 'cliente';
+    return h('section.cv-card.cv-rm-card',
+      h('div.cv-rm-head.cv-row', { style: { justifyContent: 'space-between', alignItems: 'flex-start' } },
+        h('div', h('h2.cv-rdt-h', title(isCli ? 'Clienti' : 'Progettisti', 'obiettivo'), mine ? h('span.cv-pill', { style: { marginLeft: '10px', verticalAlign: 'middle' } }, `${b.rows.length} di ${b.max}`) : null),
+          h('p.cv-muted', isCli ? `Enti e aziende su cui punti: clienti di oggi o lead ancora da conquistare. Ritmo: almeno un contatto vero ogni ${r.rules.obj_rhythm_days} giorni.`
+            : 'Chi progetta le opere che ci interessano: conoscerli prima della gara. Contano incontri, email e passi fatti con lo studio o con le sue persone.')),
+        null),
+      b.rows.length ? h('div.cv-tblwrap', h('table.cv-tbl.ob-tbl',
+        h('thead', h('tr', h('th', isCli ? 'Cliente o lead' : 'Progettista'), h('th', 'Rapporto'), h('th', 'Ultimo contatto'), h('th', `Sforzi a ${monthLong(r.month)}`), h('th', 'Prossimo passo'), h('th', 'Stato'))),
+        h('tbody', b.rows.map(row))))
+        : h('div.cv-rdt-empty', emptyState(isCli ? 'building' : 'ruler', isCli ? 'Nessun cliente obiettivo. Aggiungilo da qui o dalla scheda dell\'azienda.' : 'Nessun progettista obiettivo. Aggiungilo da qui o dalla scheda dello studio.',
+          h('button.btn.btn-sm', { type: 'button', on: { click: () => objectiveDialog({ kind: b.kind }, again) } }, ic('plus', 14), 'Aggiungi'))));
+  };
+
+  fill(container, h('div.cv.ob',
+    pageTop({ eyebrow: ['Alma CRM · Lavoro commerciale'], heading: mine ? title('I miei', 'obiettivi') : title('Obiettivi', r.scope === 'all' ? 'di tutte le BU' : `BU ${r.me.bus.find(b => b.key === r.scope)?.label || r.scope}`), sub: h('span', sentence),
+      actions: [h('div.cv-rm-bus', { role: 'tablist', 'aria-label': 'Di chi' }, scopes.length > 1 ? scopes.map(([key, l]) =>
+        h('button.cv-rm-pill', { type: 'button', role: 'tab', 'aria-selected': String(key === r.scope), class: key === r.scope ? 'on' : '', on: { click: () => { pageState.scope = key; again(); } } }, l)) : null),
+      h('button.btn.btn-primary', { type: 'button', on: { click: () => objectiveDialog({}, again) } }, ic('plus', 15), 'Aggiungi obiettivo')] }),
+    h('div.cv-rm-kpis',
+      kpi('Sentiti nel loro ritmo', k.in_ritmo.n, cmp(k.in_ritmo.n, k.in_ritmo.prev, 'up')),
+      kpi('Da sentire (fuori ritmo)', k.da_sentire.n, cmp(k.da_sentire.n, k.da_sentire.prev, 'down'), true),
+      kpi('Rapporto salito nel mese', k.saliti.n, h('div.cv-rm-cmp', 'da debole a medio, da medio a forte')),
+      kpi('Sforzi del mese', k.sforzi.n, h('div', cmp(k.sforzi.n, k.sforzi.prev, 'up'),
+        h('div.cv-rm-cmp', [plural(k.sforzi.split.incontri, 'incontro', 'incontri'), `${k.sforzi.split.email} email`, plural(k.sforzi.split.passi, 'passo o nota', 'passi e note')].join(' · '))))),
+    r.blocks.map(block),
+    h('p.cv-small.cv-muted', 'Gli sforzi si contano da quello che è già nel CRM: incontri, email collegate, note e passi fatti sulla scheda o con le sue persone. Non c\'è niente in più da compilare. Il rapporto (debole, medio, forte) è quello che il CRM già calcola.')));
+}
+
+// ── C · Segna come obiettivo ────────────────────────────────────────────────────────────────────
+// subject: { id, name, roles } dalla scheda, oppure niente (si cerca l'azienda); kind preimpostato
+export function objectiveDialog({ subject = null, kind = null } = {}, done) {
+  let chosen = subject;
+  let k = kind || (subject?.roles?.includes('progettista') ? 'progettista' : 'cliente');
+  const q = h('input', { type: 'search', placeholder: 'Cerca l\'azienda, l\'ente o lo studio', 'aria-label': 'Azienda', autocomplete: 'off', style: { width: '100%' } });
+  const found = h('div.ob-found');
+  const picked = h('div');
+  const drawPicked = () => fill(picked, chosen
+    ? h('div.cv-row.cv-soft', { style: { justifyContent: 'space-between' } }, h('b', chosen.name), subject ? null : link('Cambia', { on: { click: () => { chosen = null; drawPicked(); } } }))
+    : h('div', q, found));
+  const search = debounce(async () => {
+    const t = q.value.trim();
+    if (t.length < 2) return fill(found, null);
+    const res = await get(`/api/crm/subjects?q=${encodeURIComponent(t)}`);
+    const list = (Array.isArray(res) ? res : res.subjects || res.rows || []).slice(0, 8);
+    fill(found, list.length ? list.map(s => h('button.ob-hit', { type: 'button', on: { click: () => { chosen = s; if (!kind) { k = (s.roles || []).includes('progettista') ? 'progettista' : 'cliente'; kindChips.set(k); } drawPicked(); drawPreview(); } } },
+      h('b', s.name), h('span.cv-muted', [s.city, (s.roles || []).join(', ')].filter(Boolean).join(' · ')))) : h('div.cv-small.cv-muted', 'Nessuna azienda con questo nome.'));
+  }, 250);
+  q.addEventListener('input', search);
+  const kindChips = choiceChips([['cliente', 'Cliente o lead'], ['progettista', 'Progettista']], k, { label: 'Che cos\'è', onChange: x => { k = x; } });
+  const rhythm = choiceChips([['15', '15 gg'], ['30', '30 gg'], ['60', '60 gg']], '30', { label: 'Ritmo di contatto', onChange: () => drawPreview() });
+  const why = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Due righe: cosa progetta o cosa compra, e perché adesso', 'aria-label': 'Perché puntiamo su di lui' });
+  const preview = h('div.cv-small');
+  const drawPreview = () => fill(preview, ['Se nessuno lo sente per ', h('b', `${rhythm.value} giorni`), ' compare in «La mia settimana» e nell\'avviso del lunedì.',
+    store.me?.is_admin ? ' Lo segni tu dalla direzione: è subito attivo.' : ' Va alla direzione per l\'approvazione.']);
+  drawPicked(); drawPreview();
+  const m = cvModal({
+    size: 'sm',
+    title: h('div', h('h2', 'Segna come obiettivo'), subject ? h('div.cv-subh', subject.name) : null),
+    body: h('div.en-form',
+      h('div.cv-fld', h('span', 'Azienda, ente o studio'), picked),
+      h('div.cv-fld', h('span', 'Che cos\'è'), kindChips.el),
+      h('div.cv-fld', h('span', 'Ritmo di contatto'), rhythm.el),
+      h('label.cv-fld', h('span', 'Perché puntiamo su di lui'), why),
+      h('div.cv-row.cv-soft', h('span.cv-ib', ic('clock', 16)), preview)),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+        if (!chosen) return toast('Scegli l\'azienda');
+        await post('/api/crm/obiettivi', { subject_id: chosen.id, kind: k, rhythm_days: Number(rhythm.value), why: why.value.trim() });
+        toast(store.me?.is_admin ? 'Obiettivo attivo' : 'Proposto alla direzione');
+        m.close();
+        done?.();
+      } } }, store.me?.is_admin ? 'Segna come obiettivo' : 'Proponi come obiettivo')],
+  });
+  if (!chosen) setTimeout(() => q.focus(), 50);
+}
+
+function removeDialog(o, reasons, done) {
+  const why = choiceChips(reasons.map(x => [x, x]), reasons[0], { label: 'Motivo' });
+  const note = h('input', { type: 'text', maxlength: 200, placeholder: 'Due parole in più (facoltativo)', 'aria-label': 'Nota' });
+  const m = cvModal({
+    size: 'sm', title: h('div', h('h2', 'Togli l\'obiettivo'), h('div.cv-subh', o.subject_name || o.name)),
+    body: h('div.en-form', h('div.cv-fld', h('span', 'Perché'), why.el), note, h('p.cv-small.cv-muted', 'Resta nella storia, con il motivo.')),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+        await post(`/api/crm/obiettivi/${o.id}/togli`, { reason: [why.value, note.value.trim()].filter(Boolean).join(' · ') });
+        toast('Obiettivo tolto'); m.close(); done?.();
+      } } }, 'Togli')],
+  });
+}
+
+function rhythmDialog(o, done) {
+  const cur = String(o.rhythm_days);
+  const rhythm = choiceChips([['15', '15 gg'], ['30', '30 gg'], ['60', '60 gg'], ...(['15', '30', '60'].includes(cur) ? [] : [[cur, `${cur} gg`]])], cur, { label: 'Ritmo' });
+  const m = cvModal({
+    size: 'sm', title: h('div', h('h2', 'Ritmo di contatto'), h('div.cv-subh', o.subject_name)),
+    body: h('div.en-form', h('div.cv-fld', h('span', 'Sentirlo almeno ogni'), rhythm.el)),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await patch(`/api/crm/obiettivi/${o.id}`, { rhythm_days: Number(rhythm.value) }); m.close(); done?.(); } } }, 'Salva')],
+  });
+}
+
+// pillola nell'intestazione della scheda (al posto di «Key account»): arancione se è obiettivo, tratteggiata se no
+export function objectivePill(s, refresh) {
+  const el = h('span');
+  get(`/api/crm/obiettivi/azienda/${s.id}`).then(r => {
+    const o = r.objective;
+    fill(el, o
+      ? h('a.cv-pill', { class: o.status === 'proposto' ? 'line' : 'or', href: '#/crm/obiettivi', title: 'Obiettivo: azienda su cui puntiamo, con un ritmo di contatto' },
+        ic('target', 11), o.status === 'proposto' ? 'Obiettivo proposto' : `Obiettivo · ogni ${o.rhythm_days} gg`)
+      : h('button.cv-pill', { type: 'button', class: 'line', style: { borderStyle: 'dashed', color: 'var(--cv-muted)' }, title: 'Segna come obiettivo',
+        on: { click: () => objectiveDialog({ subject: s }, refresh) } }, ic('target', 11), 'Obiettivo?'));
+  }).catch(() => {});
+  return el;
+}
+
+// ── B · il riquadro dell'obiettivo nella scheda (sforzi per mese, cosa abbiamo fatto, chi lo conosce) ─────
+export async function objectiveCard(s, refresh) {
+  let r;
+  try { r = await get(`/api/crm/obiettivi/azienda/${s.id}`); } catch { return null; }
+  const o = r.objective;
+  if (!o) return null;
+  const max = Math.max(1, ...o.months.map(m => m.n));
+  const [st, tone] = STATE[o.state];
+  const KIND = { incontro: ['Incontro', 'or'], email: ['Email', 'bl'], nota: ['Nota', 'line'], passo: ['Passo', 'gr'] };
+  return card({ title: 'Sforzi commerciali', icon: 'target', cls: 'pad ob-card',
+    right: h('div.cv-row', { style: { gap: '8px' } }, pill(st, tone), o.can_manage ? [
+      link('Ritmo', { on: { click: () => rhythmDialog(o, refresh) } }), link('Togli', { on: { click: () => removeDialog(o, r.remove_reasons, refresh) } })] : null) },
+    h('p.cv-small.cv-muted', [`Obiettivo di ${o.owner_name || '—'} · ogni ${o.rhythm_days} giorni · `, o.days == null ? 'mai sentito' : `sentito ${ago(o.days)}`,
+      o.status === 'proposto' ? ' · in attesa della direzione' : null, o.why ? ` · «${o.why}»` : null]),
+    h('div.ob-chart', { role: 'img', 'aria-label': `Contatti per mese: ${o.months.map(m => `${m.month} ${m.n}`).join(', ')}` },
+      o.months.map((m, i) => h('div.ob-col', h('span.ob-n', String(m.n)), h('i', { class: i === o.months.length - 1 ? 'now' : '', style: { height: `${Math.max(3, Math.round(m.n / max * 72))}px` } }),
+        h('span.ob-m', MONTHS[Number(m.month.slice(5, 7)) - 1])))),
+    h('div.cv-small', 'Rapporto: ', relBars(o.level), ' ', LEVEL_TEXT[o.level || ''], trend(o) ? [' · ', trend(o)] : null),
+    r.log.length ? [h('div.cv-lbl', { style: { marginTop: '14px' } }, 'Cosa abbiamo fatto'),
+      r.log.map(e => h('div.ob-ev', h('span.ob-d', short(e.day)), pill(KIND[e.kind][0], KIND[e.kind][1]), h('span.cv-grow.cv-ell', e.title || '—'), e.who_name ? h('span.cv-muted.cv-small', e.who_name) : null))]
+      : h('p.cv-small.cv-muted', 'Nessun contatto negli ultimi sei mesi.'),
+    o.people.length ? [h('div.cv-lbl', { style: { marginTop: '14px' } }, 'Chi lo conosce'),
+      h('div.cv-row.cv-wrap', { style: { gap: '6px' } }, o.people.map(p => pill(`${p.us.name} · ${p.name} (${LEVEL_TEXT[p.level || '']})`, 'line')))] : null);
+}
+
+// ── «La mia settimana»: da sentire (tutti) e da approvare (direzione) ──────────────────────────────
+export function weekObjectiveCards(w, again) {
+  const ob = w.objectives || { silent: [], pending: [] };
+  const out = [];
+  if (ob.pending.length) {
+    out.push(card({ title: 'Obiettivi da approvare', icon: 'target', count: ob.pending.length, attrs: { id: 'cv-wk-obapp' } },
+      ob.pending.map(p => h('div.ob-app',
+        h('div.cv-grow', h('div', h('b', p.subject_name), ` · ${p.kind}`), p.why ? h('div.cv-small', `«${p.why}»`) : null,
+          h('div.cv-small.cv-muted', `Proposto da ${p.proposed_by_name || '—'}${p.owner_id !== p.proposed_by ? ` per ${p.owner_name}` : ''} · ogni ${p.rhythm_days} gg`)),
+        h('div.cv-acts',
+          h('button.btn.btn-sm.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/crm/obiettivi/${p.id}/decidi`, { ok: true }); toast('Approvato'); again(); } } }, 'Approva'),
+          h('button.btn.btn-sm', { type: 'button', on: { click: () => noDialog(p, again) } }, 'No, perché…'))))));
+  }
+  out.push(card({ title: 'Obiettivi da sentire', icon: 'target', count: ob.silent.length || null, attrs: { id: 'cv-wk-keys' }, right: link('Tutti', { href: '#/crm/obiettivi' }) },
+    ob.silent.length ? ob.silent.map(k => listRow({ icon: k.kind === 'progettista' ? 'ruler' : 'building', tone: 'or', title: k.subject_name, href: `#/crm/scheda/${k.subject_id}`,
+      meta: k.last_contact ? `ultimo contatto ${fmtDate(k.last_contact)} · ${k.days} giorni fa` : 'nessun contatto nell’ultimo anno', actions: [h('span.cv-date.late', `ritmo ${k.rhythm_days} gg`)] }))
+      : emptyState('target', ob.total ? 'Tutti sentiti nel loro ritmo.' : 'Nessun obiettivo. Scegli clienti e progettisti su cui puntare.', link('Obiettivi', { href: '#/crm/obiettivi' }))));
+  return out;
+}
+function noDialog(p, again) {
+  const why = h('textarea', { rows: 3, maxlength: 600, 'aria-label': 'Perché no', placeholder: 'Perché no' });
+  const m = cvModal({
+    size: 'sm', title: h('div', h('h2', 'Non approvato'), h('div.cv-subh', p.subject_name)),
+    body: h('div.en-form', why),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+        if (!why.value.trim()) return toast('Scrivi il perché');
+        await post(`/api/crm/obiettivi/${p.id}/decidi`, { ok: false, note: why.value.trim() }); m.close(); again();
+      } } }, 'Salva')],
+  });
+}
+
+// ── D · riunione commerciale: portafoglio per persona e obiettivi fermi ──────────────────────────────
+export function riunionePortfolio(r, again) {
+  const pf = r.portfolio;
+  if (!pf) return null;
+  const buName = r.bu ? r.bu_label : 'tutte le BU';
+  const prevName = monthLong(r.prev);
+  const delta = (n, p) => { const d = n - p; return d ? h('span', { class: d > 0 ? 'ob-up' : 'ob-down' }, ` ${d > 0 ? '▲ +' : '▼ −'}${Math.abs(d)} su ${prevName}`) : h('span.cv-muted', ` = ${prevName}`); };
+  const line = (p, tot) => h(tot ? 'tr.ob-tot' : 'tr',
+    h('td', tot ? h('b', r.bu ? r.bu_label : 'Totale') : p.name),
+    h('td', `${p.cli} · ${p.cli_ok} in ritmo`), h('td', `${p.pro} · ${p.pro_ok} in ritmo`),
+    h('td', { class: p.late ? 'ob-rd' : 'ob-gr' }, String(p.late)),
+    h('td', String(p.eff), delta(p.eff, p.eff_prev)), h('td', String(p.up)));
+  const stuckRow = s => h('div.cv-rm-dec',
+    h('div.cv-grow', h('b', h('a', { href: `#/crm/scheda/${s.subject_id}` }, s.name)), ` · ${s.kind} · ${s.owner_name || '—'}`,
+      h('div.cv-muted', [s.days == null ? 'nessun contatto nell’ultimo anno' : `nessun contatto da ${s.days} giorni (ritmo ${s.rhythm_days})`, s.next_overdue ? `passo scaduto il ${fmtDate(s.next_step_date)}` : null].filter(Boolean).join(' · '))),
+    h('a.btn.btn-primary', { href: `#/crm/scheda/${s.subject_id}` }, 'Continua con un passo'),
+    h('button.btn', { type: 'button', on: { click: () => ownerDialog(s, again) } }, 'Cambia chi lo segue'),
+    h('button.btn', { type: 'button', on: { click: () => removeDialog({ id: s.id, name: s.name }, r.remove_reasons || ['Conquistato', 'Non interessa più', 'Ha cambiato studio o azienda', 'Altro'], again) } }, 'Togli'));
+  return [
+    h('section.cv-card.cv-rm-card', { 'aria-labelledby': 'cv-rm-ob' },
+      h('div.cv-rm-head', h('h2.cv-rdt-h', { id: 'cv-rm-ob' }, title('Portafoglio', 'obiettivi', `· ${buName}`)),
+        h('p.cv-muted', `Clienti e progettisti su cui punta ogni persona, e gli sforzi del mese. Confronto con ${prevName}.`)),
+      pf.people.length ? h('div.cv-tblwrap', h('table.cv-tbl.ob-tbl',
+        h('thead', h('tr', h('th', 'Chi'), h('th', 'Clienti obiettivo'), h('th', 'Progettisti obiettivo'), h('th', 'Da sentire'), h('th', 'Sforzi nel mese'), h('th', 'Rapporti saliti'))),
+        h('tbody', pf.people.map(p => line(p)), pf.people.length > 1 ? line(pf.total, true) : null)))
+        : h('div.cv-rdt-empty', emptyState('target', `Nessun obiettivo attivo per ${buName}.`, link('Obiettivi', { href: '#/crm/obiettivi' })))),
+    h('section.cv-card.pad', { 'aria-labelledby': 'cv-rm-obf' },
+      h('div', h('h2.cv-rdt-h', { id: 'cv-rm-obf' }, title('Obiettivi fermi:', 'da decidere')),
+        h('p.cv-muted', 'Non sentiti da più del loro ritmo. Si continua con un passo, si cambia chi lo segue, o si toglie con il motivo.')),
+      pf.stuck.length ? pf.stuck.map(stuckRow) : emptyState('check', 'Nessun obiettivo fermo: tutti sentiti nel loro ritmo.')),
+  ];
+}
+function ownerDialog(s, again) {
+  const sel = h('select', { 'aria-label': 'Chi lo segue' }, (store.users || []).filter(u => u.active !== false).map(u => h('option', { value: u.id, selected: u.id === s.owner_id }, u.name)));
+  const m = cvModal({
+    size: 'sm', title: h('div', h('h2', 'Cambia chi lo segue'), h('div.cv-subh', s.name)),
+    body: h('div.en-form', sel),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
+      h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await patch(`/api/crm/obiettivi/${s.id}`, { owner_id: Number(sel.value) }); m.close(); again(); } } }, 'Salva')],
+  });
+}

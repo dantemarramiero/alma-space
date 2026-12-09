@@ -876,3 +876,28 @@ button.rk-stat:hover { background: rgba(255,255,255,.12); }
 .cv .btn.cv-rm-lost { color: var(--cv-rd); }
 .cv-rm:fullscreen { background: var(--cv-bg, #F7F6F3); padding: 32px 40px; overflow: auto; }
 @media (max-width: 900px) { .cv-rm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .cv-rm-kpi { padding: 14px 16px; } .cv-rm-kn { font-size: 30px; line-height: 38px; } }
+/* Obiettivi del responsabile (ALM2-148, tavole A–D) */
+.ob-bars { display: inline-flex; gap: 3px; vertical-align: middle; }
+.ob-bars i { width: 8px; height: 14px; border-radius: 3px; background: var(--cv-soft); }
+.ob-bars i.on { background: var(--cv-orange); }
+.ob-up { color: var(--cv-gr); font-weight: 500; }
+.ob-down, .ob-rd { color: var(--cv-rd); }
+td.ob-rd { font-weight: 500; }
+.ob-gr { color: var(--cv-gr); font-weight: 500; }
+.ob .cv-rm-card { margin-top: 0; }
+.ob-tbl td { vertical-align: top; }
+.ob-tbl tr.ob-tot td { background: var(--cv-soft); font-weight: 500; }
+.ob-chart { display: flex; align-items: flex-end; gap: 14px; height: 120px; margin: 8px 0 10px; }
+.ob-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ob-col i { width: 28px; border-radius: 6px 6px 0 0; background: var(--cv-or-mid); }
+.ob-col i.now { background: var(--cv-orange); }
+.ob-n { font-size: 12px; color: var(--cv-text-2); }
+.ob-m { font-size: 12px; color: var(--cv-muted); }
+.ob-ev { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--cv-line-2); font-size: 13.5px; min-width: 0; }
+.ob-d { width: 48px; flex: 0 0 auto; color: var(--cv-muted); font-size: 12.5px; }
+.ob-app { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--cv-line-2); }
+.ob-app > .cv-grow { flex: 1 1 220px; min-width: 0; }
+.ob-app:first-of-type { border-top: 0; }
+.ob-found { display: grid; gap: 4px; margin-top: 6px; }
+.ob-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--cv-line-2); background: var(--cv-card); font: inherit; cursor: pointer; }
+.ob-hit:hover { border-color: var(--cv-orange); }

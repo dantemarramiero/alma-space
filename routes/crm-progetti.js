@@ -445,6 +445,8 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
       },
       projects,
       decide: projects.filter(p => p.no_next || (p.idle_days != null && p.idle_days > 30)),
+      portfolio: req.app.locals.crmObiettivi ? await req.app.locals.crmObiettivi.portfolio(bu) : null, // ALM2-148 (tavola D)
+      remove_reasons: req.app.locals.crmObiettivi?.REMOVE_REASONS,
     });
   });
 

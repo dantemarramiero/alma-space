@@ -1,0 +1,213 @@
+// Obiettivi del responsabile (ALM2-148): pagina «Obiettivi», proposta, approvazione della direzione, ritmo, toglierli col motivo.
+// I conti stanno in lib/crm-obiettivi.js.
+const { HttpError, v } = require('../lib/http');
+const { loadSettings, managerOf } = require('../lib/crm-commerciale');
+const { KINDS, OPEN_SELECT, rulesOf, enrich, effortEvents, todayRome, prevMonth, monthOf } = require('../lib/crm-obiettivi');
+
+const REMOVE_REASONS = ['Conquistato', 'Non interessa più', 'Ha cambiato studio o azienda', 'Lo segue un altro', 'Altro'];
+
+function registerCrmObiettivi(app, { db, notifier = null }) {
+  const people = async () => (await db.query('SELECT id, name FROM users')).rows;
+  // le BU di cui uno è responsabile (profili BU nelle impostazioni del CRM)
+  const busOf = (settings, users, userId) => Object.entries(settings.profiles || {}).filter(([, p]) => managerOf(p, users)?.id === userId).map(([k]) => k);
+  const canManage = (req, o, myBus) => req.crm.admin || o.owner_id === req.user.id || o.proposed_by === req.user.id || (o.bu && myBus.includes(o.bu));
+  async function one(id) {
+    const { rows: [o] } = await db.query('SELECT * FROM crm_objectives WHERE id = $1', [id]);
+    if (!o) throw new HttpError(404, 'Obiettivo non trovato');
+    return o;
+  }
+
+  // GET /api/crm/obiettivi?scope=mine|all|<bu>  (tavola A)
+  app.get('/api/crm/obiettivi', async (req, res) => {
+    const [settings, users, { rows: labels }] = await Promise.all([loadSettings(db), people(), db.query('SELECT key, label FROM crm_asa')]);
+    const rules = rulesOf(settings);
+    const myBus = busOf(settings, users, req.user.id);
+    const scope = String(req.query.scope || 'mine');
+    let where = '', params = [];
+    if (scope === 'all') {
+      if (!req.crm.admin) throw new HttpError(403, 'Tutte le BU le vede la direzione');
+    } else if (scope !== 'mine') {
+      if (!req.crm.admin && !myBus.includes(scope)) throw new HttpError(403, 'Vedi gli obiettivi delle BU di cui sei responsabile');
+      where = ' AND o.bu = $1'; params = [scope];
+    } else { where = ' AND o.owner_id = $1'; params = [req.user.id]; }
+    const { rows } = await db.query(`${OPEN_SELECT}${where} ORDER BY lower(s.name)`, params);
+    const today = todayRome();
+    const list = await enrich(db, rows, { today });
+    const active = list.filter(o => o.status === 'attivo');
+    const inPrev = active.filter(o => o.existed_prev);
+    const sum = (arr, k) => arr.reduce((n, o) => n + o[k].total, 0);
+    const split = arr => ({ incontri: arr.reduce((n, o) => n + o.effort.incontri, 0), email: arr.reduce((n, o) => n + o.effort.email, 0),
+      passi: arr.reduce((n, o) => n + o.effort.passi + o.effort.note, 0) });
+    res.json({
+      today, month: monthOf(today), prev: prevMonth(monthOf(today)), scope, rules,
+      me: { id: req.user.id, admin: req.crm.admin, bus: myBus.map(k => ({ key: k, label: labels.find(a => a.key === k)?.label || k })) },
+      kpis: {
+        in_ritmo: { n: active.filter(o => !o.late).length, prev: inPrev.filter(o => !o.late_prev).length },
+        da_sentire: { n: active.filter(o => o.late).length, prev: inPrev.filter(o => o.late_prev).length },
+        saliti: { n: active.filter(o => o.rel_up).length },
+        sforzi: { n: sum(active, 'effort'), prev: sum(active, 'effort_prev'), split: split(active) },
+        senza_passo: active.filter(o => o.state === 'step').length,
+      },
+      blocks: Object.entries(KINDS).map(([kind, label]) => ({ kind, label, max: rules[`obj_max_${kind === 'cliente' ? 'clienti' : 'progettisti'}`],
+        rows: list.filter(o => o.kind === kind).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.subject_name.localeCompare(b.subject_name, 'it')) })),
+      remove_reasons: REMOVE_REASONS,
+    });
+  });
+  const ORDER = { late: 0, step: 1, proposto: 2, ok: 3 };
+
+  // l'obiettivo di un'azienda (scheda, tavola B): stato, sforzi per mese, cosa abbiamo fatto, chi lo conosce
+  app.get('/api/crm/obiettivi/azienda/:id', async (req, res) => {
+    const id = v.int(req.params.id, 'id', { min: 1 });
+    const { rows } = await db.query(`${OPEN_SELECT} AND o.subject_id = $1`, [id]);
+    if (!rows.length) return res.json({ objective: null });
+    const [o] = await enrich(db, rows);
+    const since = new Date(Date.now() - 200 * 864e5).toISOString().slice(0, 10);
+    const users = await people();
+    const log = (await effortEvents(db, [id], since)).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id).slice(0, 8)
+      .map(e => ({ ...e, who_name: users.find(u => u.id === e.who)?.name || '' }));
+    const settings = await loadSettings(db);
+    res.json({ objective: { ...o, can_manage: canManage(req, o, busOf(settings, users, req.user.id)) }, log, remove_reasons: REMOVE_REASONS });
+  });
+
+  // da approvare (direzione): in cima a «La mia settimana»
+  app.get('/api/crm/obiettivi/da-approvare', async (req, res) => {
+    if (!req.crm.admin) return res.json({ list: [] });
+    const { rows } = await db.query(`${OPEN_SELECT} AND o.status = 'proposto' ORDER BY o.created_at`);
+    res.json({ list: rows });
+  });
+
+  // proporre (tavola C): dal responsabile per sé; la direzione e il responsabile di BU anche per altri. La direzione non ha bisogno di approvazione.
+  app.post('/api/crm/obiettivi', async (req, res) => {
+    const b = req.body || {};
+    const subjectId = v.int(b.subject_id, 'Azienda', { min: 1 });
+    const kind = v.oneOf(b.kind, 'Tipo', Object.keys(KINDS));
+    const [settings, users] = await Promise.all([loadSettings(db), people()]);
+    const rules = rulesOf(settings);
+    const myBus = busOf(settings, users, req.user.id);
+    const ownerId = b.owner_id ? v.int(b.owner_id, 'Chi lo segue', { min: 1 }) : req.user.id;
+    const { rows: [s] } = await db.query('SELECT id, name, asa, roles, merged_into FROM crm_subjects WHERE id = $1', [subjectId]);
+    if (!s || s.merged_into) throw new HttpError(404, 'Azienda non trovata');
+    const bu = b.bu ? String(b.bu) : (s.asa || [])[0] || '';
+    if (ownerId !== req.user.id && !req.crm.admin && !(bu && myBus.includes(bu))) throw new HttpError(403, 'Per un altro lo segna la direzione o il responsabile della BU');
+    if (!users.some(u => u.id === ownerId)) throw new HttpError(400, 'Persona non trovata');
+    const rhythm = b.rhythm_days ? v.int(b.rhythm_days, 'Ritmo di contatto (giorni)', { min: 7, max: 365 }) : rules.obj_rhythm_days;
+    const why = v.text(b.why, 'Perché puntiamo su di lui', { max: 600 }) || '';
+    const max = rules[`obj_max_${kind === 'cliente' ? 'clienti' : 'progettisti'}`];
+    const { rows: [{ n }] } = await db.query("SELECT count(*)::int AS n FROM crm_objectives WHERE owner_id = $1 AND kind = $2 AND status IN ('proposto', 'attivo')", [ownerId, kind]);
+    if (n >= max) throw new HttpError(400, `Al massimo ${max} ${KINDS[kind].toLowerCase()} obiettivo a persona: togline uno prima di aggiungerne un altro`);
+    const auto = req.crm.admin;
+    try {
+      const { rows: [o] } = await db.query(
+        `INSERT INTO crm_objectives (subject_id, kind, owner_id, bu, rhythm_days, why, status, proposed_by, decided_by, decided_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [subjectId, kind, ownerId, bu, rhythm, why, auto ? 'attivo' : 'proposto', req.user.id, auto ? req.user.id : null, auto ? new Date() : null]);
+      res.status(201).json(o);
+    } catch (e) {
+      if (e.code === '23505') throw new HttpError(409, `${s.name} è già un obiettivo`);
+      throw e;
+    }
+  });
+
+  // la direzione approva o dice di no col perché
+  app.post('/api/crm/obiettivi/:id/decidi', async (req, res) => {
+    if (!req.crm.admin) throw new HttpError(403, 'Approva la direzione');
+    const o = await one(v.int(req.params.id, 'id', { min: 1 }));
+    if (o.status !== 'proposto') throw new HttpError(400, 'Già deciso');
+    const ok = Boolean((req.body || {}).ok);
+    const note = v.text((req.body || {}).note, 'Perché', { max: 600 }) || '';
+    if (!ok && !note) throw new HttpError(400, 'Scrivi il perché del no');
+    const { rows: [r] } = await db.query('UPDATE crm_objectives SET status = $2, decided_by = $3, decided_at = now(), decision_note = $4 WHERE id = $1 RETURNING *',
+      [o.id, ok ? 'attivo' : 'rifiutato', req.user.id, note]);
+    res.json(r);
+  });
+
+  // cambiare ritmo, perché o chi lo segue (alla riunione)
+  app.patch('/api/crm/obiettivi/:id', async (req, res) => {
+    const o = await one(v.int(req.params.id, 'id', { min: 1 }));
+    const [settings, users] = await Promise.all([loadSettings(db), people()]);
+    const myBus = busOf(settings, users, req.user.id);
+    if (!canManage(req, o, myBus)) throw new HttpError(403, 'Lo cambia chi lo segue, il responsabile della BU o la direzione');
+    const b = req.body || {};
+    const set = {};
+    if (b.rhythm_days !== undefined) set.rhythm_days = v.int(b.rhythm_days, 'Ritmo di contatto (giorni)', { min: 7, max: 365 });
+    if (b.why !== undefined) set.why = v.text(b.why, 'Perché', { max: 600 }) || '';
+    if (b.owner_id !== undefined) {
+      if (!req.crm.admin && !(o.bu && myBus.includes(o.bu))) throw new HttpError(403, 'Chi lo segue lo cambia il responsabile della BU o la direzione');
+      set.owner_id = v.int(b.owner_id, 'Chi lo segue', { min: 1 });
+      if (!users.some(u => u.id === set.owner_id)) throw new HttpError(400, 'Persona non trovata');
+    }
+    const keys = Object.keys(set);
+    if (!keys.length) return res.json(o);
+    const { rows: [r] } = await db.query(`UPDATE crm_objectives SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [o.id, ...keys.map(k => set[k])]);
+    res.json(r);
+  });
+
+  // togliere un obiettivo, sempre col motivo: resta nella storia
+  app.post('/api/crm/obiettivi/:id/togli', async (req, res) => {
+    const o = await one(v.int(req.params.id, 'id', { min: 1 }));
+    const [settings, users] = await Promise.all([loadSettings(db), people()]);
+    if (!canManage(req, o, busOf(settings, users, req.user.id))) throw new HttpError(403, 'Lo toglie chi lo segue, il responsabile della BU o la direzione');
+    const reason = v.text((req.body || {}).reason, 'Motivo', { max: 300 });
+    if (!reason) throw new HttpError(400, 'Scrivi il motivo');
+    await db.query("UPDATE crm_objectives SET status = 'tolto', removed_reason = $2, removed_by = $3, removed_at = now() WHERE id = $1", [o.id, reason, req.user.id]);
+    res.json({ ok: true });
+  });
+
+  // per «La mia settimana» e la riunione
+  async function silentFor(userId) {
+    const { rows } = await db.query(`${OPEN_SELECT} AND o.status = 'attivo' AND o.owner_id = $1`, [userId]);
+    return (await enrich(db, rows, { months: 1 })).filter(o => o.late).sort((a, b) => (b.days ?? 1e6) - (a.days ?? 1e6));
+  }
+  // portafoglio per persona di una BU (o di tutte) e gli obiettivi fermi (tavola D)
+  async function portfolio(bu) {
+    const { rows } = await db.query(`${OPEN_SELECT} AND o.status = 'attivo'${bu ? ' AND o.bu = $1' : ''}`, bu ? [bu] : []);
+    const list = await enrich(db, rows, { months: 1 });
+    const by = new Map();
+    for (const o of list) {
+      const k = o.owner_id || 0;
+      if (!by.has(k)) by.set(k, { owner_id: o.owner_id, name: o.owner_name || 'Senza responsabile', cli: 0, cli_ok: 0, pro: 0, pro_ok: 0, late: 0, eff: 0, eff_prev: 0, up: 0 });
+      const p = by.get(k);
+      if (o.kind === 'cliente') { p.cli++; if (!o.late) p.cli_ok++; } else { p.pro++; if (!o.late) p.pro_ok++; }
+      if (o.late) p.late++;
+      p.eff += o.effort.total; p.eff_prev += o.effort_prev.total;
+      if (o.rel_up) p.up++;
+    }
+    const people = [...by.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    const tot = people.reduce((t, p) => { for (const k of ['cli', 'cli_ok', 'pro', 'pro_ok', 'late', 'eff', 'eff_prev', 'up']) t[k] += p[k]; return t; },
+      { cli: 0, cli_ok: 0, pro: 0, pro_ok: 0, late: 0, eff: 0, eff_prev: 0, up: 0 });
+    const stuck = list.filter(o => o.late).sort((a, b) => (b.days ?? 1e6) - (a.days ?? 1e6))
+      .map(o => ({ id: o.id, subject_id: o.subject_id, name: o.subject_name, kind: o.kind, owner_id: o.owner_id, owner_name: o.owner_name, days: o.days, rhythm_days: o.rhythm_days,
+        next_overdue: o.next_overdue, next_step_date: o.next_step_date }));
+    return { people, total: tot, stuck };
+  }
+
+  // il lunedì dalle 8 (ora di Roma), insieme all'avviso del Radar: a chi ha obiettivi fuori ritmo, una volta a settimana
+  async function remindSilent(now = new Date()) {
+    const wd = now.toLocaleDateString('en-GB', { timeZone: 'Europe/Rome', weekday: 'short' });
+    const hour = Number(now.toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false }));
+    if (wd !== 'Mon' || hour < 8 || !notifier) return [];
+    const week = now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+    const { rows: owners } = await db.query("SELECT DISTINCT owner_id FROM crm_objectives WHERE status = 'attivo' AND owner_id IS NOT NULL");
+    const sent = [];
+    for (const { owner_id: uid } of owners) {
+      const late = await silentFor(uid);
+      if (!late.length) continue;
+      const { rowCount } = await db.query('INSERT INTO crm_objective_reminders (week, user_id, n) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [week, uid, late.length]);
+      if (!rowCount) continue;
+      const names = late.slice(0, 3).map(o => o.short_name || o.subject_name).join(', ');
+      await notifier.notify({ userIds: [uid], actorId: null, kind: 'crm',
+        body: `Obiettivi da sentire: ${late.length === 1 ? names : `${late.length}, tra cui ${names}`}. Sono fuori dal loro ritmo di contatto: un incontro, una telefonata o un'email questa settimana.`,
+        link: '/crm/obiettivi' });
+      sent.push({ user_id: uid, n: late.length });
+    }
+    return sent;
+  }
+  if (!process.env.NODE_TEST_CONTEXT && notifier) {
+    const t = setInterval(() => remindSilent().catch(err => console.warn('[obiettivi] avviso del lunedì', err.message)), 60 * 60 * 1000);
+    t.unref?.();
+  }
+
+  return { silentFor, portfolio, remindSilent, REMOVE_REASONS };
+}
+
+module.exports = { registerCrmObiettivi };

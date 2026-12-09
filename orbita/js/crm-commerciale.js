@@ -13,6 +13,7 @@ import { ic, dots, pill, av, pageTop, title, kpiRow, card, link, sect, listRow, 
 import { todoRows } from './crm-esiti.js';
 import { peoplePicker } from './people.js';
 import { radarToTreatCard, radarToTreatBits } from './crm-procedura.js';
+import { weekObjectiveCards } from './crm-obiettivi.js'; // ALM2-148
 
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro', sopralluogo: 'Sopralluogo', altro: 'Altro' };
 const CH_ICON = { telefonata: 'phone', email: 'mail', incontro: 'users', sopralluogo: 'map-pin', altro: 'circle' };
@@ -405,10 +406,8 @@ export async function weekTab(box, data, { userId = null } = {}) {
   drawMeetings();
   side.push(card({ title: 'Incontri senza note', icon: 'calendar', count: w.missingNotes.length || null, attrs: { id: 'cv-wk-meetings' },
     right: w.missingNotes.length > 3 ? link('Tutti', { on: { click: e => { allMeetings = !allMeetings; e.currentTarget.textContent = allMeetings ? 'Meno' : 'Tutti'; drawMeetings(); } } }) : null }, meetBody));
-  side.push(card({ title: 'Key account da sentire', icon: 'star', count: w.keyAccounts.silent.length || null, attrs: { id: 'cv-wk-keys' } },
-    w.keyAccounts.silent.length ? w.keyAccounts.silent.map(k => listRow({ icon: 'star', tone: 'or', title: k.name, href: `#/crm/scheda/${k.id}`,
-      meta: k.last_contact ? `ultimo contatto ${day(k.last_contact)} · ${k.days} giorni fa` : 'mai sentito da quando è nel CRM', actions: [h('span.cv-date.late', `ritmo ${k.rhythm} gg`)] }))
-      : emptyState('star', w.keyAccounts.total ? 'Tutti sentiti nel loro ritmo.' : 'Nessun key account. Si segnano dalla scheda dell\'azienda.')));
+  /* ALM2-148: gli obiettivi al posto dei key account; quelli da approvare in cima per la direzione */
+  { const ob = weekObjectiveCards(w, again); if (w.objectives?.pending?.length) side.unshift(ob.shift()); side.push(...ob); }
   side.push(card({ title: 'Lead senza prossimo passo', icon: 'target', count: w.leadsWithoutStep.total || null, attrs: { id: 'cv-wk-leads' } },
     w.leadsWithoutStep.total ? listRow({ title: h('span.cv-small.cv-muted', { style: { whiteSpace: 'normal', fontWeight: 400 } }, 'Quasi tutti arrivano dal caricamento di Zoho: assegnali ai responsabili di BU o chiudili.'),
       actions: [h('a.btn.btn-sm', { href: '#/crm/lead/riordina' }, 'Assegna o chiudi')] })
@@ -425,7 +424,7 @@ export async function weekTab(box, data, { userId = null } = {}) {
       self ? { icon: 'sparkles', n: toAccept.length, label: [toAccept.length === 1 ? 'primo passo' : 'primi passi', 'da approvare'], onClick: scrollTo('cv-wk-plans') } : null,
       { icon: 'calendar', n: w.missingNotes.length, label: ['incontri', 'senza note'], onClick: scrollTo('cv-wk-meetings') },
       { icon: 'target', n: w.leadsWithoutStep.total, label: ['lead senza', 'prossimo passo'], href: '#/crm/lead/riordina' },
-      { icon: 'star', n: w.keyAccounts.silent.length, label: ['key account', 'da sentire'], onClick: scrollTo('cv-wk-keys') },
+      { icon: 'target', n: w.objectives?.silent?.length || 0, label: ['obiettivi', 'da sentire'], onClick: scrollTo('cv-wk-keys') },
     ]),
     h('div.cv-cols', h('div.cv-stack', readyCard, radarCard, stepsCardEl), h('div.cv-stack', side)));
 }
@@ -669,7 +668,8 @@ export async function settingsTab(box, data, section = 'radar', { asaTab, import
   } else if (section === 'rules') {
     const r = st.rules;
     const nums = [['meeting_note_hours', 'ore', 'Nota dell\'incontro', 'PC-02', 1, 720], ['lead_qualify_hours', 'ore', 'Qualifica del lead', 'PC-01', 1, 720], ['signal_decide_days', 'giorni', 'Decisione sul segnale', 'PC-08', 1, 90],
-      ['plan_accept_hours', 'ore', 'Accettare il piano', 'PC-10', 1, 720], ['key_rhythm_days', 'giorni', 'Ritmo key account', 'PC-03', 7, 730], ['week_ahead_days', 'giorni', '«La mia settimana» guarda avanti', '', 1, 60]]
+      ['plan_accept_hours', 'ore', 'Accettare il piano', 'PC-10', 1, 720], ['week_ahead_days', 'giorni', '«La mia settimana» guarda avanti', '', 1, 60],
+      ['obj_rhythm_days', 'giorni', 'Ritmo degli obiettivi', 'ALM2-148', 7, 365], ['obj_max_clienti', 'per persona', 'Clienti obiettivo al massimo', 'ALM2-148', 1, 50], ['obj_max_progettisti', 'per persona', 'Progettisti obiettivo al massimo', 'ALM2-148', 1, 50]]
       .map(([k, u, l, c, min, max]) => ({ k, el: h('input', { type: 'number', min, max, value: r[k] ?? '', 'aria-label': `${l} (${u})` }), u, l, c }));
     const threshold = input({ type: 'number', min: 0, value: r.gonogo_threshold_eur ?? '', placeholder: 'da decidere', 'aria-label': 'Sopra quest\'importo decide la direzione (€)' });
     const gmin = input({ type: 'number', min: 0, max: 100, value: r.gonogo_min_score, 'aria-label': 'Punteggio minimo per il Go', style: { width: '90px' } });
@@ -700,6 +700,7 @@ export async function settingsTab(box, data, section = 'radar', { asaTab, import
           h('div', { style: { display: 'grid', gap: '12px', alignContent: 'start' } }, h('div.cv-fld', h('span', 'Motivi di scarto dei segnali'), discard.el), h('div.cv-fld', h('span', 'Motivi di perdita'), lost.el)))),
       savedLine('rules'));
     onSave = () => save('rules', {
+      key_rhythm_days: r.key_rhythm_days ?? 90, // ALM2-148: i key account sono diventati obiettivi, il ritmo non si mostra più
       ...Object.fromEntries(nums.map(n => [n.k, Number(n.el.value)])),
       gonogo_threshold_eur: threshold.value === '' ? null : Number(threshold.value), gonogo_min_score: Number(gmin.value),
       gonogo_questions: [...qs.children].map(row => ({ text: row.querySelector('[data-q="text"]').value, weight: Number(row.querySelector('[data-q="weight"]').value) || 0 })).filter(q => q.text.trim()),

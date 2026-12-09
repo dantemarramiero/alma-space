@@ -5,6 +5,7 @@ import { h, fill, toast, fmtDate, loading } from './ui.js';
 import { get, post } from './api.js';
 import { store } from './store.js';
 import { ic, pill, title, pageTop, emptyState, cvModal } from './crm-v2.js';
+import { riunionePortfolio } from './crm-obiettivi.js'; // ALM2-148 (tavola D)
 
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -143,7 +144,8 @@ export async function riunionePage(container) {
     h('section.cv-card.pad', { 'aria-labelledby': 'cv-rm-d' },
       h('div', h('h2.cv-rdt-h', { id: 'cv-rm-d' }, title('Da decidere', 'in questa riunione')),
         h('p.cv-muted', 'Progetti fermi da più di 30 giorni o senza prossimo passo. Si decide qui, con il perché.')),
-      r.decide.length ? r.decide.map(decideRow) : emptyState('check', 'Niente da decidere: tutti i progetti si muovono e hanno un prossimo passo.'))));
+      r.decide.length ? r.decide.map(decideRow) : emptyState('check', 'Niente da decidere: tutti i progetti si muovono e hanno un prossimo passo.')),
+    riunionePortfolio(r, again)));
 }
 
 // «Continua con un passo»: un compito con chi e entro quando, nel progetto

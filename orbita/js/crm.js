@@ -14,7 +14,7 @@ import { get, post, patch, del, qs } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { timelineCard, emailsTab, meetingsTab, notesTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
-import { weekTab, settingsTab, stepsCard, keyAccountPill, keyAccountDialog, stepDialog } from './crm-commerciale.js';
+import { weekTab, settingsTab, stepsCard, stepDialog } from './crm-commerciale.js';
 import { compitiTab, personeCard, shareDialog, markShareOpened } from './crm-compiti.js';
 import { gareTab, belowTab, radarTab, plansTab, openSignal } from './crm-radar.js';
 import { launchRoom, mieiProgetti, crmProjectPage, touchBadges } from './crm-progetti.js';
@@ -25,7 +25,8 @@ import { certCard, certPills, certFilterButton, hqsePill, CERT_LEGEND } from './
 import { progettistaCard, enteProgettistiCard, progettistaOpportunita, progettistiAnagrafica } from './crm-progettisti.js';
 import { doppioniPage, dupBanner, dupLine, mergeDialog, conflictBox } from './crm-doppioni.js'; // canvas v15
 import { businessView } from './crm-business.js';
-import { withVoice } from './crm-voci.js'; // ALM2-149: schede delle voci Progetti e Agenda
+import { withVoice } from './crm-voci.js';
+import { obiettiviPage, objectivePill, objectiveCard, objectiveDialog } from './crm-obiettivi.js'; // ALM2-148 // ALM2-149: schede delle voci Progetti e Agenda
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
 
@@ -150,6 +151,7 @@ export async function crmView(container, parts = [], opts = {}) {
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));
   if (parts[1] === 'progetti' && parts[2] === 'riunione') return riunionePage(voce('progetti', 'riunione')); // riunione commerciale del mese (ALM2-147)
   if (parts[1] === 'progetti') return mieiProgetti(voce('progetti', 'progetti'));
+  if (parts[1] === 'obiettivi') return obiettiviPage(container); // ALM2-148 (tavola A)
   if (parts[1] === 'calendario') return calendarioPage(voce('agenda', 'calendario')); // il proprio Outlook coi colori del CRM (ALM2-65)
   if (parts[1] === 'fiere') return fierePage(voce('agenda', 'fiere', !parts[2]), parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109)
   if (parts[1] === 'posta') return postaPage(voce('agenda', 'posta'), parts[2], { energy: lock?.asa === 'energy' }); // la propria casella: da un'email nasce un progetto (ALM2-55); /approvare = Da approvare (ALM2-67)
@@ -758,7 +760,7 @@ async function subjectPage(container, id, tabKey) {
     ['Collega a…', () => linkDialog(s, () => refresh())],
     ['Trasforma in…', () => transformDialog(s, () => refresh())],
     ['Modifica i dati', () => subjectForm({ subject: s, onSaved: () => refresh() })],
-    ['Key account', () => keyAccountDialog(s, () => refresh(), data.keyRhythm || 90)],
+    ['Segna come obiettivo', () => objectiveDialog({ subject: s }, () => refresh())], // ALM2-148: al posto di «Key account»
     ['Unisci a un\'altra scheda…', () => mergeForm(s, r => (r.into === s.id ? refresh() : (location.hash = `#/crm/scheda/${r.into}`)))],
     data.admin ? ['Cancella', async () => {
       if (!await confirmDialog(`Cancellare «${s.name}» dal CRM? I contatti restano, i loro collegamenti a questa scheda si tolgono.`, { ok: 'Cancella', danger: true })) return;
@@ -767,7 +769,7 @@ async function subjectPage(container, id, tabKey) {
     }, true] : null]);
   const place = [s.city, s.province && `(${s.province})`].filter(Boolean).join(' ');
   fill(container, h('div.cv',
-    h('a.cv-crumb', { href: `#/crm/${back}` }, ic('chevron-left', 14), TABS.find(([k]) => k === back)[1]),
+    h('a.cv-crumb', { href: `#/crm/${back}` }, ic('chevron-left', 14), AZIENDE.includes(back) ? 'Aziende' : TABS.find(([k]) => k === back)[1]), // ALM2-149: il nome della voce del menu
     dupLine('subject', s.id, r => (r.into === s.id ? refresh() : (location.hash = `#/crm/scheda/${r.into}`))), // canvas v15
     h('section.cv-card.pad.cv-head.visible',
       h('div.cv-head-main',
@@ -775,7 +777,7 @@ async function subjectPage(container, id, tabKey) {
         h('div.cv-grow',
           h('div.cv-row.cv-wrap', { style: { gap: '8px 10px' } }, h('h1.cv-head-name', s.name), todoBang(s), rolePill(s), s.asa.slice(0, 3).map(a => pill(asaLabel(a), 'line')),
             s.asa.length > 3 ? pill(`+${s.asa.length - 3}`, '', { title: s.asa.slice(3).map(asaLabel).join(', ') }) : null,
-            keyAccountPill(s, () => refresh(), data.keyRhythm || 90), certPills(s.certs), s.status !== 'attivo' ? pill(data.meta.status[s.status], 'rd') : null),
+            objectivePill(s, () => refresh()), certPills(s.certs), s.status !== 'attivo' ? pill(data.meta.status[s.status], 'rd') : null),
           h('div.cv-head-meta',
             h('span', s.owner_name ? av(s.owner_name, 'bl') : null, `Owner ${s.owner_name || '—'}${s.function_name ? ` · ${s.function_name}` : ''}`),
             s.vat ? h('span', `P.IVA ${s.vat}`) : null, place ? h('span', ic('map-pin', 13), place) : null,
@@ -1208,6 +1210,8 @@ async function overviewTab(box, s, base, go, people, refresh) {
   const soaBox = soaCard(s, { meta: data.meta, refresh, onEdit: () => soaDialog(s, () => refresh()) }); // canvas v14: SOA da ANAC; ALM2-88: solo le SOA
   if (soaBox) left.unshift(soaBox);
   left.splice(soaBox ? 1 : 0, 0, await certCard(s, { refresh })); // ALM2-135: certificazioni accanto alla SOA (tavola C1)
+  const obCard = await objectiveCard(s, refresh); // ALM2-148 (tavola B): sforzi commerciali se è un obiettivo
+  if (obCard) left.unshift(obCard);
   if (r.includes('lead')) {
     // ALM2-88: «Perché ci interessa» si scrive sul posto, senza il modulo completo (Ctrl+Invio salva)
     const why = inlineField({ label: 'Perché ci interessa', has: Boolean(s.lead_why), shown: h('p.an-why', s.lead_why),
