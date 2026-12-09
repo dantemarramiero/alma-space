@@ -25,6 +25,7 @@ import { certCard, certPills, certFilterButton, hqsePill, CERT_LEGEND } from './
 import { progettistaCard, enteProgettistiCard, progettistaOpportunita, progettistiAnagrafica } from './crm-progettisti.js';
 import { doppioniPage, dupBanner, dupLine, mergeDialog, conflictBox } from './crm-doppioni.js'; // canvas v15
 import { businessView } from './crm-business.js';
+import { withVoice } from './crm-voci.js'; // ALM2-149: schede delle voci Progetti e Agenda
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
 
@@ -142,14 +143,16 @@ export async function crmView(container, parts = [], opts = {}) {
   lock = opts.lock || null;
   data = await get(lock ? `/api/crm${qs({ asa: lock.asa })}` : '/api/crm');
   store.crmData = data; // BU e ASA per «Registra esito» aperto da altre pagine
-  if (parts[1] === 'business') return businessView(container, parts.slice(2), data); // Nuovi business
+  // ALM2-149: Progetti (Opportunità · Nuovi business · Riunione del mese) e Agenda (Calendario · Posta · Fiere) hanno le schede in alto
+  const voce = (group, key, show = true) => (show && !lock ? withVoice(container, group, key) : container);
+  if (parts[1] === 'business') return businessView(voce('progetti', 'business', !parts[2] || parts[2] === 'riepilogo'), parts.slice(2), data); // Nuovi business
   // «Porta avanti» e «I miei progetti» (canvas v9): sala di lancio, portafoglio e scheda del progetto
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));
-  if (parts[1] === 'progetti' && parts[2] === 'riunione') return riunionePage(container); // riunione commerciale del mese (ALM2-147)
-  if (parts[1] === 'progetti') return mieiProgetti(container);
-  if (parts[1] === 'calendario') return calendarioPage(container); // il proprio Outlook coi colori del CRM (ALM2-65)
-  if (parts[1] === 'fiere') return fierePage(container, parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109)
-  if (parts[1] === 'posta') return postaPage(container, parts[2], { energy: lock?.asa === 'energy' }); // la propria casella: da un'email nasce un progetto (ALM2-55); /approvare = Da approvare (ALM2-67)
+  if (parts[1] === 'progetti' && parts[2] === 'riunione') return riunionePage(voce('progetti', 'riunione')); // riunione commerciale del mese (ALM2-147)
+  if (parts[1] === 'progetti') return mieiProgetti(voce('progetti', 'progetti'));
+  if (parts[1] === 'calendario') return calendarioPage(voce('agenda', 'calendario')); // il proprio Outlook coi colori del CRM (ALM2-65)
+  if (parts[1] === 'fiere') return fierePage(voce('agenda', 'fiere', !parts[2]), parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109)
+  if (parts[1] === 'posta') return postaPage(voce('agenda', 'posta'), parts[2], { energy: lock?.asa === 'energy' }); // la propria casella: da un'email nasce un progetto (ALM2-55); /approvare = Da approvare (ALM2-67)
   if (parts[1] === 'progetto' && Number(parts[2])) return crmProjectPage(container, Number(parts[2]));
   if (parts[1] === 'scheda' && Number(parts[2])) return subjectPage(container, Number(parts[2]), parts[3]);
   if (parts[1] === 'contatti' && parts[2] === 'scrivo') { const body = h('div.cv'); fill(container, body); return scrivoTab(body); } // persone con cui mi scrivo (canvas v10, ALM2-46)
@@ -162,8 +165,13 @@ export async function crmView(container, parts = [], opts = {}) {
   }
   const tab = TABS.some(([k]) => k === parts[1]) && (!ADMIN_TABS.includes(parts[1]) || data.admin) && (parts[1] !== 'gare' || data.gare) ? parts[1] : 'settimana'; // si parte da «La mia settimana» (canvas 14/11)
   // design v2: ogni pagina disegna la sua intestazione (titolo Light + parola chiave Bold) e i suoi filtri a pillola
-  const body = h('div.cv', loading());
-  fill(container, body);
+  const host = h('div.cv', loading());
+  fill(container, host);
+  let body = host;
+  if (AZIENDE.includes(tab) && !lock) { // ALM2-149 (tavola F): la voce «Aziende» tiene insieme le cinque liste di prima
+    body = h('div', loading());
+    fill(host, h('div.cv-row.cv-aziende', aziendePills(tab === 'partner' ? partnerSub() : tab)), body);
+  }
   const again = () => crmView(container, parts, opts);
   if (tab === 'settimana') await weekTab(body, data);
   else if (tab === 'impostazioni') await settingsTab(body, data, parts[2], { asaTab, importCard });
@@ -181,7 +189,16 @@ export async function crmView(container, parts = [], opts = {}) {
   else if (tab === 'clienti' || tab === 'fornitori') await roleListTab(body, tab, again); // stesso disegno dei Lead (21/11)
   else if (tab === 'categorie') await (await import('./crm-sottocategorie.js')).categorieTab(body, data); // ALM2-134 (tavola F1)
   else await subjectsTab(body, tab, again);
-  if (lock) relabel(body);
+  if (lock) relabel(host);
+}
+const AZIENDE = ['lead', 'clienti', 'fornitori', 'partner', 'tutte'];
+const partnerSub = () => { const seg3 = (location.hash.split('/')[3] || '').split('?')[0]; return ['concorrenti', 'progettisti'].includes(seg3) ? seg3 : 'partner'; };
+// le pillole dei ruoli, nell'ordine della tavola F; i numeri sono quelli che c'erano già nel selettore di Partner e Tutte
+function aziendePills(sub) {
+  const c = data.counts;
+  return seg([['tutte', 'Tutte'], ['lead', 'Lead', c.lead || 0], ['clienti', 'Clienti', c.cliente || 0], ['progettisti', 'Progettisti', c.progettista || 0],
+    ['partner', 'Partner', c.partner || 0], ['concorrenti', 'Concorrenti', c.concorrente || 0], ['fornitori', 'Fornitori', c.fornitore || 0]], sub,
+  k => { location.hash = ['concorrenti', 'progettisti'].includes(k) ? `#/crm/partner/${k}` : `#/crm/${k}`; }, { label: 'Aziende' });
 }
 // ALM2-89: dentro un'area le intestazioni dicono «CRM Energy» al posto di «Alma CRM»
 function relabel(box) {
@@ -475,7 +492,7 @@ async function subjectsTab(box, tab, again) {
   const lead = h('p.cv-sub');
   const newRole = sub === 'concorrenti' ? 'concorrente' : sub === 'partner' ? 'partner' : role;
   const c = data.counts;
-  const switcher = seg([['clienti', 'Clienti', c.cliente || 0], ['lead', 'Lead', c.lead || 0], ['fornitori', 'Fornitori', c.fornitore || 0], ['partner', 'Partner', c.partner || 0],
+  const switcher = !lock ? null : seg([['clienti', 'Clienti', c.cliente || 0], ['lead', 'Lead', c.lead || 0], ['fornitori', 'Fornitori', c.fornitore || 0], ['partner', 'Partner', c.partner || 0],
     ['concorrenti', 'Concorrenti', c.concorrente || 0], ['progettisti', 'Progettisti', c.progettista || 0], ['tutte', 'Tutte']], sub,
     k => { location.hash = ['concorrenti', 'progettisti'].includes(k) ? `#/crm/partner/${k}` : `#/crm/${k}`; }, { label: 'Anagrafiche' });
   if (sub === 'progettisti') return progettistiAnagrafica(box, { switcher }); // tavola Q: schede, «Vincono per…», nuovo progettista
@@ -1517,7 +1534,7 @@ async function contactsTab(box, again) {
     const linked = all.length - all.filter(noCo).length;
     fill(hero, h('section.ld-hero',
       h('div.ld-hero-top',
-        h('div.cv-grow', h('div.ld-kicker', 'Anagrafiche'), h('h1.ld-h1', 'Contatti'),
+        h('div.cv-grow', h('div.ld-kicker', 'Anagrafiche'), h('h1.ld-h1', 'Persone'),
           h('p.ld-sub', `${all.length.toLocaleString('it-IT')} persone · ${linked.toLocaleString('it-IT')} collegate a un'azienda`)),
         h('div.ld-acts',
           h('button.ld-ghost.pri', { type: 'button', on: { click: () => contactForm({ onSaved: c => { location.hash = `#/crm/contatti/${c.id}`; } }) } }, ic('plus', 13), 'Nuovo contatto'))),
@@ -1617,7 +1634,7 @@ async function contactPage(container, id, tabKey) {
       location.hash = '#/crm/contatti';
     }, true] : null]);
   fill(container, h('div.cv',
-    h('a.cv-crumb', { href: '#/crm/contatti' }, ic('chevron-left', 14), 'Contatti'),
+    h('a.cv-crumb', { href: '#/crm/contatti' }, ic('chevron-left', 14), 'Persone'),
     dupLine('contact', id, r => (r.into === id ? contactPage(container, id, tabKey) : (location.hash = `#/crm/contatti/${r.into}`))), // canvas v15
     h('section.cv-card.pad.cv-head.visible', h('div.cv-head-main',
       h('span.cv-mono', { 'aria-hidden': 'true', style: { borderRadius: '50%' } }, initialsOf(personName(c) || '?')),

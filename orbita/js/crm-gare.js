@@ -63,7 +63,7 @@ export async function gareHub(box, data, section, { openSignal } = {}) {
   const hero = h('section.cg-hero',
     h('div.cg-top', h('div.cv-grow',
       h('div.cg-kicker', ic('trophy', 12), r.data.gare ? `Dati pubblici ANAC${r.data.at ? ` · aggiornati al ${day(r.data.at)}` : ''} · ${num(r.data.gare)} gare` : 'Dati pubblici ANAC non ancora caricati'),
-      h('h1.cg-h1', 'Concorrenza e gare'),
+      h('h1.cg-h1', 'Mercato e gare'),
       h('p.cg-sub', 'Chi vince le gare nelle nostre categorie e zone, con che ribasso, e dove possiamo entrare noi.')), admin),
     h('div.cg-kpis',
       [['Gare aggiudicate', num(k.gare), `per ${eur(k.valore)}`, ''], ['Ribasso tipico', pct(k.ribasso), k.p25 !== null && k.p25 !== undefined ? `metà delle gare tra ${pct(k.p25)} e ${pct(k.p75)}` : 'servono gare con più offerenti', 'or'],

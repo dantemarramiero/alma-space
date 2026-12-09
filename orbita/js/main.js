@@ -1,3 +1,7 @@
+// ALM2-149: le pagine del CRM che stanno dentro una voce del menu accendono quella voce
+const CRM_VOCE = { scheda: 'aziende', progetto: 'progetti', business: 'progetti', prima: 'concorrenza', esiti: 'concorrenza', relazioni: 'concorrenza',
+  calendario: 'agenda', posta: 'agenda', fiere: 'agenda', lead: 'aziende', clienti: 'aziende', fornitori: 'aziende', partner: 'aziende', tutte: 'aziende',
+  doppioni: 'aziende', categorie: 'aziende', asa: 'impostazioni', gare: 'radar', sottosoglia: 'radar', incontro: 'aziende' };
 // Avvio e navigazione (#/percorso?parametri).
 import { mioBigliettoView } from './biglietti.js';
 import { h, clear, avatar, loading } from './ui.js';
@@ -237,7 +241,7 @@ async function route() {
   // in Alma Energy la voce attiva è la sezione (energy-ppa, energy-aziende…)
   const navKey = section === 'u' && Number(parts[1]) === store.me.id ? 'me' : section === 'p' ? 'home'
     : section === 'energy' ? (parts[1] === 'crm' ? `energy-crm-${parts[2] === 'partner' ? 'partner' : parts[2] || 'lead'}` : `energy-${parts[1] || 'panoramica'}`)
-    : section === 'crm' ? `crm-${parts[1] === 'scheda' ? '' : parts[1] === 'progetto' ? 'progetti' : parts[1] === 'prima' ? 'concorrenza' : parts[1] === 'lancio' ? (parts[2] === 'i' ? 'business' : 'radar') : parts[1] || 'settimana'}`
+    : section === 'crm' ? `crm-${CRM_VOCE[parts[1]] ?? (parts[1] === 'lancio' ? (parts[2] === 'i' ? 'progetti' : 'radar') : parts[1] || 'settimana')}`
     : section === 'impianti' ? (parts[1] === 'crm' ? `impianti-crm-${parts[2] || 'lead'}` : parts[1] === 'nuovi-lead' ? 'impianti-crm-lead' : parts[1] === 'dare-avere' ? 'impianti-progettisti' : `impianti-${parts[1] || 'home'}`)
     : section === 'procurement' ? `procurement-${parts[1] || 'home'}`
     : section === 'hqse' ? `hqse-${parts[1] === 'fornitore' ? 'fornitori' : parts[1] || 'fornitori'}`
@@ -521,7 +525,6 @@ async function start() {
   // Alma Strategy: dashboard dei team e mansionario solo agli amministratori (il server lo rifiuta comunque agli altri)
   document.getElementById('nav-pm-mans').hidden = !store.me.is_admin;
   document.getElementById('nav-pm-skills').hidden = !(store.me.is_admin || store.me.hr); // ALM2-143: catalogo delle competenze, amministratori e team HR
-  document.getElementById('nav-crm-asa').hidden = !store.me.is_admin; // CRM: ASA e accessi solo per la direzione
   document.getElementById('nav-crm-settings').hidden = !store.me.is_admin; // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)
   document.getElementById('nav-crm-admin-label').hidden = !store.me.is_admin;
