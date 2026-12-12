@@ -113,12 +113,20 @@ async function schedaPage(container, userId) {
   const setDraft = (key, val) => { if (same(val, cur(key))) delete draft[key]; else draft[key] = val; keepDraft(); render(); };
   // scheda vuota: si apre già con tutti i riquadri da compilare
   const blank = canEdit && role.status === 'missing' && !role.title && !role.description && !(role.responsibilities || []).length;
-  const editing = new Set(blank ? ['who', 'desc', 'resp', 'int', 'hard'] : []);
+  // ALM2-145: dopo un «Fatto» la scheda vuota non si riapre più tutta in modifica (lo ricorda questo computer)
+  const SHUT_KEY = `alma.pmShut.${userId}`;
+  let shut = false;
+  try { shut = localStorage.getItem(SHUT_KEY) === '1'; } catch { shut = false; }
+  const editing = new Set(blank && !shut ? ['who', 'desc', 'resp', 'int', 'hard'] : []);
+  const toggleEdit = sec => {
+    if (editing.has(sec)) { editing.delete(sec); try { localStorage.setItem(SHUT_KEY, '1'); } catch { /* niente */ } } else editing.add(sec);
+    render();
+  };
   // segno accanto a un valore: «da inviare» (bozza), «in approvazione» (inviata)
   const mark = key => (key in draft ? h('span.pm-mark.draft', 'da inviare') : pendingSet.has(key) ? h('span.pm-mark.wait', 'in approvazione') : null);
   const was = key => (key in draft && cur(key) ? h('span.pm-was-old', Array.isArray(cur(key)) ? cur(key).join(', ') : String(cur(key))) : null);
   // il cambio di ruolo si invia da solo: finché è in bozza gli altri riquadri non si modificano
-  const editBtn = sec => (canEdit && (sec === 'who' || !('role_id' in draft)) ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { editing.has(sec) ? editing.delete(sec) : editing.add(sec); render(); } } }, icon('pencil', { size: 14 }), editing.has(sec) ? 'Fatto' : 'Modifica') : null);
+  const editBtn = sec => (canEdit && (sec === 'who' || !('role_id' in draft)) ? h('button.btn.btn-sm', { type: 'button', on: { click: () => toggleEdit(sec) } }, icon('pencil', { size: 14 }), editing.has(sec) ? 'Fatto' : 'Modifica') : null);
   const toApprover = d.profile?.manager_name ? `a ${d.profile.manager_name}` : 'all’amministratore';
 
   async function send() {
