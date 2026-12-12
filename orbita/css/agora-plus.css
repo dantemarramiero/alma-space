@@ -1,7 +1,6 @@
 /* ALM2-128 HR Point, ALM2-127 iniziative e Cantiere solidale (canvas U6MsMxiifbj2WDANpMCdXY, approvato 03/12/2026) */
 
 /* H1 · Home */
-.ag-chip.hp-chip { background: var(--cv-or-t, #FFF1E5); border: 2px solid var(--cv-orange, #FF8A26); color: var(--cv-or-ink, #C25E0E); font-weight: 500; padding: 6px 12px; }
 .hp-next { display: grid; gap: 10px; }
 .hp-date { width: 52px; border-radius: 12px; background: var(--cv-or-t, #FFF1E5); color: var(--cv-or-ink, #C25E0E); text-align: center; padding: 6px 0; display: grid; }
 .hp-date small { font-size: 11px; }

@@ -12,11 +12,44 @@
 .ag-hello h1 { margin: 0; font-size: 38px; font-weight: 300; color: var(--ink); }
 .ag-hello h1 strong { font-weight: 700; }
 
-.ag-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.ag-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--ap-white, #fff); border: 1px solid var(--rf-line, #ECEAE6); border-radius: 999px; padding: 7px 13px; color: var(--ink); text-decoration: none; font: inherit; font-size: 14px; cursor: pointer; }
-.ag-chip:hover { border-color: var(--orange); color: var(--orange-dark, #B54E0A); }
-.ag-chip.ghost { background: none; border-color: transparent; color: var(--muted); }
-.ag-out { color: var(--muted); font-size: 12px; }
+/* link rapidi in riquadri, in fondo alla colonna (ALM2-158, canvas approvato il 12/12/2026) */
+.ag-tiles { display: flex; flex-direction: column; gap: 12px; }
+.ag-tiles-edit { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.ag-tiles-edit:hover { color: var(--orange-dark, #B54E0A); }
+.ag-tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.ag-tile { display: flex; flex-direction: column; gap: 10px; min-height: 128px; box-sizing: border-box; padding: 16px; background: var(--ap-white, #fff); border: 1px solid var(--rf-line, #ECEAE6); border-radius: 16px; color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s; }
+.ag-tile:hover { border-color: var(--orange, #FF8A26); transform: translateY(-1px); }
+.ag-tile:focus-visible { outline: 2px solid var(--orange, #FF8A26); outline-offset: 2px; }
+.ag-tile-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.ag-tile-ico { width: 44px; height: 44px; border-radius: 12px; background: #F1EFEB; display: grid; place-items: center; color: var(--ink); }
+.ag-tile-go { color: var(--muted); }
+.ag-tile strong { font-size: 15px; font-weight: 700; }
+.ag-tile small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.ag-tile.acc { background: var(--ap-orange-tint, #FFF1E5); border-color: #FFD2AD; }
+.ag-tile.acc .ag-tile-ico { background: var(--orange, #FF8A26); color: #fff; }
+.ag-tile.acc .ag-tile-go { color: var(--orange-dark, #B54E0A); }
+.ag-tile.acc small { color: #8A4A12; }
+/* telefono: sotto gli ultimi 3 post */
+.feed-compact-foot { display: flex; flex-direction: column; gap: 18px; margin-top: 4px; }
+.feed-all { align-self: center; background: var(--ap-white, #fff); border: 1px solid var(--rf-line, #ECEAE6); border-radius: 999px; padding: 10px 18px; font-weight: 500; font-size: 14px; color: var(--orange-dark, #B54E0A); text-decoration: none; }
+.feed-compact-foot .ag-tiles { background: none; }
+/* sul telefono i colori vengono dall'app (anche in tema scuro) */
+.a3-agora .feed-compact-foot .ag-card-head h2 { color: var(--a2-ink); }
+.a3-agora .feed-all { background: var(--a2-card); border-color: var(--a2-line); color: var(--a2-orange-d); }
+.a3-agora .ag-tile { background: var(--a2-card); border-color: var(--a2-line); color: var(--a2-ink); }
+.a3-agora .ag-tile-ico { background: var(--a2-soft); color: var(--a2-ink); }
+.a3-agora .ag-tile small, .a3-agora .ag-tile-go, .a3-agora .ag-tiles-edit { color: var(--a2-muted); }
+.a3-agora .ag-tile.acc { background: var(--a2-orange-t); border-color: transparent; }
+.a3-agora .ag-tile.acc .ag-tile-ico { background: var(--a2-orange); color: #fff; }
+.a3-agora .ag-tile.acc small, .a3-agora .ag-tile.acc .ag-tile-go { color: var(--a2-orange-d); }
+.feed-compact-foot .ag-card-head h2 { font-size: 17px; margin: 0; }
+@media (max-width: 600px) {
+  .ag-tiles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ag-tile { min-height: 112px; padding: 12px; gap: 8px; }
+  .ag-tile-ico { width: 40px; height: 40px; border-radius: 11px; }
+  .ag-tile strong { font-size: 14px; }
+  .ag-tile small { font-size: 11px; }
+}
 
 /* True North grafite (scelta di Dante 01/12) */
 .ag-tn { background: #2C2C2C; color: #fff; border-top: 4px solid var(--orange, #FF8A26); border-radius: 18px; padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }

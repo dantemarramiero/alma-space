@@ -9,6 +9,8 @@ import { storiesBar, loadStories, openStories } from './stories.js';
 import { onLive } from './live.js';
 import { ticketCard } from './tickets.js';
 import { openGrazieLoading } from './grazie.js';
+import { linkTiles } from './agora-links.js';
+import { editShortcuts } from './welcome.js';
 
 const MAX_PHOTOS = 10;
 const CAPTION_CUT = 220;
@@ -19,6 +21,9 @@ export function homeView(view, params) {
   const FILTERS = [['', 'Tutto'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie a…'], ['reparto', 'Del mio reparto']];
   const asked = params.get('filtro') === 'news' ? 'comunicazioni' : params.get('filtro');
   const filter = FILTERS.some(([k]) => k && k === asked) ? asked : '';
+  // ALM2-158: sull'Agorà del telefono gli ultimi 3 post, poi «Vedi tutta la Bacheca» e i link rapidi in riquadri
+  const compact = params.get('compatto') === '1' && !tag && !filter;
+  const COMPACT_POSTS = 3;
   const offs = [];
   let next = null, busy = false, observer = null;
 
@@ -60,15 +65,26 @@ export function homeView(view, params) {
       if (next) q.set('before', next);
       const data = await get(`/api/feed?${q}`);
       if (!next && data.pinned?.length) pinnedBox.append(...data.pinned.map(p => postCard(p, cardOpts)));
-      list.append(...data.posts.map(p => postCard(p, cardOpts)));
-      next = data.next || false;
+      list.append(...(compact ? data.posts.slice(0, COMPACT_POSTS) : data.posts).map(p => postCard(p, cardOpts)));
+      next = compact ? false : data.next || false;
       if (!list.childElementCount && !pinnedBox.childElementCount) {
         list.append(h('div.card.empty', tag ? `Nessun post con #${tag}.` : filter ? 'Nessun post per questo filtro.' : 'Ancora nessun post: scrivi il primo!'));
       }
     } finally {
       busy = false;
-      sentinel.replaceChildren(next === false && list.childElementCount > 3 ? h('span.muted.small', 'Hai visto tutto ✓') : '');
+      sentinel.replaceChildren(compact ? '' : next === false && list.childElementCount > 3 ? h('span.muted.small', 'Hai visto tutto ✓') : '');
     }
+  }
+
+  async function compactFooter() {
+    const d = await get('/api/welcome', { quiet: true }).catch(() => ({ shortcuts: [] }));
+    if (!sentinel.isConnected) return;
+    const box = h('div.feed-compact-foot');
+    const draw = () => fill(box,
+      h('a.feed-all', { href: '#/benvenuto?tutto=1' }, 'Vedi tutta la Bacheca →'),
+      linkTiles(d.shortcuts || [], { canEdit: d.can_edit, onEdit: () => editShortcuts(d.shortcuts, l => { d.shortcuts = l; draw(); }) }));
+    draw();
+    sentinel.after(box);
   }
 
   function reload() {
@@ -83,6 +99,7 @@ export function homeView(view, params) {
       stories.refresh();
     }
     await load();
+    if (compact) { compactFooter(); return; }
     observer = new IntersectionObserver(entries => { if (entries[0].isIntersecting) load(); }, { rootMargin: '600px' });
     observer.observe(sentinel);
   })();

@@ -1,11 +1,9 @@
 // Alma Agorà v2: la Home sul computer (ALM2-123, canvas approvato da Dante il 01/12/2026).
-// A sinistra Almacis: link rapidi in una riga, True North grafite con Vision · Mission · Valori, storie, la Bacheca
-// divisa in «Dall'azienda» e «Dai colleghi», Forum e Documenti aziendali. A destra la mia giornata: il calendario dei
+// A sinistra Almacis: storie in cima, True North grafite con Vision · Mission · Valori, la Bacheca divisa in
+// «Dall'azienda» e «Dai colleghi», Forum e Documenti aziendali, in fondo i link rapidi in riquadri (ALM2-158). A destra la mia giornata: il calendario dei
 // prossimi giorni lavorativi con gli eventi aziendali, i miei ticket (Fatto / Rimanda) e il sondaggio quando è aperto.
 import { h, fill, avatar, timeAgo, loading, modal, toast, toISODate, addDays } from './ui.js';
 import { get, put, post, patch, del } from './api.js';
-// ALM2-129 → archivio SharePoint: la pagina dell'hub Almacis mostra a ognuno i soli siti di BU e reparto a cui ha accesso
-const SHAREPOINT_ARCHIVIO = 'https://almacis.sharepoint.com/sites/Almacis/SitePages/Archivio-Almacis.aspx';
 import { store, userById, firstName } from './store.js';
 import { icon } from './icons.js';
 import { openPost, openComposer } from './feed.js';
@@ -15,6 +13,7 @@ import { mediaUrl } from './media.js';
 import { editShortcuts, newPoll, storyModal, personRow, progressAt } from './welcome.js';
 import { ticketDone, ticketLater } from './app2.js';
 import { storiesBar, loadStories } from './stories.js';
+import { linkTiles } from './agora-links.js';
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
 const GIORNI = ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'];
@@ -105,18 +104,10 @@ export async function agoraHomeView(view) {
   // ── Alma HR fase 4: «Il mio inserimento» in cima finché il piano è aperto ──
   const onbCard = store.me?.onboarding ? await (await import('./hr-onb.js')).homeCard().catch(() => null) : null;
 
-  // ── link rapidi in una riga ──
-  const links = h('nav.ag-links', { 'aria-label': 'Link rapidi' });
-  const editLinks = () => editShortcuts(d.shortcuts, list => { d.shortcuts = list; drawLinks(); });
-  const drawLinks = () => fill(links,
-    d.shortcuts.filter(s => s.url).map(s => {
-      const external = /^https?:/i.test(s.url);
-      return h('a.ag-chip', { href: s.url, ...(external ? { target: '_blank', rel: 'noopener' } : {}) }, s.label, external ? h('span.ag-out', { 'aria-hidden': 'true' }, '↗') : null);
-    }),
-    // ALM2-128 (tavola H1): HR Point e, al posto della bacheca per area (ALM2-129), l'archivio SharePoint della persona
-    h('a.ag-chip.hp-chip', { href: '#/hr-point' }, icon('calendar', { size: 14 }), 'HR Point · prendi un appuntamento'),
-    h('a.ag-chip.hp-chip', { href: SHAREPOINT_ARCHIVIO, target: '_blank', rel: 'noopener', title: 'I siti SharePoint della tua BU e del tuo reparto' }, icon('folder', { size: 14 }), 'Il mio archivio · SharePoint', h('span.ag-out', { 'aria-hidden': 'true' }, '↗')),
-    d.can_edit ? h('button.ag-chip.ghost', { type: 'button', on: { click: editLinks } }, icon('pencil', { size: 14 }), 'Modifica') : null);
+  // ── link rapidi: riquadri in fondo alla colonna (ALM2-158; prima erano bottoni in cima, al posto delle storie) ──
+  const links = h('div.ag-links-wrap');
+  const drawLinks = () => fill(links, linkTiles(d.shortcuts, {
+    canEdit: d.can_edit, onEdit: () => editShortcuts(d.shortcuts, list => { d.shortcuts = list; drawLinks(); }) }));
   drawLinks();
 
   // ── True North grafite con Vision · Mission · Valori ──
@@ -335,11 +326,11 @@ export async function agoraHomeView(view) {
     pollBox = h('button.ag-poll-new', { type: 'button', on: { click: () => newPoll(reload) } }, icon('plus', { size: 14 }), 'Nuovo sondaggio della settimana');
   }
 
-  // il saluto sta sopra le due colonne: il calendario parte alla stessa altezza dei link rapidi (Dante, 01/12)
+  // il saluto sta sopra le due colonne: il calendario parte alla stessa altezza delle storie (Dante, 01/12)
   fill(view, h('div.ag-home',
     h('div.ag-hello', h('span.ag-eyebrow', dateLabel), h('h1', `${greeting()}, `, h('strong', firstName(store.me)))),
     h('div.ag-main',
-      onbCard, links, tn, storiesRow, bacheca,
-      h('div.ag-two', forum, docs)),
+      onbCard, storiesRow, tn, bacheca,
+      h('div.ag-two', forum, docs), links),
     h('aside.ag-side', { 'aria-label': 'La mia giornata' }, calendar, hrNext, ticketsCard, pollBox)));
 }

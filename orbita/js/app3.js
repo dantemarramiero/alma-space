@@ -91,7 +91,9 @@ export function voiceButton({ onText, label = 'Tocca e parla', big = false }) {
 const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Cantieri'], ['mercatino', 'Mercatino'], ['grazie', 'Grazie']];
 export function agoraView(view, params) {
   const filter = AGORA_FILTERS.some(([k]) => k && k === params.get('filtro')) ? params.get('filtro') : '';
-  const cleanup = homeView(view, filter ? new URLSearchParams({ filtro: filter }) : new URLSearchParams());
+  // ALM2-158: su «Per te» gli ultimi 3 post e i link rapidi in riquadri; «Vedi tutta la Bacheca» (?tutto=1) scorre tutto
+  const cleanup = homeView(view, filter ? new URLSearchParams({ filtro: filter })
+    : new URLSearchParams(params.get('tutto') === '1' ? {} : { compatto: '1' }));
   view.querySelector('.bacheca')?.classList.add('a3-agora');
   view.querySelector('.m-today')?.remove();
   view.querySelector('.composer-v2')?.remove(); // per scrivere c'è il + («Post in Agorà»)
@@ -110,9 +112,11 @@ export function agoraView(view, params) {
   const top = h('div.a3-piazza');
   const col = view.querySelector('.feed-col');
   const stories = col?.querySelector('.stories, .stories-bar, .story-bar') || null;
-  col?.prepend(head, today, fotoButton()); // «Foto dal cantiere» (storie dai cantieri, C1)
+  // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata e «Foto dal cantiere» (storie dai cantieri, C1)
+  const foto = fotoButton();
+  col?.prepend(head, ...(stories ? [stories] : []), today, foto);
   siteStories(stories); // le storie dei cantieri davanti a quelle delle persone
-  if (stories) stories.after(pills); else today.after(pills);
+  foto.after(pills);
   pills.after(top);
   const pinned = col?.querySelectorAll('.feed-list')[0];
 
