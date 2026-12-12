@@ -317,3 +317,12 @@
   .en-body .sw-kpis, .en-body .en-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .en-kinds a.hk-chip { text-decoration: none; color: inherit; }
+
+/* ALM2-160: quale bacheca vede sul telefono (solo amministratori) */
+.ps-bacheca { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--ap-grey-200); background: var(--ap-white); color: var(--ap-text-muted); font: inherit; font-size: var(--ap-fs-xs); cursor: pointer; }
+.ps-bacheca.op { background: var(--ap-orange-tint); border-color: transparent; color: #B54E0A; font-weight: 500; }
+.ps-bacheca em { font-style: normal; opacity: .8; }
+.ps-bscelte { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.ps-bscelta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--ap-grey-200); background: var(--ap-white); font: inherit; text-align: left; cursor: pointer; }
+.ps-bscelta small { color: var(--ap-text-muted); }
+.ps-bscelta.on { border-color: var(--ap-orange); box-shadow: inset 0 0 0 1px var(--ap-orange); }

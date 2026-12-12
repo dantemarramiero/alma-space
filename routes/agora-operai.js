@@ -34,6 +34,22 @@ function registerAgoraOperai(app, { db, auth, gov, isAdmin, adminEmails = [] }) 
     res.json({ email: email.toLowerCase(), operaio: await operai.isOperaio(db, gov, email) });
   });
 
+  // per il tasto in Persone (solo amministratori): chi vede la bacheca operai, per regola o a mano
+  app.get('/api/agora/operai', async (req, res) => {
+    mustAdmin(req);
+    const o = await operai.overrides(db);
+    const people = {};
+    for (const [email, p] of gov?.state?.people || new Map()) {
+      const e = String(email).toLowerCase();
+      const regola = operai.byRule(p);
+      const mano = o.si.includes(e) ? true : o.no.includes(e) ? false : null;
+      people[e] = { regola, mano, operaio: mano === null ? regola : mano };
+    }
+    for (const e of o.si) if (!people[e]) people[e] = { regola: false, mano: true, operaio: true };
+    for (const e of o.no) if (!people[e]) people[e] = { regola: false, mano: false, operaio: false };
+    res.json({ people });
+  });
+
   app.get('/api/agora/porta-amico', async (req, res) => {
     const to = await hrRecipients();
     res.json({ to_label: to.length ? 'Ufficio personale' : null, configured: to.length > 0, can_admin: Boolean(isAdmin(req)) });

@@ -1,8 +1,8 @@
 // Alma Agorà · Persone: chi c'è in Almacis e chi fa cosa. Vista «Colleghi» (ricorrenze della settimana, ricerca,
 // schede) e vista «Organigramma» (l'albero di Microsoft e il PDF). Prima erano Organigramma e i riquadri della Home.
-import { h, fill, avatar, loading, debounce } from './ui.js';
-import { get } from './api.js';
-import { userById } from './store.js';
+import { h, fill, avatar, loading, debounce, modal, toast } from './ui.js';
+import { get, put } from './api.js';
+import { userById, store } from './store.js';
 import { icon } from './icons.js';
 import { orgView } from './org.js';
 import { renderOrganigramma } from './org-incarichi.js';
@@ -32,7 +32,10 @@ export async function personeView(container, params) {
   }
 
   fill(body, loading());
-  const [org, home] = await Promise.all([get('/api/org'), get('/api/welcome/home', { quiet: true }).catch(() => null)]);
+  const admin = Boolean(store.me?.is_admin);
+  const [org, home, bacheca] = await Promise.all([get('/api/org'), get('/api/welcome/home', { quiet: true }).catch(() => null),
+    admin ? get('/api/agora/operai', { quiet: true }).catch(() => null) : null]);
+  const op = bacheca?.people || {}; // ALM2-160: chi vede la bacheca operai sul telefono (solo amministratori)
   const ppl = home?.people || { arrivals: [], birthdays: [], anniversaries: [] };
   const first = (list, note) => (list.length ? [h('strong', list[0].name), h('small', note(list[0]) + (list.length > 1 ? ` · e altri ${list.length - 1}` : ''))] : [h('small.muted', 'Nessuno questa settimana')]);
   const week = h('section.ps-week',
@@ -44,13 +47,15 @@ export async function personeView(container, params) {
       h('button.ps-thank', { type: 'button', on: { click: () => openGrazieLoading(() => personeView(container, params)) } }, 'Ringrazia un collega')));
 
   const depts = [...new Set(org.people.map(p => p.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-  let q = '', dept = '';
+  let q = '', dept = '', bf = '';
   const grid = h('div.ps-grid');
   const count = h('span.small.muted');
   const tools = h('div.ps-tools',
     h('input.input.ps-search', { type: 'search', placeholder: 'Cerca per nome, ruolo, reparto o presentazione', 'aria-label': 'Cerca un collega', on: { input: debounce(e => { q = lc(e.target.value.trim()); draw(); }, 150) } }),
     h('label.ps-dept', 'Reparto', h('select.select', { 'aria-label': 'Reparto', on: { change: e => { dept = e.target.value; draw(); } } },
       h('option', { value: '' }, 'Tutti'), depts.map(d => h('option', { value: d }, d)))),
+    bacheca ? h('label.ps-dept', 'Bacheca', h('select.select', { 'aria-label': 'Bacheca sul telefono', on: { change: e => { bf = e.target.value; draw(); } } },
+      h('option', { value: '' }, 'Tutte'), h('option', { value: 'operai' }, 'Operai'), h('option', { value: 'ufficio' }, 'Ufficio'), h('option', { value: 'mano' }, 'Corrette a mano'))) : null,
     count);
   fill(body, vista === 'reparti' ? null : week, tools, grid);
   draw();
@@ -64,13 +69,51 @@ export async function personeView(container, params) {
       h('strong', p.name),
       h('span.small.muted', [p.job_title, p.department].filter(Boolean).join(' · ') || ' '),
       prof ? (p.bio ? h('p.ps-bio', p.bio) : null) : h('span.ps-noprof', 'Non è ancora entrato in Alma Space'),
+      bacheca && p.email ? bachecaPill(p) : null,
       h('div.row',
         p.email ? h('button.btn.btn-sm', { type: 'button', on: { click: () => openChatWithEmails([p.email]) } }, 'Chat') : null,
         u && prof ? h('a.btn.btn-sm', { href: `#/u/${u.id}` }, 'Profilo') : null));
   }
 
+  // ALM2-160: il tasto per correggere chi è operaio — come dice l'organigramma, sempre operai, sempre ufficio
+  function stato(p) {
+    const e = String(p.email || '').toLowerCase();
+    return op[e] || { regola: false, mano: null, operaio: false };
+  }
+  function bachecaPill(p) {
+    const s = stato(p);
+    return h('button.ps-bacheca', { type: 'button', class: s.operaio ? 'op' : '', title: 'Quale bacheca vede sul telefono',
+      on: { click: () => sceltaBacheca(p) } },
+      icon(s.operaio ? 'hard-hat' : 'building', { size: 14 }), s.operaio ? 'Bacheca operai' : 'Bacheca ufficio', s.mano === null ? null : h('em', ' · a mano'));
+  }
+  function sceltaBacheca(p) {
+    const s = stato(p);
+    const scelta = (value, label, sub) => h('button.ps-bscelta', { type: 'button', class: s.mano === value ? 'on' : '', 'aria-pressed': String(s.mano === value),
+      on: { click: async () => {
+        try {
+          const r = await put('/api/agora/operai', { email: p.email, operaio: value });
+          op[String(p.email).toLowerCase()] = { regola: s.regola, mano: value, operaio: r.operaio };
+          md.close();
+          toast(`${p.name}: ${r.operaio ? 'bacheca operai' : 'bacheca ufficio'}`);
+          draw();
+        } catch (err) { toast(err.message || 'Non sono riuscito a salvare', 'err'); }
+      } } }, h('strong', label), h('small', sub));
+    const md = modal({
+      title: `Bacheca di ${p.name}`,
+      body: [
+        h('p.muted.small', 'Sul telefono gli operai vedono la bacheca semplice (storie, cantiere, BOSS, HR Point, Porta un amico); gli altri la bacheca di tutti.'),
+        h('div.ps-bscelte',
+          scelta(null, "Come dice l'organigramma", `Oggi: ${s.regola ? 'operai' : 'ufficio'}${p.job_title ? ` (${p.job_title})` : ''}`),
+          scelta(true, 'Sempre bacheca operai', 'Anche se la mansione non lo dice'),
+          scelta(false, 'Sempre bacheca ufficio', 'Anche se la mansione è di cantiere')),
+      ],
+      actions: [h('button.btn', { type: 'button', on: { click: () => md.close() } }, 'Annulla')],
+    });
+  }
+
   function draw() {
-    const rows = org.people.filter(p => (!dept || p.department === dept) && (!q || lc(`${p.name} ${p.job_title} ${p.department} ${p.email} ${p.bio || ''}`).includes(q)));
+    const okB = p => !bf || (bf === 'operai' ? stato(p).operaio : bf === 'ufficio' ? !stato(p).operaio : stato(p).mano !== null);
+    const rows = org.people.filter(p => okB(p) && (!dept || p.department === dept) && (!q || lc(`${p.name} ${p.job_title} ${p.department} ${p.email} ${p.bio || ''}`).includes(q)));
     const withProf = rows.filter(p => p.has_profile).length;
     count.textContent = `${rows.length} ${rows.length === 1 ? 'persona' : 'persone'} · ${withProf} con profilo`;
     // «Per reparto»: un gruppo per reparto, con quante persone ha

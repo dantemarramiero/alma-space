@@ -61,3 +61,12 @@ test('Porta un amico: servono i dati, il permesso e cosa sa fare o il CV; resta 
   assert.equal(row.cv_name, 'cv.pdf');
   assert.ok(row.n > 0);
 });
+
+test('il tasto in Persone legge chi vede la bacheca operai (solo amministratori)', async () => {
+  assert.equal((await ANNA('GET', '/api/agora/operai')).status, 403);
+  await DANTE('PUT', '/api/agora/operai', { email: 'luca@almacis.it', operaio: true });
+  const r = await DANTE('GET', '/api/agora/operai');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.people['luca@almacis.it'], { regola: false, mano: true, operaio: true });
+  await DANTE('PUT', '/api/agora/operai', { email: 'luca@almacis.it', operaio: null });
+});
