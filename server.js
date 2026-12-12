@@ -70,6 +70,7 @@ const { createCalendarioFake } = require('./lib/crm-calendario-fake');
 const { registerPostaVoce } = require('./routes/posta-voce');
 const { createPostaVoceFake } = require('./lib/posta-voce-fake');
 const { registerCrmProgetti } = require('./routes/crm-progetti');
+const { registerCrmDashboard } = require('./routes/crm-dashboard'); // ALM2-159
 const { registerCrmCollegamenti } = require('./routes/crm-collegamenti');
 const { registerCrmPunti } = require('./routes/crm-punti');
 const { createCrmAccess } = require('./lib/crm');
@@ -331,6 +332,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerHrPoint(app, { ...deps, calFake }); // Alma Agorà: HR Point, appuntamenti con l'HR dagli orari liberi in Outlook (ALM2-128)
   registerCrmFiere(app, { ...deps, config, calFake }); // CRM: Fiere con partecipanti, evento in Outlook e contatti segnati da soli (ALM2-109)
   registerCrmProgetti(app, { ...deps, posta }); // CRM: «Porta avanti» → progetto di Alma Space, «I miei progetti», rendiconto
+  registerCrmDashboard(app, deps); // CRM: Dashboard commerciale del responsabile (ALM2-159), dopo obiettivi e progetti
   registerCrmCollegamenti(app, deps); // CRM: aziende e persone collegate a gare, opportunità e progetti, con il ruolo
   registerCrmPunti(app, deps); // CRM: punti di contatto trovati da soli (Collega · Chiedi un'introduzione · Non c'entra)
   registerStrategy(app, deps); // Alma Strategy: Hoshin Kanri (vista d'insieme, Gestione, A3)

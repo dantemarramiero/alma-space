@@ -310,7 +310,7 @@ export async function crmHome(view, params) {
       h('div.a3-empty', ic('contact', 26), h('strong', 'Il CRM non è ancora acceso per te'), h('small', 'Chiedi alla direzione di aggiungerti a una ASA.'))));
     return;
   }
-  const tab = ['persone', 'aziende', 'lead', 'passi'].includes(params.get('vista')) ? params.get('vista') : 'persone';
+  const tab = ['persone', 'aziende', 'lead', 'passi'].includes(params.get('vista')) ? params.get('vista') : 'dashboard'; // ALM2-159: si apre sulla Dashboard
   const list = h('div.a3-list-wrap');
   const q = h('input.a3-search-in', { type: 'search', placeholder: 'Persona, azienda, P. IVA…', 'aria-label': 'Cerca nel CRM', autocomplete: 'off' });
   const reload = () => crmHome(view, params);
@@ -321,7 +321,10 @@ export async function crmHome(view, params) {
   async function draw() {
     fill(list, loading());
     const today = todayISO();
-    if (tab === 'persone') {
+    if (tab === 'dashboard') {
+      const { dashboardCompact } = await import('./crm-dashboard.js');
+      await dashboardCompact(list).catch(err => fill(list, h('div.a3-empty', ic('x', 26), h('strong', 'Dashboard non disponibile'), h('small', err.message))));
+    } else if (tab === 'persone') {
       const [mine, steps] = await Promise.all([
         get(`/api/crm/contacts?owner=${store.me.id}`, { quiet: true }).catch(() => ({ contacts: [] })),
         get('/api/crm/steps?di=me', { quiet: true }).catch(() => ({ steps: [] })),
@@ -362,7 +365,7 @@ export async function crmHome(view, params) {
   }, 250);
   q.addEventListener('input', search);
 
-  const pill = (key, label) => h('a.a3-pill', { href: key === 'persone' ? '#/crm' : `#/crm?vista=${key}`, class: tab === key ? 'on' : '', 'aria-current': tab === key ? 'page' : null }, label);
+  const pill = (key, label) => h('a.a3-pill', { href: key === 'dashboard' ? '#/crm' : `#/crm?vista=${key}`, class: tab === key ? 'on' : '', 'aria-current': tab === key ? 'page' : null }, label);
   const fairRow = h('div'); // ALM2-109 (V19-7): nei giorni di fiera di chi ci va
   fairToday(fairRow);
   fill(view, h('div.a3-page.a3-crm',
@@ -372,7 +375,7 @@ export async function crmHome(view, params) {
     h('div.a3-grid2',
       h('a.a3-act.dark', { href: '#/crm/scansiona' }, ic('scan-line', 20), 'Scansiona biglietto'),
       h('button.a3-act', { type: 'button', on: { click: () => contactSheet() } }, ic('user-plus', 20), 'Nuovo contatto')),
-    h('nav.a3-pills', { 'aria-label': 'Elenco' }, pill('persone', 'Persone'), pill('aziende', 'Aziende'), pill('lead', 'Lead'),
+    h('nav.a3-pills', { 'aria-label': 'Elenco' }, pill('dashboard', 'Dashboard'), pill('persone', 'Persone'), pill('aziende', 'Aziende'), pill('lead', 'Lead'),
       h('a.a3-pill.a3-pill-fiere', { href: '#/crm/fiere' }, ic('landmark', 15), 'Fiere'), pill('passi', 'I miei passi')),
     list));
   await draw();

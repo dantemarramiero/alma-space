@@ -130,7 +130,7 @@ export function objectiveDialog({ subject = null, kind = null } = {}, done) {
   const rhythm = choiceChips([['15', '15 gg'], ['30', '30 gg'], ['60', '60 gg']], '30', { label: 'Ritmo di contatto', onChange: () => drawPreview() });
   const why = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Due righe: cosa progetta o cosa compra, e perché adesso', 'aria-label': 'Perché puntiamo su di lui' });
   const preview = h('div.cv-small');
-  const drawPreview = () => fill(preview, ['Se nessuno lo sente per ', h('b', `${rhythm.value} giorni`), ' compare in «La mia settimana» e nell\'avviso del lunedì.',
+  const drawPreview = () => fill(preview, ['Se nessuno lo sente per ', h('b', `${rhythm.value} giorni`), ' compare nella Dashboard commerciale e nell\'avviso del lunedì.',
     store.me?.is_admin ? ' Lo segni tu dalla direzione: è subito attivo.' : ' Va alla direzione per l\'approvazione.']);
   drawPicked(); drawPreview();
   const m = cvModal({

@@ -57,7 +57,7 @@ export function discardDialog(sig, reasons, onDone) {
 export async function interessa(sig, onDone, { move = null, approve = false } = {}) {
   const out = await post(`/api/crm/radar/signals/${sig.id}/interessa`, { ...(move ? { first_move: move } : {}), approve });
   onDone?.();
-  if (approve) { toast('Piano partito: il primo passo è in «La mia settimana»'); return; }
+  if (approve) { toast('Piano partito: il primo passo è nei tuoi prossimi passi'); return; }
   toast('Interessa: ecco il piano d\'azione proposto');
   openPlan(out.plan.id, onDone);
 }
@@ -482,7 +482,7 @@ export async function belowTab(box, data) {
   const bus = [...new Set(r.signals.map(g => g.bu_label || 'Senza BU'))];
   fill(box,
     pageTop({ eyebrow: 'Alma CRM · radar', heading: title('Segnali', 'sotto soglia'),
-      sub: `Punteggio sotto ${r.min}: non arrivano in «La mia settimana». Se qui ce n'è uno buono, decidilo lo stesso e correggi il profilo della BU.`,
+      sub: `Punteggio sotto ${r.min}: non sono «in evidenza» nel Radar. Se qui ce n'è uno buono, decidilo lo stesso e correggi il profilo della BU.`,
       actions: [data.admin ? h('a.btn', { href: '#/crm/impostazioni/profiles' }, ic('sliders', 15), 'Correggi il profilo della BU') : null] }),
     h('section.cv-card', r.signals.length ? bus.map(b => {
       const list = r.signals.filter(g => (g.bu_label || 'Senza BU') === b);

@@ -14,7 +14,8 @@ import { get, post, patch, del, qs } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { timelineCard, emailsTab, meetingsTab, notesTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
-import { weekTab, settingsTab, stepsCard, stepDialog } from './crm-commerciale.js';
+import { settingsTab, stepsCard, stepDialog } from './crm-commerciale.js';
+import { dashboardTab } from './crm-dashboard.js'; // ALM2-159: «La mia settimana» diventa «Dashboard commerciale»
 import { compitiTab, personeCard, shareDialog, markShareOpened } from './crm-compiti.js';
 import { gareTab, belowTab, radarTab, plansTab, openSignal } from './crm-radar.js';
 import { launchRoom, mieiProgetti, crmProjectPage, touchBadges } from './crm-progetti.js';
@@ -30,7 +31,7 @@ import { obiettiviPage, objectivePill, objectiveCard, objectiveDialog } from './
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
 
-const TABS = [['settimana', 'La mia settimana'], ['lead', 'Lead'], ['clienti', 'Clienti'], ['fornitori', 'Fornitori'], ['partner', 'Partner e concorrenti'], ['tutte', 'Tutte le anagrafiche'], ['contatti', 'Contatti'], ['asa', 'ASA e accessi'], ['impostazioni', 'Impostazioni'], ['gare', 'Proposte dal radar'], ['sottosoglia', 'Segnali sotto soglia'], ['radar', 'Radar'], ['esiti', 'Vinte e perse'], ['relazioni', 'Chi conosciamo'], ['prima', 'Prima del bando'], ['concorrenza', 'Concorrenza'], ['categorie', 'Categorie merceologiche']]; // categorie: ALM2-134
+const TABS = [['settimana', 'Dashboard commerciale'], ['lead', 'Lead'], ['clienti', 'Clienti'], ['fornitori', 'Fornitori'], ['partner', 'Partner e concorrenti'], ['tutte', 'Tutte le anagrafiche'], ['contatti', 'Contatti'], ['asa', 'ASA e accessi'], ['impostazioni', 'Impostazioni'], ['gare', 'Proposte dal radar'], ['sottosoglia', 'Segnali sotto soglia'], ['radar', 'Radar'], ['esiti', 'Vinte e perse'], ['relazioni', 'Chi conosciamo'], ['prima', 'Prima del bando'], ['concorrenza', 'Concorrenza'], ['categorie', 'Categorie merceologiche']]; // categorie: ALM2-134
 const ADMIN_TABS = ['asa', 'impostazioni'];
 const NO_FILTER_TABS = ['asa', 'impostazioni', 'settimana', 'gare', 'sottosoglia', 'radar', 'esiti', 'relazioni', 'prima', 'concorrenza', 'categorie'];
 const ROLE_OF_TAB = { lead: 'lead', clienti: 'cliente', fornitori: 'fornitore' };
@@ -175,7 +176,7 @@ export async function crmView(container, parts = [], opts = {}) {
     fill(host, h('div.cv-row.cv-aziende', aziendePills(tab === 'partner' ? partnerSub() : tab)), body);
   }
   const again = () => crmView(container, parts, opts);
-  if (tab === 'settimana') await weekTab(body, data);
+  if (tab === 'settimana') await dashboardTab(body, data);
   else if (tab === 'impostazioni') await settingsTab(body, data, parts[2], { asaTab, importCard });
   else if (tab === 'asa') await settingsTab(body, data, 'asa', { asaTab, importCard }); // ASA e accessi ora stanno nelle Impostazioni (artboard «Imp-asa»)
   else if (tab === 'gare') await gareTab(body, data);
