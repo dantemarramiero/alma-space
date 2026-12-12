@@ -331,6 +331,15 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
     return Object.entries(settings.profiles).filter(([, p]) => managerOf(p, users)?.id === userId).map(([k]) => k);
   }
 
+  // ALM2-159: i miei progetti del CRM (stessa scelta di «Miei») con il riassunto, per la Dashboard commerciale
+  async function mine(userId) {
+    const { rows } = await db.query(`SELECT p.id FROM projects p WHERE p.crm_kind <> '' AND p.status <> 'archived'
+      AND NOT EXISTS (SELECT 1 FROM crm_initiatives ni WHERE ni.project_id = p.id AND ni.launched_at IS NULL)
+      AND (p.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))`, [userId]);
+    return summaries(rows.map(r => r.id), await people());
+  }
+  app.locals.crmProgetti = { mine };
+
   app.get('/api/crm/progetti', async (req, res) => {
     const vista = ['miei', 'team', 'tutti'].includes(req.query.vista) ? req.query.vista : 'miei';
     const me = req.user.id;

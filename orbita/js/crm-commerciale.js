@@ -252,7 +252,7 @@ export function keyAccountDialog(s, refresh, defaultRhythm = 90) {
   const other = input({ type: 'number', min: 7, max: 730, value: preset === 'altro' ? cur : '', placeholder: 'giorni', 'aria-label': 'Ogni quanti giorni', style: { width: '120px' }, hidden: preset !== 'altro' });
   const preview = h('div.cv-small');
   const days = () => (rhythm.value === 'altro' ? Number(other.value) || defaultRhythm : Number(rhythm.value));
-  const drawPreview = () => fill(preview, on.input.checked ? ['Se nessuno lo sente per ', h('b', `${days()} giorni`), ', compare in «La mia settimana» di chi lo segue. Oggi vorrebbe dire: entro ', h('b', longDay(plusDays(days()))), '.'] : 'Non è un key account: niente promemoria.');
+  const drawPreview = () => fill(preview, on.input.checked ? ['Se nessuno lo sente per ', h('b', `${days()} giorni`), ', compare nella Dashboard commerciale di chi lo segue. Oggi vorrebbe dire: entro ', h('b', longDay(plusDays(days()))), '.'] : 'Non è un key account: niente promemoria.');
   const rhythm = choiceChips([['30', '30 giorni'], ['60', '60 giorni'], ['90', '90 giorni'], ['altro', 'Altro…']], preset, { label: 'Sentirlo almeno ogni', onChange: k => { other.hidden = k !== 'altro'; drawPreview(); } });
   other.addEventListener('input', drawPreview);
   on.input.addEventListener('change', drawPreview);
@@ -568,7 +568,7 @@ export async function settingsTab(box, data, section = 'radar', { asaTab, import
         h('section.cv-card.pad', h('div.cv-row', h('div.cv-t5.cv-grow', { style: { fontSize: '15px' } }, 'Pesi del punteggio'), totalPill),
           h('p.cv-small.cv-muted', 'Ogni segnale prende da 0 a 100 punti: la somma di cinque criteri. I pesi devono fare 100.'),
           ws.map(w => w.el), h('div.cv-hr'),
-          h('div.cv-grid2', { style: { gap: '12px' } }, fld('In evidenza da', hiIn, 'Sopra sta in cima a «La mia settimana».'), fld('Punteggio minimo', minIn, 'Sotto resta in «Sotto soglia».'))),
+          h('div.cv-grid2', { style: { gap: '12px' } }, fld('In evidenza da', hiIn, 'Sopra è «in evidenza» nel Radar.'), fld('Punteggio minimo', minIn, 'Sotto resta in «Sotto soglia».'))),
         h('section.cv-card.pad', { style: { background: 'var(--cv-head)' } }, h('div.cv-lbl', 'Esempio dal vivo'), ex)),
       savedLine('scoring'));
     onSave = () => {
@@ -668,7 +668,7 @@ export async function settingsTab(box, data, section = 'radar', { asaTab, import
   } else if (section === 'rules') {
     const r = st.rules;
     const nums = [['meeting_note_hours', 'ore', 'Nota dell\'incontro', 'PC-02', 1, 720], ['lead_qualify_hours', 'ore', 'Qualifica del lead', 'PC-01', 1, 720], ['signal_decide_days', 'giorni', 'Decisione sul segnale', 'PC-08', 1, 90],
-      ['plan_accept_hours', 'ore', 'Accettare il piano', 'PC-10', 1, 720], ['week_ahead_days', 'giorni', '«La mia settimana» guarda avanti', '', 1, 60],
+      ['plan_accept_hours', 'ore', 'Accettare il piano', 'PC-10', 1, 720], ['week_ahead_days', 'giorni', 'Prossimi passi: giorni in avanti', '', 1, 60],
       ['obj_rhythm_days', 'giorni', 'Ritmo degli obiettivi', 'ALM2-148', 7, 365], ['obj_max_clienti', 'per persona', 'Clienti obiettivo al massimo', 'ALM2-148', 1, 50], ['obj_max_progettisti', 'per persona', 'Progettisti obiettivo al massimo', 'ALM2-148', 1, 50]]
       .map(([k, u, l, c, min, max]) => ({ k, el: h('input', { type: 'number', min, max, value: r[k] ?? '', 'aria-label': `${l} (${u})` }), u, l, c }));
     const threshold = input({ type: 'number', min: 0, value: r.gonogo_threshold_eur ?? '', placeholder: 'da decidere', 'aria-label': 'Sopra quest\'importo decide la direzione (€)' });
