@@ -62,6 +62,20 @@ test('organigramma: persone con responsabile e ticket aperti di chi usa Alma Spa
   assert.equal(people.find(p => p.oid === 'm1').user_id, null);
 });
 
+test('Persone: chi è entrato porta la presentazione del profilo, gli altri no (ALM2-157)', async () => {
+  await api('PATCH', '/api/me', { bio: '  Seguo l\'IT di Almacis  ' });
+  await db.query("UPDATE users SET last_login = now() WHERE email = 'dante@almacis.it'");
+  await db.query("INSERT INTO users (email, name, bio) VALUES ('marco@almacis.it', 'Marco Tecnico', 'Mai entrato') ON CONFLICT DO NOTHING");
+  const { people } = (await api('GET', '/api/org')).body;
+  const dante = people.find(p => p.oid === 'd1');
+  assert.equal(dante.has_profile, true);
+  assert.equal(dante.bio, 'Seguo l\'IT di Almacis');
+  const marco = people.find(p => p.oid === 'm1');
+  assert.equal(marco.has_profile, false); // l'account c'è ma non è mai entrato: niente presentazione
+  assert.equal(marco.bio, null);
+  assert.equal(people.find(p => p.oid === 'ceo').has_profile, false);
+});
+
 test('senza Microsoft configurato la lettura da Microsoft risponde 503', async () => {
   const r = await api('POST', '/api/org/sync', {});
   assert.equal(r.status, 503);

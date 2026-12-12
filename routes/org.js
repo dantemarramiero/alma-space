@@ -67,16 +67,18 @@ async function syncOrgAuto({ db, auth, notifier, gov, actorId }) {
 }
 
 function registerOrg(app, { db, auth, notifier, gov }) {
+  // Persone (ALM2-157): tutti i colleghi; chi è entrato in Alma Space (has_profile) porta foto e presentazione del suo profilo
   app.get('/api/org', async (_req, res) => {
     const [people, sync] = await Promise.all([
       db.query(
         `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.office, o.manager_oid, o.boss_url,
                 u.id AS user_id, COALESCE(u.avatar_id, o.photo_id) AS photo_id,
+                COALESCE(u.entered, false) AS has_profile, CASE WHEN u.entered THEN NULLIF(btrim(u.bio), '') END AS bio,
                 (SELECT COUNT(*)::int FROM ticket_assignees a JOIN tickets t ON t.id = a.ticket_id
                   WHERE a.user_id = u.id AND t.status <> 'done') AS open_tickets
            FROM org_people o
            LEFT JOIN LATERAL (
-             SELECT x.id, x.avatar_id FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
+             SELECT x.id, x.avatar_id, x.bio, x.last_login IS NOT NULL AS entered FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
               ORDER BY (x.oid = o.oid) DESC NULLS LAST LIMIT 1
            ) u ON true
           ORDER BY o.name`),

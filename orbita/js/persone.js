@@ -48,27 +48,31 @@ export async function personeView(container, params) {
   const grid = h('div.ps-grid');
   const count = h('span.small.muted');
   const tools = h('div.ps-tools',
-    h('input.input.ps-search', { type: 'search', placeholder: 'Cerca per nome, ruolo o reparto', 'aria-label': 'Cerca un collega', on: { input: debounce(e => { q = lc(e.target.value.trim()); draw(); }, 150) } }),
+    h('input.input.ps-search', { type: 'search', placeholder: 'Cerca per nome, ruolo, reparto o presentazione', 'aria-label': 'Cerca un collega', on: { input: debounce(e => { q = lc(e.target.value.trim()); draw(); }, 150) } }),
     h('label.ps-dept', 'Reparto', h('select.select', { 'aria-label': 'Reparto', on: { change: e => { dept = e.target.value; draw(); } } },
       h('option', { value: '' }, 'Tutti'), depts.map(d => h('option', { value: d }, d)))),
     count);
   fill(body, vista === 'reparti' ? null : week, tools, grid);
   draw();
 
+  // ALM2-157: chi è entrato in Alma Space compare col suo profilo (foto e presentazione); gli altri con i dati di base
   function card(p) {
     const u = p.user_id ? userById(p.user_id) : null;
+    const prof = Boolean(p.has_profile);
     return h('article.card.ps-card',
       avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, 64),
       h('strong', p.name),
-      h('span.small.muted', p.job_title || ' ', p.department ? [h('br'), p.department] : null),
+      h('span.small.muted', [p.job_title, p.department].filter(Boolean).join(' · ') || ' '),
+      prof ? (p.bio ? h('p.ps-bio', p.bio) : null) : h('span.ps-noprof', 'Non è ancora entrato in Alma Space'),
       h('div.row',
         p.email ? h('button.btn.btn-sm', { type: 'button', on: { click: () => openChatWithEmails([p.email]) } }, 'Chat') : null,
-        u ? h('a.btn.btn-sm', { href: `#/u/${u.id}` }, 'Profilo') : null));
+        u && prof ? h('a.btn.btn-sm', { href: `#/u/${u.id}` }, 'Profilo') : null));
   }
 
   function draw() {
-    const rows = org.people.filter(p => (!dept || p.department === dept) && (!q || lc(`${p.name} ${p.job_title} ${p.department} ${p.email}`).includes(q)));
-    count.textContent = `${rows.length} ${rows.length === 1 ? 'persona' : 'persone'}`;
+    const rows = org.people.filter(p => (!dept || p.department === dept) && (!q || lc(`${p.name} ${p.job_title} ${p.department} ${p.email} ${p.bio || ''}`).includes(q)));
+    const withProf = rows.filter(p => p.has_profile).length;
+    count.textContent = `${rows.length} ${rows.length === 1 ? 'persona' : 'persone'} · ${withProf} con profilo`;
     // «Per reparto»: un gruppo per reparto, con quante persone ha
     if (vista === 'reparti') {
       const groups = new Map();
@@ -84,16 +88,7 @@ export async function personeView(container, params) {
         h('div.ps-grid', groups.get(n).map(card)))) : h('div.card.empty', 'Nessuno trovato.'));
     }
     grid.className = 'ps-grid';
-    fill(grid, rows.slice(0, 240).map(p => {
-      const u = p.user_id ? userById(p.user_id) : null;
-      return h('article.card.ps-card',
-        avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, 64),
-        h('strong', p.name),
-        h('span.small.muted', [p.job_title, p.department].filter(Boolean).join(' · ') || ' '),
-        h('div.row',
-          p.email ? h('button.btn.btn-sm', { type: 'button', on: { click: () => openChatWithEmails([p.email]) } }, 'Chat') : null,
-          u ? h('a.btn.btn-sm', { href: `#/u/${u.id}` }, 'Profilo') : null));
-    }), rows.length > 240 ? h('p.muted.small', 'Ne mostro 240: affina la ricerca per vedere gli altri.') : null,
+    fill(grid, rows.slice(0, 240).map(card), rows.length > 240 ? h('p.muted.small', 'Ne mostro 240: affina la ricerca per vedere gli altri.') : null,
     rows.length ? null : h('div.card.empty', 'Nessuno trovato.'));
   }
 }
