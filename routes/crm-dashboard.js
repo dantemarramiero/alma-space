@@ -148,7 +148,7 @@ function registerCrmDashboard(app, { db }) {
       // la posta è di chi la guarda: la direzione che apre la dashboard di un altro non vede i suoi corrispondenti
       userId === req.user.id ? addsFor(me) : Promise.resolve({ n: 0, people: 0, companies: 0, list: [], state: 'private' }),
     ]);
-    res.json({ user: { id: me.id, name: me.name }, today: todayRome(), radar, objectives, opportunities, adds });
+    res.json({ user: { id: me.id, name: me.name }, today: todayRome(), admin: Boolean(req.crm.admin), radar, objectives, opportunities, adds });
   });
 
   // «Ignora» un suggerimento: una persona, o tutte quelle di un'azienda nuova. Non torna più, né qui né in «Mi scrivo».
@@ -169,6 +169,127 @@ function registerCrmDashboard(app, { db }) {
                       ON CONFLICT (user_id, email) DO UPDATE SET ignored_at = now()`, [req.user.id, x.email, x.name]);
     }
     res.json({ ignored: emails.length });
+  });
+
+  // ── ALM2-162 · vista della direzione: «La squadra» (canvas YRYX2NFkvSV8CF83HDnMmh, tavole F e G) ────────────────────
+  // incontri collegati al CRM degli ultimi 30 giorni senza nota, di una persona (stessa regola di «Incontri senza note»)
+  async function missingNotesFor(user) {
+    const { rows } = await db.query(
+      `SELECT m.id, m.subject, m.end_at FROM crm_meetings m
+        WHERE m.end_at < now() AND m.end_at >= now() - interval '30 days'
+          AND EXISTS (SELECT 1 FROM crm_meeting_links L WHERE L.meeting_id = m.id AND NOT L.removed)
+          AND NOT EXISTS (SELECT 1 FROM crm_notes n WHERE n.meeting_id = m.id AND n.deleted_at IS NULL)
+          AND (m.linked_by = $1 OR lower(m.organizer_address) = lower($2)
+               OR EXISTS (SELECT 1 FROM jsonb_array_elements(m.attendees) a WHERE lower(a->>'address') = lower($2)))
+        ORDER BY m.end_at LIMIT 50`, [user.id, user.email || '']);
+    return rows.map(m => ({ id: m.id, subject: m.subject || 'Incontro', days: daysSince(m.end_at) }));
+  }
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
+
+  // i tre numeri dell'azienda, con il mese prima
+  async function companyBox(days, labels) {
+    const today = todayRome();
+    const month = today.slice(0, 7);
+    const { from, to, prev } = PROC.monthRange(month);
+    const prevFrom = `${prev}-01`;
+    const prevEnd = new Date(Date.parse(`${from}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+    const ob = app.locals.crmObiettivi;
+    const pr = app.locals.crmProgetti;
+    const [{ rows: [r] }, { rows: [rp] }, { rows: lateBus }, objs, projs, { rows: [tk] }, { rows: [opPrev] }] = await Promise.all([
+      db.query(`SELECT count(*)::int AS arrived,
+                       count(*) FILTER (WHERE status IN ('interessa', 'boss'))::int AS taken,
+                       count(*) FILTER (WHERE status IN ('scartato', 'gara_scartata'))::int AS discarded,
+                       count(*) FILTER (WHERE status = 'nuovo')::int AS pending
+                  FROM crm_signals WHERE NOT to_gare AND created_at >= $1::date AND created_at < $2::date`, [from, to]),
+      // mese prima: arrivate nel mese e decise entro la sua fine
+      db.query(`SELECT count(*)::int AS arrived,
+                       count(*) FILTER (WHERE status <> 'nuovo' AND decided_at < $2::date)::int AS decided
+                  FROM crm_signals WHERE NOT to_gare AND created_at >= $1::date AND created_at < $2::date`, [prevFrom, from]),
+      db.query(`SELECT bu, count(*)::int AS n FROM crm_signals WHERE status = 'nuovo' AND NOT to_gare
+                 AND created_at < now() - make_interval(days => $1) GROUP BY bu ORDER BY n DESC`, [days]),
+      ob ? ob.activeAll() : [],
+      pr ? pr.all() : [],
+      db.query(`SELECT count(*)::int AS n FROM crm_signals WHERE status = 'interessa' AND project_id IS NULL AND NOT to_gare`),
+      // opportunità a fine mese prima: una stima, perché i compiti non tengono il giorno in cui sono stati chiusi
+      // (un compito con updated_at dopo quel giorno lo consideriamo ancora aperto allora)
+      db.query(`SELECT count(*)::int AS total,
+                       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tickets t WHERE t.project_id = p.id AND t.due_date >= $1::date
+                          AND t.created_at < ($1::date + 1) AND (t.status <> 'done' OR t.updated_at >= ($1::date + 1))))::int AS moving
+                  FROM projects p WHERE p.crm_kind <> '' AND p.status <> 'archived' AND p.created_at < ($1::date + 1)
+                   AND NOT EXISTS (SELECT 1 FROM crm_initiatives ni WHERE ni.project_id = p.id AND ni.launched_at IS NULL)`, [prevEnd]),
+    ]);
+    const n = (list, f) => list.filter(f).length;
+    const prevObj = objs.filter(o => o.existed_prev);
+    const ops = projs.map(p => (!p.next || !p.next.due_date ? 'nostep' : String(p.next.due_date).slice(0, 10) < today ? 'late' : 'moving'));
+    return {
+      month, prev,
+      radar: { arrived: r.arrived, taken: r.taken, discarded: r.discarded, pending: r.pending, pct: pct(r.taken + r.discarded, r.arrived), prev_pct: pct(rp.decided, rp.arrived),
+        late: lateBus.reduce((a, x) => a + x.n, 0), late_bus: lateBus.map(x => labels(x.bu)), days },
+      objectives: { total: objs.length, ok: n(objs, o => o.state === 'ok'), step: n(objs, o => o.state === 'step'), late: n(objs, o => o.late),
+        cli: { n: n(objs, o => o.kind === 'cliente'), ok: n(objs, o => o.kind === 'cliente' && !o.late) }, pro: { n: n(objs, o => o.kind === 'progettista'), ok: n(objs, o => o.kind === 'progettista' && !o.late) },
+        // «nel ritmo» = sentito in tempo e con un passo (come nella dashboard del responsabile); per il mese prima il passo non si sa, conta solo il ritmo
+        pct: pct(n(objs, o => o.state === 'ok'), objs.length), prev_pct: pct(n(prevObj, o => !o.late_prev), prevObj.length), stuck: objs.filter(o => o.late) },
+      opportunities: { total: ops.length, moving: n(ops, s => s === 'moving'), late: n(ops, s => s === 'late'), nostep: n(ops, s => s === 'nostep'), taken_no_project: tk.n,
+        pct: pct(n(ops, s => s === 'moving'), ops.length), prev_pct: pct(opPrev.moving, opPrev.total), estimate_prev: true },
+    };
+  }
+
+  app.get('/api/crm/dashboard/squadra', async (req, res) => {
+    if (!req.crm.admin) throw new HttpError(403, 'La squadra la vede solo la direzione');
+    const [settings, { rows: users }, { rows: asa }] = await Promise.all([loadSettings(db), db.query('SELECT id, name, email FROM users'), db.query('SELECT key, label FROM crm_asa')]);
+    const labels = k => asa.find(a => a.key === k)?.label || k;
+    const days = PROC.decideDays(settings);
+    // la squadra: i responsabili di BU (Impostazioni → Profili BU), con le loro BU
+    const team = new Map();
+    for (const [bu, p] of Object.entries(settings.profiles || {})) {
+      const m = managerOf(p, users);
+      if (!m) continue;
+      if (!team.has(m.id)) team.set(m.id, { user: m, bus: [] });
+      team.get(m.id).bus.push(bu);
+    }
+    const [company, people] = await Promise.all([
+      companyBox(days, labels),
+      Promise.all([...team.values()].map(async ({ user, bus }) => {
+        const [radar, objectives, opportunities, meetings] = await Promise.all([radarBox(bus, days, labels), objectivesBox(user.id), opportunitiesBox(user.id, days), missingNotesFor(user)]);
+        const meetState = meetings.length ? 'todo' : 'ok';
+        const states = [radar.state, objectives.state, opportunities.state, meetState].filter(s => s !== 'none');
+        return {
+          id: user.id, name: user.name, bus: bus.map(labels),
+          radar: { pending: radar.pending, late: radar.late, state: radar.state, list: radar.list.slice(0, 5) },
+          objectives: { total: objectives.total, ok: objectives.ok, late: objectives.late, step: objectives.step, state: objectives.state },
+          opportunities: { total: opportunities.total, stalled: opportunities.late + opportunities.nostep, late: opportunities.late, nostep: opportunities.nostep, state: opportunities.state,
+            list: opportunities.list.filter(p => p.state !== 'moving').slice(0, 5) },
+          meetings: { n: meetings.length, state: meetState, list: meetings.slice(0, 3) },
+          points: states.filter(s => s === 'ok').length, of: states.length,
+        };
+      })),
+    ]);
+    const weight = p => (p.of - p.points) * 100 + p.radar.late * 3 + p.objectives.late * 2 + p.opportunities.late * 2 + p.meetings.n;
+    people.sort((a, b) => weight(b) - weight(a) || a.name.localeCompare(b.name, 'it'));
+    for (const p of people) p.state = p.points === p.of ? 'ok' : [p.radar, p.objectives].some(x => x.state === 'late') || p.points === 0 ? 'late' : 'todo';
+
+    // «Da guardare per primi»: il caso più vecchio di ogni tipo, poi i più vecchi in assoluto, fino a 5
+    const cand = [];
+    for (const p of people) {
+      for (const g of p.radar.list) cand.push({ kind: 'radar', title: g.title, days: g.days, late: g.late, meta: `arrivato ${g.days === 1 ? 'ieri' : `${g.days} giorni fa`}, nessuno ha deciso`, who: p.name, who_id: p.id, signal_id: g.id });
+      for (const o of p.opportunities.list) {
+        const dd = o.state === 'late' && o.next?.due_date ? daysSince(o.next.due_date) : null;
+        cand.push({ kind: 'opportunita', title: o.name, days: dd ?? 0, late: o.state === 'late', meta: o.state === 'late' ? `passo scaduto da ${dd} giorni` : 'nessun passo in agenda', who: p.name, who_id: p.id, project_id: o.id });
+      }
+      for (const m of p.meetings.list) cand.push({ kind: 'incontro', title: m.subject, days: m.days, late: m.days > 7, meta: `nessuna nota da ${m.days} giorni`, who: p.name, who_id: p.id, meeting_id: m.id });
+    }
+    for (const o of company.objectives.stuck) {
+      // mai sentito: conta da quando l'obiettivo c'è
+      cand.push({ kind: 'obiettivo', title: `${o.subject_name} (${o.kind})`, days: o.days ?? daysSince(o.decided_at || o.created_at) ?? 0, late: true,
+        meta: o.days == null ? `mai sentito, ritmo ${o.rhythm_days}` : `nessun contatto da ${o.days} giorni, ritmo ${o.rhythm_days}`, who: o.owner_name || 'Senza responsabile', who_id: o.owner_id, subject_id: o.subject_id });
+    }
+    cand.sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
+    const first = [];
+    for (const k of ['radar', 'obiettivo', 'opportunita', 'incontro']) { const c = cand.find(x => x.kind === k); if (c) first.push(c); }
+    for (const c of cand) { if (first.length >= 5) break; if (!first.includes(c)) first.push(c); }
+    first.sort((a, b) => Number(b.late) - Number(a.late) || (b.days ?? 0) - (a.days ?? 0));
+    delete company.objectives.stuck;
+    res.json({ today: todayRome(), company, people, first: first.slice(0, 5) });
   });
 
   return { addsFor };

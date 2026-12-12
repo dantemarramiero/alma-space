@@ -338,7 +338,13 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
       AND (p.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1))`, [userId]);
     return summaries(rows.map(r => r.id), await people());
   }
-  app.locals.crmProgetti = { mine };
+  // ALM2-162: tutti i progetti del CRM dell'azienda, per la vista della direzione
+  async function all() {
+    const { rows } = await db.query(`SELECT p.id FROM projects p WHERE p.crm_kind <> '' AND p.status <> 'archived'
+      AND NOT EXISTS (SELECT 1 FROM crm_initiatives ni WHERE ni.project_id = p.id AND ni.launched_at IS NULL)`);
+    return summaries(rows.map(r => r.id), await people());
+  }
+  app.locals.crmProgetti = { mine, all };
 
   app.get('/api/crm/progetti', async (req, res) => {
     const vista = ['miei', 'team', 'tutti'].includes(req.query.vista) ? req.query.vista : 'miei';

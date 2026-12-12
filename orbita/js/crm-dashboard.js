@@ -8,7 +8,6 @@ import { store } from './store.js';
 import { openCrmMeeting } from './crm-tabs.js';
 import { newSignalDialog, openSignal, discardDialog, interessa } from './crm-radar.js';
 import { ic, av, pill, pageTop, title, cvModal, emptyState, scoreRing } from './crm-v2.js';
-import { radarToTreatCard } from './crm-procedura.js';
 
 const DAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -169,16 +168,146 @@ function addsPanel(d, again) {
     h('div.cd-pfoot', h('small.cv-muted', 'La tua posta la vedi solo tu: gli altri non vedono questi suggerimenti.'), h('a.cv-lnk', { href: '#/crm/contatti/scrivo', on: { click: () => m.close() } }, 'Persone con cui mi scrivo →')));
 }
 
+// ── ALM2-162 · la vista della direzione (tavole F e G, approvate da Dante il 12/12/2026) ────────────────────────────
+const KIND = { radar: 'Radar', obiettivo: 'Obiettivo', opportunita: 'Opportunità', incontro: 'Incontri' };
+const monthName = ym => MONTHS[Number(String(ym).slice(5, 7)) - 1];
+// confronto col mese prima: freccia e segno (regola delle dashboard)
+function cmp(now, prev, prevMonth) {
+  if (now == null || prev == null) return h('div.cs-cmp', h('span', `nessun confronto con ${prevMonth}`));
+  const d = now - prev;
+  return h('div.cs-cmp', h('b', { class: d > 0 ? 'up' : d < 0 ? 'down' : '' }, d > 0 ? `▲ +${d} punti` : d < 0 ? `▼ −${-d} punti` : '= stessi punti'), h('span', ` rispetto a ${prevMonth}`));
+}
+const pctTxt = p => (p == null ? '—' : `${p}%`);
+// la toppa «La squadra · La mia»
+function viewSwitch(active, go) {
+  return h('div.cs-switch', { role: 'group', 'aria-label': 'Vista' },
+    [['squadra', 'La squadra'], ['mia', 'La mia']].map(([k, l]) => h('button', { type: 'button', class: k === active ? 'on' : '', 'aria-pressed': String(k === active), on: { click: () => (k === active ? null : go(k)) } }, l)));
+}
+// dove è più indietro, in parole: «sul Radar (9 da decidere, 4 in ritardo)»
+function weakest(p) {
+  const opts = [
+    [p.radar.state, () => `sul Radar (${p.radar.pending} da decidere${p.radar.late ? `, ${p.radar.late} in ritardo` : ''})`],
+    [p.objectives.state, () => `sugli obiettivi (${p.objectives.late + p.objectives.step} da sentire)`],
+    [p.opportunities.state, () => `sulle opportunità (${n1(p.opportunities.stalled, 'ferma', 'ferme')})`],
+    [p.meetings.state, () => `sugli incontri (${p.meetings.n} senza note)`],
+  ];
+  return (opts.find(([s]) => s === 'late') || opts.find(([s]) => s === 'todo' || s === 'step'))?.[1]() || '';
+}
+function teamSentence(s, short = false) {
+  const ok = s.people.filter(p => p.state === 'ok').length;
+  const behind = s.people.filter(p => p.state !== 'ok').slice(0, 2);
+  const hour = Number(new Date().toLocaleString('it-IT', { hour: 'numeric', hour12: false, timeZone: 'Europe/Rome' }));
+  const hello = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const who = p => (short ? p.name.split(' ')[0] : p.name);
+  return [short ? null : `${hello} ${(store.me.name || '').split(' ')[0]}: `,
+    h('b', `${ok} ${ok === 1 ? 'responsabile' : 'responsabili'} su ${s.people.length}`), ` ${ok === 1 ? 'è' : 'sono'} in regola.`,
+    ...(behind.length ? [' Più indietro: ', ...behind.flatMap((p, i) => [i ? ' e ' : '', h('b.rd', `${who(p)} ${weakest(p)}`)]), '.'] : [' Nessuno è indietro.'])].filter(x => x !== null);
+}
+function kpiCard({ icon, label, q, pct, detail, now, prev, prevMonth, parts, extra, top }) {
+  return h('section.cd-big.none.cs-kpi', { class: top ? 'top' : '' },
+    h('div.cd-head', h('span.cd-ib', ic(icon, 18)), h('span.cd-label', label)),
+    h('h2.cd-q', q),
+    h('div.cd-num', h('span', pctTxt(pct)), h('small', detail)),
+    cmp(now, prev, prevMonth),
+    bar(parts),
+    extra ? h('div.cd-extra', extra) : null);
+}
+const dots = p => h('span.cs-dots', { 'aria-hidden': 'true' }, Array.from({ length: p.of }, (_, i) => h('i', { class: i < p.points ? p.state : '' })));
+const tone = s => (s === 'late' ? 'rd' : s === 'todo' || s === 'step' ? 'or' : '');
+
+function openCase(c, again) {
+  if (c.kind === 'radar') return openSignal(c.signal_id, again, {});
+  if (c.kind === 'incontro') return openCrmMeeting(c.meeting_id, again);
+  location.hash = c.kind === 'obiettivo' ? `#/crm/scheda/${c.subject_id}` : `#/crm/progetto/${c.project_id}`;
+}
+
+async function squadraTab(box, data) {
+  fill(box, loading());
+  const s = await get('/api/crm/dashboard/squadra');
+  const again = () => squadraTab(box, data);
+  const open = p => dashboardTab(box, data, { userId: p.id === store.me.id ? null : p.id, view: 'mia' });
+  const c = s.company;
+  const pm = monthName(c.prev);
+  const kpis = h('div.cd-grid3',
+    kpiCard({ icon: 'radar', label: 'Radar · tutte le BU', q: 'Le pre-opportunità vengono decise?', top: true,
+      pct: c.radar.pct, detail: `decise (${c.radar.taken + c.radar.discarded} di ${c.radar.arrived} arrivate a ${monthName(c.month)})`, now: c.radar.pct, prev: c.radar.prev_pct, prevMonth: pm,
+      parts: [{ n: c.radar.taken, label: 'prese in carico', tone: 'ink' }, { n: c.radar.discarded, label: 'scartate', tone: 'grey' }, { n: c.radar.pending, label: 'da decidere', tone: 'or' }],
+      extra: c.radar.late ? `Oltre i ${c.radar.days} giorni: ${c.radar.late}, ${c.radar.late_bus.join(', ')}` : `Nessuna oltre i ${c.radar.days} giorni` }),
+    kpiCard({ icon: 'target', label: 'Obiettivi · tutti', q: 'Clienti e progettisti sono seguiti?',
+      pct: c.objectives.pct, detail: `nel loro ritmo (${c.objectives.ok} di ${c.objectives.total})`, now: c.objectives.pct, prev: c.objectives.prev_pct, prevMonth: pm,
+      parts: [{ n: c.objectives.ok, label: 'in ritmo', tone: 'ink' }, { n: c.objectives.late, label: 'da sentire', tone: 'or' }, { n: c.objectives.step, label: 'senza passo', tone: 'rd' }],
+      extra: `Clienti ${c.objectives.cli.ok} di ${c.objectives.cli.n} · Progettisti ${c.objectives.pro.ok} di ${c.objectives.pro.n}` }),
+    kpiCard({ icon: 'briefcase', label: 'Opportunità · tutte', q: 'Le opportunità vanno avanti?',
+      pct: c.opportunities.pct, detail: `in movimento (${c.opportunities.moving} di ${c.opportunities.total})`, now: c.opportunities.pct, prev: c.opportunities.prev_pct, prevMonth: pm,
+      parts: [{ n: c.opportunities.moving, label: 'in movimento', tone: 'ink' }, { n: c.opportunities.late, label: 'passo scaduto', tone: 'rd' }, { n: c.opportunities.nostep, label: 'senza passo', tone: 'or' }],
+      extra: c.opportunities.taken_no_project ? `In più: ${n1(c.opportunities.taken_no_project, 'presa dal radar e ancora senza progetto', 'prese dal radar e ancora senza progetto')}` : null }));
+
+  const cell = (n, sub, t) => h('td', h('b', { class: t }, String(n)), sub ? h('small', { class: t === 'rd' ? 'rd' : '' }, sub) : null);
+  const rows = s.people.map(p => h('tr', { class: p.state === 'late' ? 'late' : '', tabindex: '0', on: { click: () => open(p), keydown: e => { if (e.key === 'Enter') open(p); } } },
+    h('td', h('div.cs-who', av(p.name, 'or'), h('div', h('b', p.name), h('small', p.bus.join(', '))))),
+    p.radar.state === 'none' ? h('td', '—') : cell(p.radar.pending, p.radar.pending ? (p.radar.late ? `${p.radar.late} in ritardo` : 'nei tempi') : null, tone(p.radar.state)),
+    p.objectives.total ? cell(`${p.objectives.ok} di ${p.objectives.total}`, p.objectives.late + p.objectives.step ? `${p.objectives.late + p.objectives.step} da sentire` : null, tone(p.objectives.state)) : cell('—', 'nessun obiettivo', ''),
+    p.opportunities.total ? cell(p.opportunities.stalled, `di ${p.opportunities.total}`, tone(p.opportunities.state)) : cell('—', 'nessuna', ''),
+    cell(p.meetings.n, null, p.meetings.n ? 'or' : ''),
+    h('td', h('div.cs-ok', dots(p), h('span.cd-state', { class: p.state }, `${p.points} su ${p.of}`))),
+    h('td.cs-go', h('span.cv-lnk', 'Apri →'))));
+  const team = h('section.cd-card.cs-team',
+    h('div.cd-ch', h('span.cd-ib', ic('users', 18)), h('h2', 'La squadra'), h('span.cd-right.cs-note', 'i responsabili di BU · prima chi è più indietro · clic sulla riga: la sua dashboard')),
+    s.people.length ? h('div.cs-scroll', h('table.cs-table',
+      h('thead', h('tr', ['Responsabile', 'Radar da decidere', 'Obiettivi nel ritmo', 'Opportunità ferme', 'Incontri senza note', 'In regola', ''].map(t => h('th', t)))),
+      h('tbody', rows)))
+      : emptyState('users', 'Nessun responsabile di BU: si sceglie in Impostazioni › Profili BU.'));
+
+  const first = h('section.cd-card.cs-first',
+    h('div.cd-ch', h('span.cd-ib', ic('flag', 18)), h('h2', title('Da guardare', 'per primi')), h('span.cd-right.cs-note', 'i casi più vecchi di tutta l\'azienda')),
+    s.first.length ? s.first.map(x => h('div.cs-case',
+      h('span.cs-kind', KIND[x.kind]),
+      h('div.cd-rt', h('b', x.title), h('small', { class: x.late ? 'rd' : '' }, x.meta)),
+      h('span.cs-by', av(x.who, 'or'), x.who),
+      h('button.btn.btn-sm', { type: 'button', on: { click: () => openCase(x, again) } }, 'Apri')))
+      : emptyState('check', 'Niente di fermo: tutto va avanti.'));
+
+  fill(box, h('div.cd',
+    pageTop({ eyebrow: ['Alma CRM', pill(longDay(s.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', teamSentence(s)),
+      actions: [viewSwitch('squadra', () => dashboardTab(box, data, { view: 'mia' })), h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
+    kpis, team, first));
+}
+
+// telefono (tavola G): frase, toppa, tre numeri e la squadra in elenco
+async function squadraCompact(box, data) {
+  fill(box, loading());
+  const s = await get('/api/crm/dashboard/squadra');
+  const c = s.company;
+  const pm = monthName(c.prev);
+  const kpi = (label, pct, text, prev) => h('div.cs-tk', h('div.cd-rt', h('small', label), h('b', text)),
+    h('div.cs-tn', h('span', pctTxt(pct)), cmp(pct, prev, pm)));
+  fill(box, h('div.cd-tiles',
+    h('p.cs-sent', teamSentence(s, true)),
+    viewSwitch('squadra', () => dashboardCompact(box, data, { view: 'mia' })),
+    kpi('Radar · decise', c.radar.pct, `${c.radar.taken + c.radar.discarded} di ${c.radar.arrived} arrivate a ${monthName(c.month)}`, c.radar.prev_pct),
+    kpi('Obiettivi · nel ritmo', c.objectives.pct, `${c.objectives.ok} di ${c.objectives.total}, clienti e progettisti`, c.objectives.prev_pct),
+    kpi('Opportunità · in movimento', c.opportunities.pct, `${c.opportunities.moving} di ${c.opportunities.total}`, c.opportunities.prev_pct),
+    h('section.cs-tlist', h('div.cs-tl-h', 'La squadra · tocca per la sua dashboard'),
+      s.people.map(p => h('button.cs-tp', { type: 'button', on: { click: () => dashboardCompact(box, data, { userId: p.id === store.me.id ? null : p.id, view: 'mia' }) } },
+        av(p.name, 'or'),
+        h('div.cd-rt', h('b', p.name, h('span', ` · ${p.bus.join(', ')}`)),
+          h('small', 'Radar ', h('b', { class: tone(p.radar.state) }, String(p.radar.pending)), '  Obiettivi ', h('b', { class: tone(p.objectives.state) }, p.objectives.total ? `${p.objectives.ok} di ${p.objectives.total}` : '—'),
+            '  Ferme ', h('b', { class: tone(p.opportunities.state) }, String(p.opportunities.stalled)))),
+        h('span.cd-state', { class: p.state }, `${p.points} su ${p.of}`))))));
+}
+
 // ── la pagina ──────────────────────────────────────────────────────────────────────────────────────
-export async function dashboardTab(box, data, { userId = null } = {}) {
+export async function dashboardTab(box, data, { userId = null, view = null } = {}) {
+  // la direzione parte da «La squadra» (ALM2-162); «La mia» e la dashboard di un altro hanno view 'mia'
+  if (data.admin && !userId && view !== 'mia') return squadraTab(box, data);
   fill(box, loading());
   const q = userId ? `?user=${userId}` : '';
   const [d, w] = await Promise.all([get(`/api/crm/dashboard${q}`), get(`/api/crm/settimana${q}`)]);
   const self = d.user.id === store.me.id;
-  const again = () => dashboardTab(box, data, { userId });
+  const again = () => dashboardTab(box, data, { userId, view: 'mia' });
   const [todoOut, toTreat, sig] = self ? await Promise.all([
     get('/api/crm/esiti/da-registrare?mine=1', { quiet: true }).catch(() => ({ items: [] })),
-    data.admin ? get('/api/crm/radar/da-trattare', { quiet: true }).catch(() => null) : null,
+    null, // la direzione vede le BU in «La squadra» (ALM2-162)
     d.radar.pending ? get('/api/crm/radar/signals', { quiet: true }).catch(() => null) : null,
   ]) : [{ items: [] }, null, null];
   if (sig?.discardReasons) data = { ...data, discardReasons: sig.discardReasons };
@@ -199,7 +328,7 @@ export async function dashboardTab(box, data, { userId = null } = {}) {
     ...(miss.length ? [self ? ' Ti mancano ' : ' Mancano ', ...miss.flatMap((b, i) => (i ? [i === miss.length - 1 ? ' e ' : ', ', b] : [b])), '.'] : [])];
 
   const who = data.admin ? h('label.btn.cd-who', av(d.user.name, 'or'), h('span.cv-sr', 'Dashboard di'),
-    h('select', { 'aria-label': 'Dashboard di', on: { change: e => dashboardTab(box, data, { userId: Number(e.target.value) || null }) } },
+    h('select', { 'aria-label': 'Dashboard di', on: { change: e => dashboardTab(box, data, { userId: Number(e.target.value) || null, view: 'mia' }) } },
       userOptions().map(([k, l]) => h('option', { value: k, selected: String(k) === String(userId || '') }, l)))) : null;
 
   const radarCard = r.state === 'none'
@@ -248,18 +377,20 @@ export async function dashboardTab(box, data, { userId = null } = {}) {
 
   fill(box, h('div.cd',
     pageTop({ eyebrow: ['Alma CRM', pill(longDay(d.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', sentence),
-      actions: [who, h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
-    toTreat?.scope === 'admin' ? radarToTreatCard(toTreat) : null, // la direzione vede anche tutte le BU, finché non c'è la sua dashboard (tappa 2)
+      actions: [data.admin ? viewSwitch(self ? 'mia' : null, () => dashboardTab(box, data)) : null, who, h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
     h('div.cd-grid3', radarCard, objCard, oppCard),
     h('div.cd-grid2', meetCard, addCard),
     altro.length ? h('div.cd-altro', h('b', 'Altro da fare'), altro, h('span.cd-right', 'ognuno apre la sua pagina')) : null));
 }
 
 // ── telefono (tavola E): i cinque riquadri in piccolo, ognuno apre lo stesso dettaglio ───────────────────────────
-export async function dashboardCompact(box, data = {}) {
+export async function dashboardCompact(box, data = {}, { userId = null, view = null } = {}) {
   fill(box, loading());
-  const [d, w] = await Promise.all([get('/api/crm/dashboard'), get('/api/crm/settimana', { quiet: true }).catch(() => ({ missingNotes: [] }))]);
-  const again = () => dashboardCompact(box, data);
+  const q = userId ? `?user=${userId}` : '';
+  const [d, w] = await Promise.all([get(`/api/crm/dashboard${q}`), get(`/api/crm/settimana${q}`, { quiet: true }).catch(() => ({ missingNotes: [] }))]);
+  data = { ...data, admin: d.admin };
+  if (d.admin && !userId && view !== 'mia') return squadraCompact(box, data);
+  const again = () => dashboardCompact(box, data, { userId, view: 'mia' });
   const { radar: r, objectives: o, opportunities: op, adds } = d;
   const meetings = w.missingNotes || [];
   const tile = ({ icon, label, state, n, text, onOpen, bang }) => h('button.cd-tile', { type: 'button', on: { click: onOpen } },
@@ -268,9 +399,11 @@ export async function dashboardCompact(box, data = {}) {
     bang ? h('span.cd-bang', '!') : null,
     h('span.cd-tn', { class: state }, String(n)), statePill(state));
   fill(box, h('div.cd-tiles',
+    d.admin ? viewSwitch(userId ? null : 'mia', () => dashboardCompact(box, data)) : null,
+    userId ? h('p.cs-sent', 'Dashboard di ', h('b', d.user.name)) : null,
     r.state !== 'none' ? tile({ icon: 'radar', label: 'Radar', state: r.state, n: r.pending, text: 'pre-opportunità da decidere', onOpen: () => radarPanel(d, data, again) }) : null,
     tile({ icon: 'target', label: 'Obiettivi', state: o.state === 'none' ? 'ok' : o.state, n: o.late + o.step, text: `da sentire · ${o.ok} di ${o.total} nel ritmo`, onOpen: () => objectivesPanel(d) }),
     tile({ icon: 'briefcase', label: 'Opportunità', state: op.state === 'none' ? 'ok' : op.state, n: op.late + op.nostep, text: `ferme · ${op.moving} di ${op.total} in movimento`, onOpen: () => opportunitiesPanel(d) }),
     tile({ icon: 'calendar', label: 'Incontri', state: meetings.length ? 'todo' : 'ok', n: meetings.length, text: 'senza note', onOpen: () => (meetings[0] ? openCrmMeeting(meetings[0].id, again) : null) }),
-    tile({ icon: 'user-plus', label: 'Da aggiungere al CRM', state: adds.state, n: adds.n, text: 'persone e aziende nuove', bang: adds.n > 0, onOpen: () => addsPanel(d, again) })));
+    adds.state === 'private' ? null : tile({ icon: 'user-plus', label: 'Da aggiungere al CRM', state: adds.state, n: adds.n, text: 'persone e aziende nuove', bang: adds.n > 0, onOpen: () => addsPanel(d, again) })));
 }

@@ -118,3 +118,28 @@ test('Da aggiungere: persone della posta con scambi veri e degli incontri, azien
   assert.equal((await D('GET', `/api/crm/dashboard?user=${eId}`)).body.adds.state, 'private');
   assert.equal((await F('GET', `/api/crm/dashboard?user=${eId}`)).status, 403);
 });
+
+test('La squadra (ALM2-162): solo la direzione; responsabili di BU con i 4 punti, numeri dell\'azienda col mese prima, da guardare per primi', async () => {
+  assert.equal((await E('GET', '/api/crm/dashboard/squadra')).status, 403, 'un responsabile non vede la squadra');
+  const r = await D('GET', '/api/crm/dashboard/squadra');
+  assert.equal(r.status, 200);
+  const s = r.body;
+  const e = s.people.find(p => p.id === eId);
+  assert.ok(e, 'il responsabile di Edilizia è in squadra');
+  assert.equal(e.bus.length, 1, 'una BU, con il suo nome');
+  assert.ok(e.radar.pending >= 1);
+  assert.equal(e.objectives.total, 2);
+  assert.ok(e.opportunities.total >= 1);
+  assert.ok(e.of >= 3 && e.points <= e.of);
+  assert.ok(['ok', 'todo', 'late'].includes(e.state));
+  // azienda: percentuali e mese prima
+  assert.ok(s.company.radar.arrived >= 1);
+  assert.equal(typeof s.company.radar.pct, 'number');
+  assert.equal(s.company.objectives.total, 2);
+  assert.ok(s.company.opportunities.total >= 1);
+  assert.ok(s.company.opportunities.taken_no_project >= 1);
+  // da guardare per primi: al massimo 5, ognuno con chi lo segue
+  assert.ok(s.first.length >= 1 && s.first.length <= 5);
+  assert.ok(s.first.every(c => c.who && c.kind && c.title));
+  assert.ok(s.first.some(c => c.kind === 'obiettivo'), 'lo studio mai sentito è tra i primi');
+});

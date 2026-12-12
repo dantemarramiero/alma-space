@@ -187,6 +187,11 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
     const { rows } = await db.query(`${OPEN_SELECT} AND o.status = 'attivo' AND o.owner_id = $1`, [userId]);
     return enrich(db, rows, { months: 1 });
   }
+  // ALM2-162: tutti gli obiettivi attivi dell'azienda, con lo stato di oggi e quello di fine mese prima
+  async function activeAll() {
+    const { rows } = await db.query(`${OPEN_SELECT} AND o.status = 'attivo'`);
+    return enrich(db, rows, { months: 1 });
+  }
   // portafoglio per persona di una BU (o di tutte) e gli obiettivi fermi (tavola D)
   async function portfolio(bu) {
     const { rows } = await db.query(`${OPEN_SELECT} AND o.status = 'attivo'${bu ? ' AND o.bu = $1' : ''}`, bu ? [bu] : []);
@@ -236,7 +241,7 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
     t.unref?.();
   }
 
-  return { silentFor, mineFor, portfolio, remindSilent, REMOVE_REASONS };
+  return { silentFor, mineFor, activeAll, portfolio, remindSilent, REMOVE_REASONS };
 }
 
 module.exports = { registerCrmObiettivi };
