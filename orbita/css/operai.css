@@ -1,0 +1,113 @@
+/* ALM2-160 Bacheca operai sul telefono (canvas HcDs5yDWRUeQrefcZZ3tUQ, approvato da Dante il 12/12/2026).
+   Tasti grandi (almeno 54px), una cosa per riquadro. Colori di app2.css (--a2-*), quindi anche il tema scuro. */
+.op-page .op-card { background: var(--a2-card); border: 1px solid var(--a2-line); border-radius: 18px; color: var(--a2-text); text-decoration: none; box-sizing: border-box; }
+.op-page { gap: 16px !important; }
+.op-page a { text-decoration: none; }
+.op-eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--a2-orange-d); }
+.op-title { display: flex; flex-direction: column; gap: 2px; }
+.op-k { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--a2-muted); }
+.op-k.or { color: var(--a2-orange-d); }
+.op-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.op-more { font-size: 14px; font-weight: 700; color: var(--a2-orange-d); }
+.op-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; flex: none; }
+.op-tag.or { background: var(--a2-orange); color: #2C2C2C; }
+.op-note { margin: 0; font-size: 13px; color: var(--a2-muted); }
+
+/* le storie in cima: la barra delle storie di sempre, senza bordo */
+.op-page > .stories { margin: 0 -16px; padding: 0 16px; }
+
+/* «Racconta il cantiere» */
+.op-racconta { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 0 18px; border-radius: 18px; border: 0; background: var(--a2-dark, #2C2C2C); color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.op-racconta-ico { width: 44px; height: 44px; border-radius: 14px; background: var(--a2-orange); color: #2C2C2C; display: grid; place-items: center; flex: none; }
+.op-racconta-t { display: flex; flex-direction: column; gap: 2px; }
+.op-racconta-t strong { font-size: 17px; }
+.op-racconta-t small { font-size: 13px; color: #D6D3CE; }
+
+/* comunicazione dall'azienda: barra arancione di 4px solo sull'elemento principale */
+.op-com { display: flex; flex-direction: column; overflow: hidden; }
+.op-com-bar { height: 4px; background: var(--a2-orange); }
+.op-com-in { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+.op-com-t { font-size: 18px; line-height: 1.25; color: var(--a2-ink); }
+.op-com-s { font-size: 14px; color: var(--a2-muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* BOSS */
+.op-boss { display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 16px; border: 1.5px solid var(--a2-ink) !important; }
+.op-boss-ico { width: 52px; height: 52px; border-radius: 14px; background: var(--a2-dark, #2C2C2C); color: #fff; display: grid; place-items: center; flex: none; }
+.op-boss .op-tile-t strong { font-size: 18px; }
+.op-boss > svg { color: var(--a2-ink); flex: none; }
+
+/* i quattro riquadri */
+.op-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.op-tile { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; min-height: 112px; }
+.op-tile-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.op-tile-t strong { font-size: 16px; color: var(--a2-ink); }
+.op-tile-t small { font-size: 13px; color: var(--a2-muted); }
+.op-tile-badge { position: absolute; top: 14px; right: 14px; }
+.op-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+.op-ico.or, .op-tag.op-tile-badge.or { background: var(--a2-orange-t); color: var(--a2-orange-d); }
+.op-ico.gr { background: var(--a2-green-t); color: var(--a2-green); }
+.op-ico.bl { background: var(--a2-blue-t); color: var(--a2-blue); }
+.op-ico.ye, .op-tag.ye { background: var(--a2-amber-t); color: var(--a2-amber); }
+
+/* numeri dell'anno */
+.op-anno { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.op-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.op-num { display: flex; flex-direction: column; gap: 2px; }
+.op-num strong { font-size: 30px; font-weight: 300; color: var(--a2-ink); line-height: 1.1; }
+.op-page .op-num strong.ok { color: var(--a2-green); background: none; }
+.op-num strong em { font-style: normal; font-size: 16px; }
+.op-num small { font-size: 12px; color: var(--a2-muted); }
+.op-num.big strong { font-size: 40px; }
+.op-nums2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px; }
+.op-tn { margin: 0; font-size: 15px; line-height: 1.45; color: var(--a2-text); }
+.op-pillars { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.op-pillar { display: flex; flex-direction: column; gap: 6px; }
+.op-pillar-n { font-size: 14px; font-weight: 500; color: var(--a2-ink); }
+.op-pillar-v { font-size: 14px; color: var(--a2-muted); }
+.op-track { height: 10px; border-radius: 5px; background: var(--a2-soft); overflow: hidden; display: block; }
+.op-fill { display: block; height: 10px; border-radius: 5px; }
+
+/* «Racconta il cantiere»: scelta */
+.op-sheet { display: flex; flex-direction: column; gap: 10px; }
+.op-choice { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 0 16px; border-radius: 18px; border: 1px solid var(--a2-line); background: var(--a2-card); color: var(--a2-ink); font: inherit; text-align: left; cursor: pointer; }
+.op-choice.dark { background: var(--a2-dark, #2C2C2C); color: #fff; border-color: transparent; }
+.op-choice-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--a2-soft); }
+.op-choice.dark .op-choice-ico { background: var(--a2-orange); color: #2C2C2C; }
+.op-choice.or .op-choice-ico { background: var(--a2-orange-t); color: var(--a2-orange-d); }
+.op-choice.bl .op-choice-ico { background: var(--a2-blue-t); color: var(--a2-blue); }
+.op-choice-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.op-choice-t strong { font-size: 16px; }
+.op-choice-t small { font-size: 13px; opacity: .75; }
+
+/* «Porta un amico» */
+.op-lead { margin: 0; font-size: 15px; line-height: 1.4; color: var(--a2-text); }
+.op-fld { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.op-fld > label, .op-lbl { font-size: 13px; font-weight: 500; color: var(--a2-text); }
+.op-inp { min-height: 52px; width: 100%; box-sizing: border-box; border: 1px solid var(--a2-line); border-radius: 14px; background: var(--a2-card); padding: 0 14px; font: inherit; font-size: 16px; color: var(--a2-ink); }
+.op-area { padding: 12px 14px; resize: vertical; min-height: 84px; }
+.op-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.op-chip { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--a2-line); background: var(--a2-card); color: var(--a2-text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.op-chip.on { background: var(--a2-dark, #2C2C2C); color: #fff; border-color: transparent; }
+.op-with-mic { display: flex; gap: 8px; align-items: flex-start; }
+.op-with-mic .op-mic { flex: none; min-width: 52px; min-height: 52px; }
+.op-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--a2-line); background: var(--a2-card); color: var(--a2-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+.op-btn.ac { background: var(--a2-orange); border-color: var(--a2-orange); color: #2C2C2C; font-weight: 700; }
+.op-btn:disabled { opacity: .6; }
+.op-cv-name { font-size: 13px; color: var(--a2-green); }
+.op-check { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; font-size: 14px; line-height: 1.4; color: var(--a2-text); }
+.op-check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--a2-orange-d); }
+.op-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 28px 20px; }
+.op-done strong { font-size: 22px; color: var(--a2-ink); }
+.op-done-ico { width: 64px; height: 64px; border-radius: 50%; background: var(--a2-green-t); color: var(--a2-green); display: grid; place-items: center; }
+
+/* sul computer «Porta un amico» e «Il nostro anno» restano leggibili, in colonna */
+@media (min-width: 761px) {
+  .op-page { display: flex !important; flex-direction: column; max-width: 560px; margin: 0 auto; padding: 24px 0 40px;
+    --a2-card: #fff; --a2-line: #ECEAE6; --a2-ink: #2C2C2C; --a2-text: #3F3F3F; --a2-muted: #6B6B6B; --a2-orange: #FF8A26; --a2-orange-d: #B54E0A;
+    --a2-orange-t: #FFF1E5; --a2-green: #1F6A41; --a2-green-t: #E7F5EC; --a2-blue: #2F6FA3; --a2-blue-t: #E8F0F7; --a2-soft: #F1EFEB; --a2-dark: #2C2C2C;
+    --a2-amber: #7A5A00; --a2-amber-t: #FBF4DC; }
+}
+
+/* gli operai non hanno Alma AI (decisione di Dante, canvas ALM2-160) */
+body.op-vista .al-fab { display: none !important; }

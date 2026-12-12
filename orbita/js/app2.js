@@ -636,12 +636,22 @@ export function placeOfSection(section) {
   return '';
 }
 // pagine del telefono con la loro intestazione (niente barra in alto)
-const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri)/;
+const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno)/;
 export const isRoot = section => section in ROOTS;
 
+// ALM2-160: gli operai (o un amministratore che prova la loro vista) hanno la barra Agorà · Cantieri · + · Mezzi · Io
 export function drawBar() {
   const bar = document.getElementById('m-tabs');
-  if (!bar || bar.dataset.v3) return;
+  if (!bar) return;
+  return import('./operai.js').then(m => {
+    const op = m.vistaOperai();
+    document.body.classList.toggle('op-vista', op); // gli operai non hanno Alma AI (canvas ALM2-160)
+    if (op) m.drawBarOperai(); else drawBarUfficio(bar);
+  });
+}
+const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'agora', idee: 'agora', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', cantieri: 'cantieri', mezzi: 'mezzi', io: 'io' };
+function drawBarUfficio(bar) {
+  if (bar.dataset.v3 === '1') return;
   bar.dataset.v3 = '1';
   bar.setAttribute('aria-label', 'Alma Space');
   const tab = (href, key, ico, label, badge) => h('a.m-tab', { href, 'data-place': key, on: { click: e => {
@@ -656,7 +666,7 @@ export function drawBar() {
     tab('#/inbox', 'avvisi', 'bell', 'Avvisi', h('span.nav-badge.a2-badge', { 'data-badge': 'notifications', hidden: true })));
 }
 export function markPlace(section) {
-  const p = placeOfSection(section);
+  const p = document.getElementById('m-tabs')?.dataset.v3 === 'operai' ? OPERAI_PLACE[section] || '' : placeOfSection(section);
   for (const a of document.querySelectorAll('#m-tabs [data-place]')) a.classList.toggle('active', a.dataset.place === p);
   document.body.classList.toggle('a2-root', isRoot(section) || OWN_HEAD.test(location.hash));
   const t = document.getElementById('m-title');

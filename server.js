@@ -82,6 +82,7 @@ const { registerHrPoint } = require('./routes/hr-point');
 const { registerAgoraSolidale } = require('./routes/agora-solidale');
 const { registerWelcome } = require('./routes/welcome');
 const { registerAgora } = require('./routes/agora');
+const { registerAgoraOperai } = require('./routes/agora-operai');
 const { createEnergyAccess } = require('./lib/energy');
 const { createEnergyReminders } = require('./lib/energy-reminders');
 const { createScreeningRunner } = require('./lib/energy-screening');
@@ -245,6 +246,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // Alma HR: CV caricati dal team HR
   app.use(['/api/hr/formazione/attestati', '/api/hr/documenti'], express.json({ limit: '12mb' })); // Alma HR: attestati e documenti in PDF
   app.use('/api/hqse/import', express.json({ limit: '40mb' })); // HQSE (ALM2-105): CSV dell'export di Vittoria e file fino a 25 MB
+  app.use('/api/agora/porta-amico', express.json({ limit: '12mb' })); // ALM2-160: CV fino a 8 MB in base64
   app.use('/api/feedback', express.json({ limit: '22mb' })); // feedback su Alma Space: fino a 3 foto dello schermo da 5 MB
   app.use(['/api/crm/posta/:id/componi', '/api/crm/posta/:id/rispondi', '/api/crm/posta/nuova'], express.json({ limit: '36mb' })); // Posta: allegati delle risposte e degli inoltri (25 MB in base64)
   app.use('/api', express.json({ limit: '1mb' }));
@@ -339,6 +341,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerEventi(app, deps); // Alma Agorà: Eventi interni con adesioni, promemoria e foto (ALM2-102)
   registerAgoraSolidale(app, deps); // Alma Agorà: iniziative solidali e Cantiere solidale (ALM2-127)
   deps.eventReminders = createEventReminders(deps);
+  registerAgoraOperai(app, deps); // ALM2-160: bacheca operai (chi la vede, «Porta un amico» all'HR per email)
   registerAgora(app, deps); // Alma Agorà v2 (ALM2-123): bacheca divisa, forum, documenti aziendali, Vision · Mission · Valori
   registerWelcome(app, deps); // Alma Agorà: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)
   registerAlerts(app, deps); // preferenze delle notifiche e telefoni iscritti
