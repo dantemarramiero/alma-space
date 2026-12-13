@@ -2,6 +2,8 @@
 import { get } from './api.js';
 
 export const store = { me: null, users: [], projects: [], areas: [] };
+// ALM2-171: il modulo c'è per me? («off» = spento per tutti, «adm» = solo amministratori)
+export const moduleVisible = key => { const s = store.me?.moduli?.[key] || 'on'; return s === 'on' || (s === 'adm' && Boolean(store.me?.is_admin)); };
 
 export async function loadUsers() {
   store.users = await get('/api/users');

@@ -18,7 +18,7 @@ const SECTIONS = [
   ['privacy', 'Privacy e visibilità', 'cosa vede ogni ruolo', 'key-round'],
   ['registro', 'Registro accessi e azioni', 'chi ha fatto cosa', 'clock'],
   ['integrazioni', 'Integrazioni', 'servizi collegati', 'plug'],
-  ['moduli', 'Moduli', 'impostazioni di un solo modulo', 'grid'],
+  ['moduli', 'Moduli', 'accesi, spenti e impostazioni', 'grid'],
   ['manuali', 'Manuali d\'uso', 'come si usa, passo per passo', 'book-open'], // per tutti (ALM2-72)
 ];
 const eur = n => `€ ${Number(n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -78,7 +78,7 @@ async function panoramica(body, { go }) {
         p.refused_today ? `${p.refused_today} ${p.refused_today === 1 ? 'accesso rifiutato' : 'accessi rifiutati'} oggi` : 'Nessun accesso rifiutato oggi', p.refused_today ? 'rd' : ''),
       tile('integrazioni', 'plug', 'Integrazioni', 'I servizi collegati ad Alma Space. Oggi Microsoft 365: accesso, OneDrive, Outlook, Teams.',
         p.microsoft ? 'Microsoft 365 collegato' : 'Microsoft 365 non configurato', p.microsoft ? 'gr' : 'am'),
-      tile('moduli', 'grid', 'Moduli', 'Le impostazioni proprie di Alma, CRM, Mezzi, Energy, HR Point e Notifiche.', '6 moduli'),
+      tile('moduli', 'grid', 'Moduli', 'Quali moduli sono accesi e le impostazioni proprie di Alma, CRM, Mezzi, Energy, HR Point e Notifiche.', '6 moduli'),
       tile('manuali', 'book-open', 'Manuali d\'uso', 'Come si usa Alma CRM, passo per passo. Li vedono tutti, anche chi non è amministratore.', '17 manuali del CRM')));
   void go;
 }
@@ -529,8 +529,21 @@ async function moduli(body) {
     fill(body, head('moduli', 'Impostazioni dei', 'moduli', 'Per il team HR: le impostazioni di HR Point.'), h('div.imp-grid', hrPoint));
     return;
   }
+  const d = await get('/api/impostazioni/moduli');
   fill(body,
-    head('moduli', 'Impostazioni dei', 'moduli', 'Quello che riguarda un solo modulo. Utenti, permessi, costi AI e collegamenti stanno nelle sezioni comuni.'),
+    pageTop({ eyebrow: 'Impostazioni · moduli', heading: title('I', 'moduli', 'di Alma Space'), sub: 'Qui decidi quali moduli esistono per l\'azienda. Un modulo spento sparisce dal menu, dal telefono e dalla ricerca, e il server non apre le sue pagine. I dati restano: riaccendendolo si ritrova tutto com\'era.' }),
+    moduliTable(d, () => moduli(body)),
+    h('div.imp-two',
+      card({ title: 'Ultimi cambi', icon: 'clock' },
+        h('div.imp-modlog', d.changes.length ? d.changes.map(c => h('div.cv-row', h('span.cv-small.cv-muted.imp-modwhen', fmtDateTime(c.at)), h('span', `${c.label}${c.name ? ` da ${c.name}` : ''}`)))
+          : h('p.cv-small.cv-muted', { style: { margin: 0 } }, 'Nessun cambio finora.')),
+        h('div.imp-pad', link('Tutto nel Registro accessi e azioni →', { href: '#/impostazioni/registro' }))),
+      h('div.imp-modinfo',
+        h('b', 'Interruttore e privacy lavorano insieme'),
+        h('span', 'L\'interruttore decide se un modulo esiste. Chi lo vede, quando è acceso, si decide in Privacy e visibilità: per esempio Alma CRM solo per la direzione e chi segue un\'ASA.'),
+        h('span', '«Solo amministratori» serve per preparare un modulo prima di darlo a tutti.'))),
+    h('h2.imp-modh2', 'Impostazioni dei singoli moduli'),
+    h('p.cv-small.cv-muted', { style: { margin: '-8px 0 0' } }, 'Quello che riguarda un solo modulo. Utenti, permessi, costi AI e collegamenti stanno nelle sezioni comuni.'),
     h('div.imp-grid',
       mod('#/alma/impostazioni', 'Alma, l\'assistente', ['Accesa o spenta', 'Proposte e azioni con conferma', 'Voce e modello', 'Risposte con utile e non utile, regole'], 'I tetti di spesa sono in Costi AI.'),
       mod('#/crm/impostazioni', 'Alma CRM', ['Radar: segnali e pesi del punteggio', 'Profili BU, fonti, playbook', 'Regole, esiti, concorrenza', 'ASA e caricamento da Zoho'], 'Chi vede il CRM si decide anche in Privacy e visibilità.'),
@@ -538,6 +551,60 @@ async function moduli(body) {
       mod('#/energy/parametri', 'Alma Energy', ['Parametri dei tier e del simulatore', 'Screening per provincia'], 'Chi vede Alma Energy si decide in Privacy e visibilità.'),
       hrPoint,
       mod('#/notifiche/impostazioni', 'Notifiche', ['Le mie notifiche: campanella, telefono, email'], 'Le scelte sono di ogni persona.', 'or', 'per ognuno')));
+}
+
+// ── Moduli accesi e spenti (ALM2-171, canvas YJjPH8QWSaqAYCn6trxVvB, tavola A) ──────────────────────
+const MOD_INFO = {
+  planet: ['Ag', 'Home, feed, persone, OneDrive', 'Tutti'],
+  project: ['Pr', 'Settimana, ticket, progetti, Gantt, mezzi', 'Tutti'],
+  strategy: ['St', 'Hoshin Kanri e performance', 'Tutti'],
+  it: ['IT', 'I miei strumenti, censimento, richieste', 'Tutti; censimento e richieste al team IT'],
+  energy: ['En', 'Opportunità, radar, simulatore', 'Chi ha Alma Energy in Privacy e visibilità'],
+  crm: ['CR', 'Aziende, contatti, radar, gare', 'La direzione e chi segue un\'ASA'],
+  impianti: ['Im', 'BU Impianti sopra il CRM', 'Chi vede Alma CRM'],
+  procurement: ['Pc', 'Capitolato, fornitori, RDO', 'Chi ha il permesso Procurement'],
+  hqse: ['HQ', 'Qualifica fornitori e subappaltatori', 'Chi ha il permesso HQSE'],
+  hr: ['HR', 'Salary grade, mansionario, il mio percorso', 'Tutti per il proprio percorso; RAL solo al Team HR'],
+};
+const STATE_LABEL = { on: 'Acceso', adm: 'Solo amministratori', off: 'Spento' };
+
+function moduliTable(d, reload) {
+  const count = s => d.modules.filter(m => m.state === s).length;
+  const save = async (m, state) => {
+    await put(`/api/impostazioni/moduli/${m.key}`, { state });
+    store.me = await get('/api/me'); // menu dei moduli e telefono si aggiornano al prossimo cambio di pagina
+    toast(`${m.name}: ${STATE_LABEL[state].toLowerCase()}`);
+    reload();
+  };
+  const askOff = m => dialog({
+    title: `Spegnere ${m.name}?`,
+    body: h('div.imp-form',
+      h('ul.imp-modoff', ['Sparisce dal menu dei moduli, dal telefono e dalla ricerca, anche per gli amministratori.', 'Chi ha una sua pagina aperta vede «Questo modulo è spento».',
+        'Avvisi e promemoria del modulo si fermano.', 'I dati restano: riaccendendolo si ritrova tutto.'].map(t => h('li', t))),
+      m.key === 'crm' ? h('div.imp-note', 'Con il CRM spento si spengono anche Alma Impianti e Alma Procurement, che stanno sopra il CRM.') : null,
+      h('span.cv-small.cv-muted', 'Il cambio finisce nel Registro accessi e azioni.')),
+    actions: [{ label: 'Annulla' }, { label: 'Spegni', primary: true, onClick: () => save(m, 'off') }],
+  });
+  const control = m => {
+    if (m.fixed) return h('div.cv-row.cv-small.cv-muted', ic('lock', 16), 'Sempre acceso: ci sono Home e Impostazioni');
+    const el = h('div.imp-modseg', { role: 'group', 'aria-label': `Stato di ${m.name}` }, ['on', 'adm', 'off'].map(s => h('button', {
+      type: 'button', class: m.own === s ? `on-${s}` : '', 'aria-pressed': String(m.own === s),
+      on: { click: () => { if (m.own === s) return; if (s === 'off') askOff(m); else save(m, s); } },
+    }, STATE_LABEL[s])));
+    // Impianti e Procurement: scelti accesi, ma spenti (o ristretti) perché il CRM lo è
+    const why = m.needs && m.state !== m.own ? h('div.cv-small.cv-muted', { style: { marginTop: '6px' } }, `Ora ${STATE_LABEL[m.state].toLowerCase()} perché Alma CRM lo è`) : null;
+    return h('div', el, why);
+  };
+  return card({ title: 'Accesi e spenti', right: h('div.cv-row.imp-legend', pill(`${count('on')} accesi`, 'gr'), pill(`${count('adm')} solo amministratori`, 'am'), pill(`${count('off')} spenti`)) },
+    h('div.cv-tblwrap', h('table.cv-tbl.imp-modtbl',
+      h('thead', h('tr', h('th', { scope: 'col', style: { width: '30%' } }, 'Modulo'), h('th', { scope: 'col', style: { width: '26%' } }, 'Chi lo vede quando è acceso'), h('th', { scope: 'col', style: { width: '44%' } }, 'Stato'))),
+      h('tbody', d.modules.map(m => {
+        const [ini, desc, who] = MOD_INFO[m.key] || ['', '', ''];
+        return h('tr', { class: m.state === 'off' ? 'is-off' : '' },
+          h('th', { scope: 'row' }, h('div.cv-row', h('span.imp-modini', ini), h('div', h('div.imp-strong', m.name), h('div.cv-small.cv-muted', desc)))),
+          h('td.cv-small', who),
+          h('td', control(m)));
+      })))));
 }
 
 // Finestra con le azioni come oggetti { label, primary, danger, onClick }: onClick che restituisce false la lascia aperta

@@ -504,6 +504,30 @@ function registerImpostazioni(app, { db, auth, gov, notifier, config }) {
     return { where: where.length ? `WHERE ${where.join(' AND ')}` : '', p };
   }
 
+  // ── Moduli accesi e spenti (ALM2-171) ───────────────────────────────────────────────────────────
+  const moduli = require('../lib/moduli');
+  const STATE_LABEL = { on: 'acceso', adm: 'solo amministratori', off: 'spento' };
+  app.get(`${BASE}/moduli`, async (req, res) => {
+    adminOnly(req);
+    const states = moduli.states();
+    const { rows } = await db.query(
+      `SELECT a.created_at, a.detail, u.name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+        WHERE a.action LIKE 'PUT /api/impostazioni/moduli/%' AND (a.status IS NULL OR a.status < 400) ORDER BY a.id DESC LIMIT 5`);
+    res.json({
+      modules: moduli.MODULI.map(m => ({ key: m.key, name: m.name, fixed: Boolean(m.fixed), needs: m.needs || null, state: states[m.key], own: moduli.ownOf(m.key) })),
+      changes: rows.map(r => ({ at: r.created_at, name: r.name, label: r.detail?.label || '' })),
+    });
+  });
+  app.put(`${BASE}/moduli/:key`, async (req, res) => {
+    adminOnly(req);
+    const state = String((req.body || {}).state || '');
+    let out;
+    try { out = await moduli.setState(db, req.params.key, state, req.user.id); } catch (err) { throw new HttpError(err.status || 400, err.message); }
+    const m = moduli.MODULI.find(x => x.key === req.params.key);
+    audit(req, `${m.name} ${STATE_LABEL[state]}`, 'Moduli', { stato: STATE_LABEL[out.before] }, { stato: STATE_LABEL[state] });
+    res.json({ ok: true, states: moduli.states() });
+  });
+
   app.get(`${BASE}/registro`, async (req, res) => {
     adminOnly(req);
     const { where, p } = registroQuery(req.query);

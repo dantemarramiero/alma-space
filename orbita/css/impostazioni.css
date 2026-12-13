@@ -74,6 +74,32 @@
 .imp-mslogo i:nth-child(3) { background: #00A4EF; } .imp-mslogo i:nth-child(4) { background: #FFB900; }
 
 /* moduli */
+/* ALM2-171: accesi e spenti (canvas YJjPH8QWSaqAYCn6trxVvB, tavola A) */
+.imp-modtbl th[scope="row"] { font-size: 13.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--cv-text); background: none; border-bottom: 1px solid var(--cv-line-2); white-space: normal; }
+.imp-modtbl tbody tr:last-child th, .imp-modtbl tbody tr:last-child td { border-bottom: 0; }
+.imp-modtbl tr.is-off th, .imp-modtbl tr.is-off td:nth-child(2) { opacity: .6; }
+.imp-modini { width: 36px; height: 36px; border-radius: 10px; background: var(--cv-or-t); color: var(--cv-or-ink); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.imp-modseg { display: inline-flex; flex-wrap: nowrap; gap: 2px; background: var(--cv-soft); border-radius: 999px; padding: 3px; }
+.imp-modseg button { border: 0; background: none; font: inherit; font-size: 13px; padding: 8px 14px; min-height: 36px; border-radius: 999px; color: var(--cv-text-2); cursor: pointer; white-space: nowrap; }
+.imp-modseg button:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.imp-modseg button.on-on { background: var(--cv-card); color: var(--cv-gr); font-weight: 500; box-shadow: 0 1px 3px rgba(28,24,20,.12); }
+.imp-modseg button.on-adm { background: var(--cv-card); color: var(--cv-am); font-weight: 500; box-shadow: 0 1px 3px rgba(28,24,20,.12); }
+.imp-modseg button.on-off { background: var(--cv-dark); color: var(--cv-on-dark); font-weight: 500; }
+.imp-modlog { display: grid; gap: 10px; padding: 4px 24px 12px; font-size: 13px; }
+.imp-modwhen { flex: 0 0 110px; }
+.imp-modinfo { display: grid; gap: 8px; align-content: start; background: var(--cv-am-t); color: var(--cv-am); border-radius: 18px; padding: 20px; font-size: 13px; line-height: 1.5; }
+.imp-modinfo b { font-weight: 500; font-size: 14px; }
+.imp-modh2 { font-size: 16px; font-weight: 500; margin: 8px 0 0; color: var(--cv-ink); }
+.imp-modoff { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; }
+/* pagina di un modulo spento e «solo admin» nel menu dei moduli */
+.mod-off { max-width: 520px; margin: 12vh auto 0; display: grid; justify-items: center; gap: 14px; text-align: center; padding: 32px 16px; }
+.mod-off-ico { width: 56px; height: 56px; border-radius: 16px; background: var(--cv-soft); color: var(--cv-text-2); display: grid; place-items: center; }
+.mod-off-t { font-size: 24px; font-weight: 300; margin: 0; color: var(--cv-ink); }
+.mod-off-t b { font-weight: 700; }
+.mod-off-p { margin: 0; font-size: 14px; color: var(--cv-muted); line-height: 1.5; }
+.mod-off-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.ws-adm { margin-left: auto; background: var(--cv-am-t); color: var(--cv-am); border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 500; }
+.ws-menu a .ws-adm + .ws-check { margin-left: 6px; }
 .imp-mod ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
 .imp-moved { font-size: 12px; color: var(--cv-muted); border-top: 1px solid var(--cv-line-2); padding-top: 10px; line-height: 1.5; }
 

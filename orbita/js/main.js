@@ -7,7 +7,7 @@ const CRM_VOCE = { scheda: 'aziende', progetto: 'settimana', business: 'obiettiv
 import { mioBigliettoView } from './biglietti.js';
 import { h, clear, avatar, loading } from './ui.js';
 import { get, post } from './api.js';
-import { store, loadUsers, loadProjects } from './store.js';
+import { store, loadUsers, loadProjects, moduleVisible } from './store.js';
 import { ticketsView, openTicket } from './tickets.js';
 import { projectsView, projectDetail } from './projects.js';
 import { ganttView } from './gantt.js';
@@ -147,7 +147,7 @@ const MODULES = [
   // HQSE (ALM2-98): qualifica di fornitori e subappaltatori al posto di Vittoria; per ora solo Dante
   { key: 'hqse', label: 'HQSE', icon: 'shield-check', home: '#/hqse/fornitori', can: () => Boolean(store.me.hqse) },
   // Alma HR: griglia salary grade, mansionario e il mio percorso per tutti; persone, RAL e pannello solo al team HR
-  { key: 'hr', label: 'Alma HR', icon: 'id-card', home: '#/hr/percorso', can: () => Boolean(store.me?.hr_on) }, // nascosto a tutti finché HR_ATTIVO non è 1
+  { key: 'hr', label: 'Alma HR', icon: 'id-card', home: '#/hr/percorso', can: () => Boolean(store.me?.hr_on) }, // acceso da Impostazioni › Moduli (ALM2-171)
 ];
 // sezioni del planner: vanno in Alma Project. La ricerca resta nel modulo in cui si è.
 const PROJECT_SECTIONS = new Set(['settimana', 'mine', 'tickets', 'rda', 'mezzi', 'projects', 'gantt', 'calendar']); // OneDrive è in Alma Agorà
@@ -158,7 +158,20 @@ const moduleOf = section => (section === 'search' ? lastModule
   : section === 'energy' || section === 'strategy' || section === 'it' || section === 'crm' || section === 'hr' || section === 'impianti' || section === 'procurement' || section === 'hqse' ? section : 'planet');
 const MOD_KEY = 'alma.modulePages';
 const readPages = () => { try { return JSON.parse(sessionStorage.getItem(MOD_KEY)) || {}; } catch { return {}; } };
-const availableModules = () => MODULES.filter(m => m.can());
+// ALM2-171: Impostazioni › Moduli. «off» = spento per tutti (anche amministratori), «adm» = solo amministratori
+const modState = key => store.me?.moduli?.[key] || 'on';
+const availableModules = () => MODULES.filter(m => m.can() && moduleVisible(m.key));
+
+// Pagina di un modulo spento (canvas ALM2-171, tavola B): link vecchi, preferiti, notifiche
+function moduleOffView(view, mod) {
+  view.replaceChildren(h('div.mod-off',
+    h('div.mod-off-ico', icon('power', { size: 26 })),
+    h('h1.mod-off-t', `${mod.label} è `, h('b', 'spento')),
+    h('p.mod-off-p', 'L\'amministrazione l\'ha spento per ora. Se ti serve, chiedi a chi gestisce Alma Space.'),
+    h('div.mod-off-actions',
+      h('a.btn.btn-primary', { href: '#/benvenuto' }, 'Torna alla Home'),
+      store.me?.is_admin ? h('a.btn', { href: '#/impostazioni/moduli' }, 'Riaccendi in Impostazioni') : null)));
+}
 
 function setModuleMenu(open) {
   const menu = document.getElementById('ws-menu');
@@ -193,7 +206,7 @@ function drawModule(section) {
     const check = document.createElement('span');
     check.className = 'ws-check';
     check.append(icon('check', { size: 16 }));
-    a.append(badge, m.label, check);
+    a.append(badge, m.label, ...(modState(m.key) === 'adm' ? [h('span.ws-adm', 'solo admin')] : []), check);
     a.addEventListener('click', () => setModuleMenu(false));
     return a;
   }));
@@ -267,6 +280,13 @@ async function route() {
   view.className = 'view-stage';
   view.append(loading());
   viewRoot.replaceChildren(view);
+  // ALM2-171: un modulo spento (o solo per gli amministratori) non apre le sue pagine
+  const modNow = MODULES.find(m => m.key === moduleOf(section));
+  if (section !== 'search' && modNow && !moduleVisible(modNow.key)) {
+    for (const nav of document.querySelectorAll('.sidebar [data-ws]')) nav.hidden = nav.dataset.ws !== 'planet'; // niente menu di un modulo spento
+    moduleOffView(view, modNow);
+    return;
+  }
 
   switch (section) {
     case 'home':

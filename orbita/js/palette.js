@@ -7,7 +7,7 @@
 import { h, fill, avatar, debounce, isMobile } from './ui.js';
 import { icon } from './icons.js';
 import { get } from './api.js';
-import { store } from './store.js';
+import { store, moduleVisible } from './store.js';
 
 const TYPE = { subject: ['Azienda', 'crm'], contact: ['Contatto', 'crm'], mail: ['Dalla posta', 'mail'], project: ['Progetto', ''], ticket: ['Ticket', ''],
   note: ['Nota', ''], email: ['Email', 'mail'], person: ['Persona', ''], post: ['Post', ''], radar: ['Radar', 'radar'] };
@@ -23,7 +23,7 @@ const ACTIONS = [
   { key: 'p', label: 'Nuovo progetto', sub: 'Con Gantt, ticket, documenti e persone', icon: 'folder', tone: 'p', run: async () => (await import('./projects.js')).editProject(null, p => { location.hash = `#/projects/${p.id}`; }) },
   { key: 'n', label: 'Nuovo post', sub: 'In bacheca, per tutta Almacis', icon: 'image', tone: 'n', run: async () => (await import('./feed.js')).openComposer({ onCreated: () => { location.hash = '#/'; } }) },
 ];
-const actionsFor = () => ACTIONS.filter(a => !a.crm || store.me?.crm);
+const actionsFor = () => ACTIONS.filter(a => (!a.crm || (store.me?.crm && moduleVisible('crm'))) && (!'tp'.includes(a.key) || moduleVisible('project')));
 
 function highlight(text, q) {
   const s = String(text || '');

@@ -34,16 +34,18 @@ function registerSearch(app, { db, access, crmAccess }) {
     const needsUser = !access.isAdmin(req);
 
     // opportunità del Radar: solo a chi vede il CRM, le stesse della Lavagna (non scartate)
-    const seesRadar = crmAccess ? await crmAccess.canUse(req) : false;
+    const moduli = require('../lib/moduli'); // ALM2-171: niente risultati dai moduli spenti
+    const seesRadar = (crmAccess ? await crmAccess.canUse(req) : false) && moduli.visible('crm', access.isAdmin(req));
+    const runP = moduli.visible('project', access.isAdmin(req)) ? run : async () => [];
     const [tickets, projects, notes, emails, users, orgPeople, posts, signals] = await Promise.all([
-      run(`SELECT t.id, t.title, t.description, t.status, t.due_date::text AS due_date, p.name AS project_name
+      runP(`SELECT t.id, t.title, t.description, t.status, t.due_date::text AS due_date, p.name AS project_name
              FROM tickets t LEFT JOIN projects p ON p.id = t.project_id
             WHERE (t.title ILIKE $1 OR t.description ILIKE $1) AND ${tf('t')}
             ORDER BY (t.title ILIKE $1) DESC, (t.status = 'done'), t.updated_at DESC LIMIT ${LIMIT}`, needsUser),
-      run(`SELECT p.id, p.name, p.description, p.status FROM projects p
+      runP(`SELECT p.id, p.name, p.description, p.status FROM projects p
             WHERE (p.name ILIKE $1 OR p.description ILIKE $1) AND ${pf('p')}
             ORDER BY (p.name ILIKE $1) DESC, (p.status = 'archived'), p.name LIMIT ${LIMIT}`, needsUser),
-      run(`SELECT n.id, n.title, n.body, n.kind, n.note_date::text AS note_date, n.project_id, n.ticket_id,
+      runP(`SELECT n.id, n.title, n.body, n.kind, n.note_date::text AS note_date, n.project_id, n.ticket_id,
                   COALESCE(np.name, tp.name) AS project_name, tk.title AS ticket_title
              FROM notes n
              LEFT JOIN projects np ON np.id = n.project_id
@@ -52,7 +54,7 @@ function registerSearch(app, { db, access, crmAccess }) {
             WHERE n.deleted_at IS NULL AND (n.title ILIKE $1 OR n.body ILIKE $1)
               AND ((n.project_id IS NOT NULL AND ${pf('np')}) OR (n.ticket_id IS NOT NULL AND ${tf('tk')}))
             ORDER BY n.note_date DESC, n.id DESC LIMIT ${LIMIT}`, needsUser),
-      run(`SELECT e.id, e.project_id, e.subject, e.from_name, e.from_address, e.sent_at, e.body_text, p.name AS project_name
+      runP(`SELECT e.id, e.project_id, e.subject, e.from_name, e.from_address, e.sent_at, e.body_text, p.name AS project_name
              FROM project_emails e JOIN projects p ON p.id = e.project_id
             WHERE (e.subject ILIKE $1 OR e.from_name ILIKE $1 OR e.from_address ILIKE $1 OR e.body_text ILIKE $1) AND ${pf('p')}
             ORDER BY e.sent_at DESC NULLS LAST LIMIT ${LIMIT}`, needsUser),
