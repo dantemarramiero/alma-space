@@ -13,7 +13,7 @@ let tab = 'hard';
 export async function competenzePage(container) {
   fill(container, loading());
   const d = await get('/api/pm/skills');
-  const head = right => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma Strategy · Performance management'), h('h1', 'Competenze'),
+  const head = right => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma HR'), h('h1', 'Competenze'),
     h('p.muted.pk-lead', 'Il catalogo unico di hard e soft skill: ruoli e obiettivi scelgono solo da qui.')), right || null);
   if (!d.can_manage) {
     return fill(container, head(), h('div.card.empty', 'Il catalogo delle competenze lo curano il team HR e gli amministratori. Le competenze si scelgono nella tua scheda e nei tuoi obiettivi.'));

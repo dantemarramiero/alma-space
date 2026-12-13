@@ -274,3 +274,4 @@
 .hr-cand .hr-filterbar { margin-top: 0; }
 .hr-cv-panel { position: sticky; top: var(--ap-space-4); }
 @media (max-width: 1100px) { .hr-cand { grid-template-columns: 1fr; } .hr-cv-panel { position: static; } }
+.hr-mtodo { display: block; margin-bottom: 12px; text-decoration: none; color: var(--ink); }

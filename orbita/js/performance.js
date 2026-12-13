@@ -31,10 +31,8 @@ const flash = () => {
   el.classList.add('on');
   setTimeout(() => el.classList.remove('on'), 1200);
 };
-const ROLE_ST = { missing: ['Ruolo da compilare', 'muted'], review: ['Proposta in revisione', 'warn'], confirmed: ['Ruolo confermato', 'ok'] };
 const ORG_KEYS = ['title', 'area', 'reports_to']; // ALM2-141: dall'organigramma e dal mansionario, non dalla scheda
 const itDate = iso => (iso ? new Date(iso).toLocaleDateString('it-IT') : '');
-const notAdmin = c => fill(c, head('Riservato'), h('div.card.empty', 'Questa pagina è riservata agli amministratori.'));
 
 // selettore della persona (amministratori: tutti; responsabili: chi riportano a loro)
 // scegliere di chi vedere la scheda: tutti per amministratori e HR, chi è sotto per i responsabili
@@ -58,7 +56,6 @@ export async function performanceView(container, page, arg) {
   // ALM2-170: una voce «Obiettivi» con le viste I miei · La mia squadra (che prende il posto di «Dashboard team»)
   if (page === 'obiettivi') return arg === 'squadra' ? squadraPage(container) : obiettiviPage(container, Number(arg) || store.me.id);
   if (page === 'team') return location.replace('#/strategy/obiettivi/squadra');
-  if (page === 'mansionario') return store.me.is_admin ? mansionarioPage(container, Number(arg) || null) : notAdmin(container);
 }
 
 // ═══ La mia scheda (ALM2-169, canvas Lxd5CpvQWiGQLkd1mmYLPH approvato da Dante il 13/12/2026) ═══════════════════
@@ -816,68 +813,4 @@ async function squadraPage(container) {
           h('td', changes ? h('a.small', { href: `#/strategy/scheda/${p.id}` }, changes === 1 ? '1 modifica da decidere' : `${changes} modifiche da decidere`) : h('span.muted.small', '—')),
           h('td.pm-sq-go', h('a.small', { href: `#/strategy/obiettivi/${p.id}` }, 'Obiettivi ›'))))))),
       h('p.muted.small', { style: { marginTop: '10px' } }, `Raggiungimento pesato di oggi: verde se è almeno al punto dell'anno (la tacca, ${elapsed}%), rosso se è indietro. Il check di metà anno è quello di luglio in Alma HR; la valutazione di fine anno si fa in Alma HR.`)));
-}
-
-// ═══ Mansionario ═══════════════════════════════════════════════════════════════════════════════
-async function mansionarioPage(container, roleId) {
-  const roles = await get('/api/pm/admin/roles');
-  let filter = 'all';
-  const sel = roles.find(r => r.id === roleId) || roles.find(r => r.status === 'review') || roles[0];
-  const listBox = h('section.hk-card.pm-roles');
-  const detail = h('div');
-  fill(container, head('Mansionario generale', h('div.row', h('span.muted.small', 'La persona propone, l’amministratore conferma o modifica, la scheda mostra la versione confermata.'),
-    h('button.btn', { type: 'button', on: { click: async () => { const r = await post('/api/pm/admin/roles', {}); location.hash = `#/strategy/mansionario/${r.id}`; } } }, icon('plus', { size: 16 }), 'Nuovo ruolo'))),
-  h('div.pm-mans', listBox, detail));
-
-  function drawList() {
-    const count = st => roles.filter(r => st === 'all' || r.status === st).length;
-    fill(listBox,
-      h('div.row.wrap.pm-filters', [['all', 'Tutti'], ['review', 'Da rivedere'], ['confirmed', 'Confermati'], ['missing', 'Da compilare']].map(([k, l]) =>
-        h('button.hk-chip', { type: 'button', class: filter === k ? 'on' : '', on: { click: () => { filter = k; drawList(); } } }, `${l} · ${count(k)}`))),
-      roles.filter(r => filter === 'all' || r.status === filter).map(r => h('a.pm-roleitem', { href: `#/strategy/mansionario/${r.id}`, class: r.id === sel?.id ? 'on' : '' },
-        h('span', h('strong', r.title), h('small', [r.area, r.holders.map(x => x.name).join(', ')].filter(Boolean).join(' · ') || '—')),
-        h('span.hk-status', { class: ROLE_ST[r.status][1] }, ROLE_ST[r.status][0]))));
-  }
-  function drawDetail() {
-    if (!sel) return fill(detail, h('div.card.empty', 'Nessun ruolo.'));
-    const pr = sel.proposal;
-    const base = pr || sel;
-    const input = (val, attrs = {}) => h('input.hk-in', { value: val ?? '', ...attrs });
-    const f = {
-      title: input(base.title, { class: 'strong' }), area: input(base.area), reports_to: input(base.reports_to), coordinates: input(base.coordinates ?? 0, { type: 'number', min: 0 }),
-      interfaces: input((base.interfaces || []).join(', ')), description: h('textarea.hk-in', { rows: 7 }, base.description || ''),
-      resp: [0, 1, 2, 3, 4].map(i => input((base.responsibilities || [])[i] || '', { placeholder: `Responsabilità ${i + 1}` })),
-      hard: skillPicker({ selected: base.hard_skills || [], kind: 'hard', canAdd: true }), // ALM2-143: dal catalogo (l'amministratore può aggiungere)
-    };
-    const sideBySide = (label, proposed, current, editor) => h('div.pm-compare', h('span.pm-lbl', label),
-      pr ? h('div.pm-old', h('small', 'Proposta'), h('div', proposed || '—')) : null,
-      h('div.pm-new', h('small', pr ? 'Versione del mansionario (modificabile)' : 'Versione del mansionario'), editor),
-      pr && current && current !== proposed ? h('div.pm-cur', h('small', 'In vigore oggi'), h('div', current)) : null);
-    fill(detail, h('section.hk-card.pm-roledetail',
-      h('div.row.spread',
-        h('div', h('div.hk-eyebrow', sel.area || 'Ruolo'), h('h2', { style: { margin: '2px 0' } }, sel.title),
-          h('span.muted.small', pr ? `${sel.proposed_at ? `Proposta di ${userById(sel.proposed_by)?.name || 'un collaboratore'} del ${itDate(sel.proposed_at)}` : 'Proposta in attesa di conferma'}${sel.confirmed_at ? ` · in vigore la versione del ${itDate(sel.confirmed_at)}` : ''}`
-            : sel.confirmed_at ? `Confermato il ${itDate(sel.confirmed_at)}` : 'Ancora da compilare'),
-          h('div.pm-chips', sel.holders.map(x => h('a.pm-chip', { href: `#/strategy/scheda/${x.id}` }, x.name)))),
-        h('div.row',
-          h('button.btn', { type: 'button', on: { click: async () => { if (await confirmDialog(`Eliminare il ruolo «${sel.title}»? Chi lo ha resta senza ruolo.`, { ok: 'Elimina', danger: true })) { await del(`/api/pm/admin/roles/${sel.id}`); location.hash = '#/strategy/mansionario'; } } } }, 'Elimina'),
-          h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
-            await post(`/api/pm/admin/roles/${sel.id}/confirm`, {
-              title: f.title.value, area: f.area.value, reports_to: f.reports_to.value, coordinates: Number(f.coordinates.value || 0),
-              interfaces: f.interfaces.value.split(',').map(s => s.trim()).filter(Boolean), description: f.description.value,
-              responsibilities: f.resp.map(i => i.value.trim()).filter(Boolean), hard_skills: f.hard.selected,
-            });
-            toast('Ruolo confermato: ora è nella scheda di chi lo ha'); mansionarioPage(container, sel.id);
-          } } }, 'Conferma e pubblica nel profilo'))),
-      h('div.pm-grid4', h('label.hk-fact', h('span', 'Ruolo'), f.title), h('label.hk-fact', h('span', 'Area'), f.area), h('label.hk-fact', h('span', 'A chi risponde'), f.reports_to), h('label.hk-fact', h('span', 'Persone coordinate'), f.coordinates)),
-      h('label.hk-fact', h('span', 'Con chi si interfaccia (separati da virgola)'), f.interfaces),
-      sideBySide('Io sono responsabile di…', pr?.description, sel.description, f.description),
-      h('div.pm-compare', h('span.pm-lbl', 'Le 5 responsabilità principali'),
-        f.resp.map((inp, i) => h('div.pm-resprow', h('span.hk-num', String(i + 1)),
-          pr ? h('span.pm-was', { class: (pr.responsibilities || [])[i] === (sel.responsibilities || [])[i] ? 'same' : 'diff' }, (sel.responsibilities || [])[i] ? `In vigore: ${(sel.responsibilities || [])[i]}` : 'Nuova') : null,
-          inp))),
-      h('div.hk-fact', h('span', 'Hard skills del ruolo · dal catalogo delle competenze'), f.hard)));
-  }
-  drawList();
-  drawDetail();
 }

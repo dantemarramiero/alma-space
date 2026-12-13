@@ -213,9 +213,11 @@ async function syncStrategyProfiles(db) {
   return n;
 }
 
-function registerHrOrg(app, { db, gov }) {
+function registerHrOrg(app, { db, gov, isAdmin }) {
   const isHr = req => gov.roleOf(req.user.email).key === 'hr';
   const hrOnly = req => { if (!isHr(req)) throw new HttpError(403, 'Riservato al team HR'); };
+  // ALM2-179: i ruoli di Alma Strategy da rivedere li collegano al mansionario anche gli amministratori
+  const hrOrAdmin = req => { if (!isHr(req) && !isAdmin?.(req)) throw new HttpError(403, 'Riservato al team HR e agli amministratori'); };
   const log = (req, action, extra = {}) => db.query('INSERT INTO hr_log (user_id, kind, action, before, after) VALUES ($1, $2, $3, $4, $5)',
     [req.user.id, extra.kind || 'modifica', action, extra.before ? JSON.stringify(extra.before) : null, extra.after ? JSON.stringify(extra.after) : null]);
 
@@ -283,7 +285,7 @@ function registerHrOrg(app, { db, gov }) {
 
   // ── collegamento con Alma Strategy ──
   app.get('/api/hr/strategy-ruoli', async (req, res) => {
-    hrOnly(req);
+    hrOrAdmin(req);
     const { hrRoles } = hrMod();
     const [roles, { rows: old }] = await Promise.all([hrRoles(db), db.query(
       `SELECT r.id, r.title, r.area, jsonb_array_length(r.responsibilities) AS resp, jsonb_array_length(r.hard_skills) AS skills,
@@ -296,7 +298,7 @@ function registerHrOrg(app, { db, gov }) {
     });
   });
   app.post('/api/hr/strategy-ruoli/collega', async (req, res) => {
-    hrOnly(req);
+    hrOrAdmin(req);
     const items = Array.isArray(req.body.items) ? req.body.items : [];
     if (!items.length || items.length > 300) throw new HttpError(400, 'Niente da collegare');
     await db.tx(async q => {

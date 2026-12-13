@@ -114,9 +114,12 @@ const inScope = (area, ambito) => {
 };
 const ambitoOf = req => { const a = String(req.query.ambito ?? req.body?.ambito ?? '').trim(); return /^(funzioni|bu|\d+)$/.test(a) ? a : ''; };
 
-function registerHr(app, { db, gov }) {
+function registerHr(app, { db, gov, isAdmin }) {
   const isHr = req => gov.roleOf(req.user.email).key === 'hr';
   const hrOnly = req => { if (!isHr(req)) throw new HttpError(403, 'Riservato al team HR'); };
+  // ALM2-179: il mansionario (venuto via da Alma Strategy) lo modificano anche gli amministratori
+  const canEdit = req => isHr(req) || Boolean(isAdmin?.(req));
+  const editOnly = req => { if (!canEdit(req)) throw new HttpError(403, 'Il mansionario lo modificano il team HR e gli amministratori'); };
   const log = (req, kind, action, extra = {}) => db.query('INSERT INTO hr_log (user_id, kind, action, person_key, before, after) VALUES ($1, $2, $3, $4, $5, $6)',
     [req.user.id, kind, action, extra.person || null, extra.before ? JSON.stringify(extra.before) : null, extra.after ? JSON.stringify(extra.after) : null]);
   app.use(BASE, async (_req, _res, next) => { try { await ensureSeed(db); next(); } catch (err) { next(err); } });
@@ -146,8 +149,10 @@ function registerHr(app, { db, gov }) {
   }
 
   app.get(`${BASE}/mansionario`, async (req, res) => {
-    const [roles, g, counts] = await Promise.all([hrRoles(db), currentGrid(db), isHr(req) ? peopleByRole() : null]);
-    res.json({ families: H.FAMILIES, is_hr: isHr(req), roles: roles.map(r => ({ ...r, title: H.roleTitle(r), band: H.bandOf(g.bands, r.grade), people: counts ? counts.get(r.id) || 0 : undefined })) });
+    const [roles, g, counts] = await Promise.all([hrRoles(db), currentGrid(db), canEdit(req) ? peopleByRole() : null]);
+    // ruoli scritti in Alma Strategy non ancora collegati al mansionario (si collegano da «Ruoli di Strategy»)
+    const da = canEdit(req) ? (await db.query('SELECT count(*)::int AS n FROM pm_roles WHERE hr_family IS NULL AND merged_into IS NULL AND (title <> \'\' OR EXISTS (SELECT 1 FROM pm_profiles p WHERE p.role_id = pm_roles.id))')).rows[0].n : 0;
+    res.json({ families: H.FAMILIES, is_hr: isHr(req), can_edit: canEdit(req), da_collegare: da, roles: roles.map(r => ({ ...r, title: H.roleTitle(r), band: H.bandOf(g.bands, r.grade), people: counts ? counts.get(r.id) || 0 : undefined })) });
   });
   async function peopleByRole() {
     const people = await loadPeople(db);
@@ -163,7 +168,7 @@ function registerHr(app, { db, gov }) {
     const out = { ...r, title: H.roleTitle(r), band: H.bandOf(g.bands, r.grade) };
     const { rows: [ack] } = await db.query('SELECT signed_at FROM hr_role_acks WHERE role_id = $1 AND email = $2 AND version = $3', [id, req.user.email.toLowerCase(), r.version]);
     out.my_ack = ack?.signed_at || null;
-    if (isHr(req)) {
+    if (canEdit(req)) {
       const people = (await loadPeople(db)).filter(p => p.role_id === id);
       const { rows: acks } = await db.query('SELECT email FROM hr_role_acks WHERE role_id = $1 AND version = $2', [id, r.version]);
       const signed = new Set(acks.map(a => a.email));
@@ -350,7 +355,7 @@ function registerHr(app, { db, gov }) {
     autonomy: b.autonomy === undefined ? undefined : JSON.stringify(Object.fromEntries(['C1', 'C2', 'C3', 'C4', 'C5'].map(c => [c, ['auto', 'sup', 'support', 'none'].includes(b.autonomy?.[c]) ? b.autonomy[c] : 'none']))),
   });
   app.post(`${BASE}/mansionario`, async (req, res) => {
-    hrOnly(req);
+    editOnly(req);
     const f = roleBody(req.body);
     if (!f.hr_name || !f.hr_family) throw new HttpError(400, 'Servono nome e famiglia');
     const grade = v.int(req.body.grade, 'grade', { min: 1, max: 8 });
@@ -362,7 +367,7 @@ function registerHr(app, { db, gov }) {
     res.json({ id: r.id });
   });
   app.patch(`${BASE}/mansionario/:id`, async (req, res) => {
-    hrOnly(req);
+    editOnly(req);
     const id = v.int(req.params.id, 'id', { min: 1 });
     const { rows: [before] } = await db.query(`SELECT ${ROLE_COLS} FROM pm_roles WHERE id = $1 AND hr_family IS NOT NULL`, [id]);
     if (!before) throw new HttpError(404, 'Ruolo non trovato');

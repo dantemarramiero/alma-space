@@ -126,8 +126,10 @@ function flashSaved() {
 
 export async function strategyView(container, parts = []) {
   // performance management: pagine a parte (performance.js)
-  if (['scheda', 'obiettivi', 'team', 'mansionario'].includes(parts[1])) return performanceView(container, parts[1], parts[2]);
-  if (parts[1] === 'competenze') return (await import('./pm-skills.js')).competenzePage(container); // ALM2-143: catalogo delle competenze
+  // ALM2-179: Mansionario e Competenze sono in Alma HR; i vecchi indirizzi portano lì
+  if (parts[1] === 'mansionario') return location.replace('#/hr/mansionario');
+  if (parts[1] === 'competenze') return location.replace('#/hr/competenze');
+  if (['scheda', 'obiettivi', 'team'].includes(parts[1])) return performanceView(container, parts[1], parts[2]);
   const page = parts[1] === 'matrix' ? 'hoshin' : ['hoshin', 'contenuti', 'a3'].includes(parts[1]) ? parts[1] : 'hoshin';
   // vecchi indirizzi (ALM2-168/172): Gestione → Contenuti, elenco degli A3 → Contenuti › Progetti, Dashboard → Hoshin Kanri › Dashboard
   if (parts[1] === 'gestione') return location.replace(`#/strategy/contenuti${parts[2] ? `/${parts[2]}` : ''}`);

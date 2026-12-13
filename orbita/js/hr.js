@@ -45,12 +45,14 @@ const notHr = c => fill(c, head('Riservato al team HR'), h('div.card.empty', 'Qu
 export async function hrView(c, parts, params) {
   const page = parts[1] || 'percorso';
   const hrPages = ['persone', 'persona', 'ruoli', 'mappatura', 'pannello', 'insieme', 'registro', 'costo', 'strategia', 'preboarding-lista', 'recruitment', 'modelli', 'matrice'];
-  if (hrPages.includes(page) && !store.me.hr) return notHr(c);
+  // ALM2-179: «Ruoli di Strategy» anche agli amministratori (da lì si collegano i ruoli da rivedere)
+  if (hrPages.includes(page) && !store.me.hr && !(page === 'strategia' && store.me.is_admin)) return notHr(c);
   fill(c, loading());
   try {
     switch (page) {
       case 'griglia': return await grigliaView(c);
       case 'mansionario': return await mansionarioView(c, params);
+      case 'competenze': return (await import('./pm-skills.js')).competenzePage(c); // ALM2-179: il catalogo delle competenze, da Alma Strategy
       case 'persone': return await personeView(c, params);
       case 'persona': return await personaView(c, decodeURIComponent(parts[2] || ''));
       case 'ruoli': return await ruoliView(c, params);
@@ -180,9 +182,11 @@ async function mansionarioView(c, params) {
   const sel = Number(params.get('ruolo')) || d.roles[0]?.id;
   const list = h('div.hr-mlist', d.families.map(f => [h('div.hr-fam', f.label),
     d.roles.filter(r => r.hr_family === f.key).map(r => h('a', { href: `#/hr/mansionario?ruolo=${r.id}`, class: r.id === sel ? 'on' : '' }, h('span', r.title), h('small', `G${r.grade || '?'}`)))]),
-    d.is_hr ? h('button.btn.btn-sm', { type: 'button', on: { click: () => editRole(null, d.families, () => mansionarioView(c, params)) } }, icon('plus', { size: 14 }), ' Nuovo ruolo') : null);
+    d.can_edit ? h('button.btn.btn-sm', { type: 'button', on: { click: () => editRole(null, d.families, () => mansionarioView(c, params)) } }, icon('plus', { size: 14 }), ' Nuovo ruolo') : null);
   const detail = h('div.hr-mdetail', loading());
-  fill(c, head('Mansionario', 'Le schede dei ruoli: le leggono tutti. Solo il team HR le modifica; ogni modifica crea una versione nuova e chiede la presa visione.'),
+  fill(c, head('Mansionario', 'Le schede dei ruoli: le leggono tutti. Le modificano il team HR e gli amministratori; ogni modifica crea una versione nuova e chiede la presa visione.'),
+    // ALM2-179: i ruoli scritti in Alma Strategy da rivedere si collegano al mansionario da «Ruoli di Strategy»
+    d.da_collegare ? h('a.card.hr-pad.hr-mtodo', { href: '#/hr/strategia' }, h('b', d.da_collegare === 1 ? '1 ruolo scritto in Alma Strategy da rivedere' : `${d.da_collegare} ruoli scritti in Alma Strategy da rivedere`), h('span.muted.small', ' · collegali a un ruolo del mansionario ›')) : null,
     h('div.card.hr-mwrap', list, detail));
   if (!sel) return fill(detail, h('div.empty', 'Nessun ruolo'));
   const r = await get(`/api/hr/mansionario/${sel}`);
@@ -190,7 +194,7 @@ async function mansionarioView(c, params) {
   fill(detail,
     h('div.hr-row.hr-between', h('div', h('h2', r.title), h('div.small.muted', `${d.families.find(f => f.key === r.hr_family)?.label} · v${r.version}${r.version_at ? ` in vigore dal ${itDate(String(r.version_at).slice(0, 10))}` : ''}`)),
       h('div.hr-row', r.band ? h('span.hr-chip', `G${r.grade} · ${k1(r.band.min)} – ${k1(r.band.mid)} – ${k1(r.band.max)} k€`) : null,
-        d.is_hr ? h('button.btn.btn-sm', { type: 'button', on: { click: () => editRole(r, d.families, () => mansionarioView(c, params)) } }, icon('pencil', { size: 14 }), ' Modifica') : null)),
+        d.can_edit ? h('button.btn.btn-sm', { type: 'button', on: { click: () => editRole(r, d.families, () => mansionarioView(c, params)) } }, icon('pencil', { size: 14 }), ' Modifica') : null)),
     h('div.hr-grid2',
       h('div', h('div.hr-label', 'Scopo del ruolo'), h('p', r.description || '—'),
         r.responsibilities?.length ? [h('div.hr-label', 'Responsabilità chiave'), h('ul', r.responsibilities.map(x => h('li', x)))] : null,
@@ -204,7 +208,7 @@ async function mansionarioView(c, params) {
         h('div.hr-label', 'Fascia'), h('p.small.muted', 'Arriva dalla griglia in vigore: non si modifica qui (Pannello di controllo › Ruoli → grade).'),
         isMine ? (r.my_ack ? h('span.hr-chip.z-ok', 'Hai firmato la presa visione di questa versione')
           : h('button.btn.btn-primary.btn-sm', { type: 'button', on: { click: async () => { await post(`/api/hr/mansionario/${r.id}/presa-visione`); toast('Presa visione firmata'); mansionarioView(c, params); } } }, 'Firma la presa visione')) : null,
-        r.people ? [h('div.hr-label', `Persone con questo ruolo (${r.people.length}) · solo team HR`),
+        r.people ? [h('div.hr-label', `Persone con questo ruolo (${r.people.length}) · solo team HR e amministratori`),
           r.people.length ? h('div.small', r.people.map((p, i) => [i ? ', ' : '', h('a', { href: `#/hr/persona/${encodeURIComponent(p.key)}` }, p.nome), p.signed ? ' ✓' : ''])) : h('p.small.muted', 'Nessuno'),
           r.people.length ? h('div.small.muted', `Presa visione v${r.version}: ${r.people.filter(p => p.signed).length} di ${r.people.length}`) : null] : null)));
 }
