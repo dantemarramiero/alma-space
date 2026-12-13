@@ -1154,3 +1154,9 @@ td.ob-rd { font-weight: 500; }
 .cv-aztab-h { font-size: 12px; line-height: 1.3; color: var(--cv-muted); }
 .cv-az-count { margin-left: auto; font-size: 13px; color: var(--cv-muted); white-space: nowrap; }
 @media (max-width: 760px) { .cv-aztabs { grid-template-columns: repeat(7, 136px); } .cv-aztab { min-height: 84px; } .cv-az-count { margin-left: 0; white-space: normal; } }
+
+/* ALM2-151: «Detta» accanto all'etichetta delle note dell'incontro */
+.crm-say-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
+.crm-say-head > span { font-size: 12.5px; font-weight: 500; color: var(--cv-text-2); line-height: 18px; }
+.cv-dlg .btn.btn-dark { background: #2C2C2C; border-color: #2C2C2C; color: #fff; }
+.cv-dlg .btn.btn-dark:hover { background: #1E1D1B; }

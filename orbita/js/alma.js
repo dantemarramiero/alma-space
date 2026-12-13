@@ -977,7 +977,23 @@ function buildPanel() {
     if ((location.hash || '').startsWith('#/alma')) return close();
     setTimeout(() => { ctx = pageContext(); drawWhere(); }, 400);
   });
-  return { open, close, get isOpen() { return !box.hidden; } };
+  // ALM2-151/155: apre il pannello con una conversazione nuova e manda subito la richiesta
+  async function ask(text) {
+    await open();
+    await chat.open(null);
+    chat.send(text);
+  }
+  return { open, close, ask, get isOpen() { return !box.hidden; } };
+}
+
+// «Porta nel CRM con Alma» (finestre di incontro ed email del CRM): c'è se Alma è accesa e sa leggere incontri ed email
+export async function almaCanImport() {
+  const st = status || await loadStatus();
+  return Boolean(st && st.enabled && st.configured && st.actions && (st.tools || []).includes('crm_incontro'));
+}
+export function askAlma(text) {
+  panel = panel || buildPanel();
+  return panel.ask(text);
 }
 
 // Tasto «Alma» in basso a destra su ogni pagina (sopra la barra in basso sul telefono).

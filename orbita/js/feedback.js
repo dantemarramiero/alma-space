@@ -55,11 +55,12 @@ function fmtFull(iso) {
 let voiceOn = null;
 const voiceReady = () => (voiceOn = voiceOn || get('/api/alma/status', { quiet: true }).then(st => Boolean(st && st.voce)).catch(() => false));
 const MAX_SECONDS = 120;
-function dictateButton(text) {
+// ALM2-151: lo stesso «Detta» anche nelle note degli incontri del CRM (fino a 5 minuti)
+export function dictateButton(text, { maxSeconds = MAX_SECONDS, maxChars = 5000, doneText = 'Ecco cosa ho capito: correggi pure prima di inviare.' } = {}) {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
   const label = h('span', 'Detta');
   const btn = h('button.fb-dictate', { type: 'button', hidden: true, 'aria-pressed': 'false' }, icon('mic', { size: 15 }), label);
-  const done = h('p.small.muted.fb-dictated', { hidden: true }, 'Ecco cosa ho capito: correggi pure prima di inviare.');
+  const done = h('p.small.muted.fb-dictated', { hidden: true }, doneText);
   voiceReady().then(ok => { btn.hidden = !ok; });
   let rec = null;
   let tick = null;
@@ -73,14 +74,14 @@ function dictateButton(text) {
     const chunks = [];
     rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const t0 = Date.now();
-    const clock = () => { const s = Math.round((Date.now() - t0) / 1000); set('rec', `${Math.floor(s / 60)}:${pad(s % 60)} · tocca per finire`); if (s >= MAX_SECONDS) rec.stop(); };
+    const clock = () => { const s = Math.round((Date.now() - t0) / 1000); set('rec', `${Math.floor(s / 60)}:${pad(s % 60)} · tocca per finire`); if (s >= maxSeconds) rec.stop(); };
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       clearInterval(tick); releaseMic();
       if (!alive) return;
       set('busy', 'Trascrivo…');
       const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
-      const secondi = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - t0) / 1000)));
+      const secondi = Math.min(maxSeconds, Math.max(1, Math.round((Date.now() - t0) / 1000)));
       try {
         const res = await fetch(`/api/alma/voce/trascrivi?secondi=${secondi}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type, 'X-Alma': '1' }, body: blob });
         const data = await res.json().catch(() => ({}));
@@ -88,7 +89,7 @@ function dictateButton(text) {
         const said = String(data.text || '').trim();
         if (!said) toast('Non ho sentito niente: riprova.');
         else {
-          text.value = [text.value.trim(), said].filter(Boolean).join(text.value.trim() ? '\n' : '').slice(0, 5000);
+          text.value = [text.value.trim(), said].filter(Boolean).join(text.value.trim() ? '\n' : '').slice(0, maxChars);
           text.dispatchEvent(new Event('input', { bubbles: true }));
           done.hidden = false;
           text.focus();

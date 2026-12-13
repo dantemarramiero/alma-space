@@ -248,9 +248,18 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
 
   app.get('/api/crm/emails/:id', async (req, res) => {
     const e = await getEmail(req, v.int(req.params.id, 'email', { min: 1 }));
-    const { rows } = await db.query('SELECT id, name, content_type, size FROM crm_email_attachments WHERE email_id = $1 ORDER BY id', [e.id]);
+    const params = [e.id];
+    const seeS = seeSql(req, 's', params);
+    const seeC = contactSeeSql(req, 'c', params);
+    const [{ rows }, { rows: links }] = await Promise.all([
+      db.query('SELECT id, name, content_type, size FROM crm_email_attachments WHERE email_id = $1 ORDER BY id', [e.id]),
+      // ALM2-155: a chi è collegata (solo le schede che chi chiede vede), per «Porta nel CRM con Alma»
+      db.query(`SELECT L.subject_id, L.contact_id, s.name AS subject_name, trim(concat_ws(' ', c.title, c.first_name, c.last_name)) AS contact_name
+                  FROM crm_email_links L LEFT JOIN crm_subjects s ON s.id = L.subject_id LEFT JOIN crm_contacts c ON c.id = L.contact_id
+                 WHERE L.email_id = $1 AND ((L.subject_id IS NOT NULL AND ${seeS}) OR (L.contact_id IS NOT NULL AND ${seeC}))`, params),
+    ]);
     const { outlook_id: _o, web_link, ...rest } = e;
-    res.json({ ...rest, web_link: e.assigned_by === req.user.id ? web_link : null, attachments: rows });
+    res.json({ ...rest, web_link: e.assigned_by === req.user.id ? web_link : null, attachments: rows, links });
   });
   app.get('/api/crm/emails/:id/attachments/:aid', async (req, res) => {
     const e = await getEmail(req, v.int(req.params.id, 'email', { min: 1 }));

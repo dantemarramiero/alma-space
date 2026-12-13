@@ -8,6 +8,7 @@ import { get, post, del } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { notesPanel } from './notes.js';
+import { dictateButton } from './feedback.js';
 import { uploadNoteFiles, noteFileLinks, meetingWhen } from './project-meetings.js';
 import { proposalSection, syncTwin } from './proposte-persone.js';
 import { ic, dots, pill, card, link, sect, listRow, emptyState, seg, cvModal, mailWho, mailDir } from './crm-v2.js';
@@ -171,8 +172,26 @@ export async function openCrmEmail(id) {
       e.to_list?.length ? h('div.cv-small.cv-muted', `a ${e.to_list.map(t => t.name || t.address).join(', ')}`) : null,
       e.attachments.length ? h('div.cv-chips', e.attachments.map(a => h('a.cv-pill.line.big', { href: `/api/crm/emails/${e.id}/attachments/${a.id}`, download: a.name, style: { textDecoration: 'none' } }, icon('paperclip', { size: 13 }), a.name))) : null,
       h('pre.crm-mail', e.body_text || '')),
-    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Chiudi'), e.web_link ? h('a.btn', { href: e.web_link, target: '_blank', rel: 'noopener' }, ic('external', 14), 'Apri in Outlook') : null].filter(Boolean),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Chiudi'), e.web_link ? h('a.btn', { href: e.web_link, target: '_blank', rel: 'noopener' }, ic('external', 14), 'Apri in Outlook') : null,
+      almaImportBtn(() => {
+        const to = (e.links || []).map(l => l.subject_name || l.contact_name).filter(Boolean);
+        m.close();
+        return `Porta nel CRM l'email «${e.subject || 'senza oggetto'}» (email ${e.id}) del ${fmtDate(String(e.sent_at || '').slice(0, 10), { year: true })}${e.from_name ? ` da ${e.from_name}` : ''}${to.length ? `, collegata a ${to.join(', ')}` : ''}.`;
+      })].filter(Boolean),
   });
+}
+
+// ALM2-151/155 (canvas DrEDXViKibBARux2TwRbRf): «Porta nel CRM con Alma». Alma legge l'incontro o l'email e propone
+// nota, prossimi passi e contatti nuovi, da confermare uno per uno. Il tasto compare solo se Alma può farlo.
+function almaImportBtn(question) {
+  const btn = h('button.btn.btn-dark', { type: 'button', hidden: true, on: { click: async () => {
+    const text = question();
+    if (!text) return;
+    const { askAlma } = await import('./alma.js');
+    askAlma(text);
+  } } }, ic('sparkles', 14), 'Porta nel CRM con Alma');
+  import('./alma.js').then(a => a.almaCanImport()).then(ok => { btn.hidden = !ok; }).catch(() => {});
+  return btn;
 }
 
 // ── incontri: settimana del proprio calendario + elenco per mese ─────────────
@@ -363,6 +382,7 @@ export async function openCrmMeeting(id, onChange) {
   try { mt = await get(`/api/crm/meetings/${id}`); } catch { return; }
   const body = h('textarea.input', { rows: 5, placeholder: 'Com\'è andato: decisioni, cose da fare, prossimo passo… (@ per avvisare un collega)', 'aria-label': 'Note dell\'incontro' });
   const fileIn = h('input', { type: 'file', multiple: true, 'aria-label': 'Allegati' });
+  const dictate = dictateButton(body, { maxSeconds: 300, maxChars: 20000, doneText: 'Ecco cosa ho capito: correggi pure, poi salva o dallo ad Alma.' });
   const notesBox = h('div');
   fill(notesBox, mt.notes.length ? mt.notes.map(n => listRow({ icon: 'file-text', tone: 'gr', cls: 'flat', title: n.title || fmtDate(n.note_date, { year: true }),
     meta: dots([fmtDate(n.note_date, { year: true }), store.users.find(u => u.id === n.author_id)?.name]),
@@ -374,9 +394,16 @@ export async function openCrmMeeting(id, onChange) {
     body: h('div', { style: { display: 'grid', gap: '14px' } },
       h('div.cv-chips', mt.missing_notes ? pill([bang(), 'senza note'], 'rd') : null, mt.links.some(l => l.auto) ? pill([ic('link', 11), 'collegato in automatico da Outlook'], 'bl') : null),
       notesBox,
-      h('div.cv-fld', h('span', mt.notes.length ? 'Aggiungi una nota' : 'Le note dell\'incontro'), body, h('div.cv-row', fileIn))),
+      h('div.cv-fld', h('div.crm-say-head', h('span', mt.notes.length ? 'Aggiungi una nota' : 'Le note dell\'incontro'), dictate?.btn), body, dictate?.done, h('div.cv-row', fileIn))),
     left: mt.web_link ? [h('a.btn.btn-ghost', { href: mt.web_link, target: '_blank', rel: 'noopener' }, ic('external', 14), 'Apri in Outlook')] : [],
-    actions: [h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    onClose: () => dictate?.stop(),
+    actions: [almaImportBtn(() => {
+      if (dictate?.btn.classList.contains('rec') || dictate?.btn.classList.contains('busy')) { toast('Aspetta che finisca la dettatura', 'err'); return null; }
+      const said = body.value.trim();
+      const to = mt.links.map(l => l.subject_name || l.contact_name).filter(Boolean);
+      m.close();
+      return `Porta nel CRM l'incontro «${mt.subject}» (incontro ${mt.id}) del ${fmtDate(String(mt.start_at || '').slice(0, 10), { year: true })}${to.length ? ` con ${to.join(', ')}` : ''}.${said ? `\n\nLe mie note:\n${said}` : ''}`;
+    }), h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
       const files = [...fileIn.files];
       if (!body.value.trim() && !files.length) return toast('Scrivi le note', 'err');
       const n = await post(`/api/crm/meetings/${id}/notes`, { body: body.value.trim(), with_files: files.length > 0 });
