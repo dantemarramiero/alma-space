@@ -128,17 +128,19 @@ export async function strategyView(container, parts = []) {
   // performance management: pagine a parte (performance.js)
   if (['scheda', 'obiettivi', 'team', 'mansionario'].includes(parts[1])) return performanceView(container, parts[1], parts[2]);
   if (parts[1] === 'competenze') return (await import('./pm-skills.js')).competenzePage(container); // ALM2-143: catalogo delle competenze
-  const page = parts[1] === 'matrix' ? 'hoshin' : ['hoshin', 'contenuti', 'a3', 'dashboard'].includes(parts[1]) ? parts[1] : 'hoshin';
-  if (parts[1] === 'gestione') return location.replace(`#/strategy/contenuti${parts[2] ? `/${parts[2]}` : ''}`); // vecchio indirizzo
+  const page = parts[1] === 'matrix' ? 'hoshin' : ['hoshin', 'contenuti', 'a3'].includes(parts[1]) ? parts[1] : 'hoshin';
+  // vecchi indirizzi (ALM2-168/172): Gestione → Contenuti, elenco degli A3 → Contenuti › Progetti, Dashboard → Hoshin Kanri › Dashboard
+  if (parts[1] === 'gestione') return location.replace(`#/strategy/contenuti${parts[2] ? `/${parts[2]}` : ''}`);
+  if (parts[1] === 'a3' && !Number(parts[2])) return location.replace('#/strategy/contenuti/progetti');
+  if (parts[1] === 'dashboard') return location.replace('#/strategy/hoshin/dashboard');
   if (parts[1] === 'invito') return invitePage(container, Number(parts[2]));
   fill(container, loading());
   const qy = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('y'));
   if (qy) YEAR = qy; // un link a un A3 di un altro anno
   await load();
-  if (page === 'hoshin') return matrixPage(container);
-  if (page === 'contenuti') return contenutiPage(container, parts[2]);
-  if (page === 'a3') return Number(parts[2]) ? a3Page(container, Number(parts[2])) : a3List(container);
-  if (page === 'dashboard') return dashboardPage(container);
+  if (page === 'hoshin') return matrixPage(container, parts[2]);
+  if (page === 'contenuti') return contenutiPage(container, parts[2], parts[3]);
+  if (page === 'a3') return a3Page(container, Number(parts[2]));
 }
 
 const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma Strategy · Hoshin Kanri ', yearPicker()), h('h1', title)), right || null);
@@ -287,10 +289,12 @@ function zoomer(box) {
   return { show, controls, zoomTo, detach: () => vp.remove(), dispose: () => window.removeEventListener('resize', onResize) };
 }
 
-function matrixPage(container) {
+const HK_VIEWS = [['matrice', 'Mappa completa'], ['focus', 'Focus progetti'], ['dashboard', 'Dashboard']];
+function matrixPage(container, startView) {
   let sel = null, filter = 'all', showMatrix = false;
   let view = 'matrice';
-  try { if (localStorage.getItem(VIEW_KEY) === 'focus') view = 'focus'; } catch { /* niente */ }
+  try { if (['focus', 'dashboard'].includes(localStorage.getItem(VIEW_KEY))) view = localStorage.getItem(VIEW_KEY); } catch { /* niente */ }
+  if (HK_VIEWS.some(([k]) => k === startView)) view = startView; // #/strategy/hoshin/dashboard
   const today = D.today;
   const status = new Map(D.projects.map(p => [p.id, progressAt(p, today)]));
   const thisMonth = Number(today.slice(0, 4)) === YEAR ? Number(today.slice(5, 7)) - 1 : -1;
@@ -326,15 +330,24 @@ function matrixPage(container) {
       stat('KPI spinti da progetti', `${covered} su ${D.kpis.length}`), stat('Aree senza progetti', `${empty.length} su ${orderedAreas().length}`)));
   }
   function drawBar() {
-    const setView = v => () => { if (view === v) return; view = v; sel = null; try { localStorage.setItem(VIEW_KEY, v); } catch { /* niente */ } draw(); };
-    const onPhoneList = phone() && !showMatrix;
+    const setView = v => () => {
+      if (view === v) return;
+      view = v; sel = null;
+      try { localStorage.setItem(VIEW_KEY, v); } catch { /* niente */ }
+      history.replaceState(null, '', v === 'dashboard' ? '#/strategy/hoshin/dashboard' : '#/strategy/hoshin');
+      draw();
+    };
+    const dash = view === 'dashboard';
+    const onPhoneList = phone() && !showMatrix && !dash;
+    // sul telefono: «Progetti» (l'elenco) o «Dashboard»; sul computer le tre viste
+    const views = phone() && !showMatrix ? [['matrice', 'Progetti'], ['dashboard', 'Dashboard']] : HK_VIEWS;
     fill(bar,
       h('div.row.hk-bar-l',
-        onPhoneList ? null : h('div.hk-seg', { role: 'group', 'aria-label': 'Vista' },
-          [['matrice', 'Mappa completa'], ['focus', 'Focus progetti']].map(([k, l]) => h('button', { type: 'button', class: view === k ? 'on' : '', 'aria-pressed': String(view === k), on: { click: setView(k) } }, l))),
-        h('div.hk-filters', [['all', 'Tutto'], ['late', 'Solo in ritardo'], ['mine', 'I miei']].map(([k, l]) =>
+        h('div.hk-seg', { role: 'group', 'aria-label': 'Vista' },
+          views.map(([k, l]) => { const on = view === k || (k === 'matrice' && view === 'focus' && views !== HK_VIEWS); return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), on: { click: setView(k) } }, l); })),
+        dash ? null : h('div.hk-filters', [['all', 'Tutto'], ['late', 'Solo in ritardo'], ['mine', 'I miei']].map(([k, l]) =>
           h('button.hk-chip', { type: 'button', class: filter === k ? 'on' : '', 'aria-pressed': String(filter === k), on: { click: () => { filter = k; sel = null; draw(); } } }, l)))),
-      onPhoneList ? null : zoom.controls);
+      onPhoneList || dash ? null : zoom.controls);
   }
 
   // sul telefono: elenco per funzione (canvas B), con la mappa intera a richiesta
@@ -359,8 +372,15 @@ function matrixPage(container) {
   }
 
   function draw() {
-    drawStrip();
     drawBar();
+    box.querySelector(':scope > .a3d')?.remove();
+    if (view === 'dashboard') {
+      fill(strip);
+      zoom.detach();
+      box.querySelector(':scope > .hk-phone')?.remove();
+      return box.append(dashboardContent());
+    }
+    drawStrip();
     if (phone() && !showMatrix) { zoom.detach(); return phoneList(); }
     box.querySelector(':scope > .hk-phone')?.remove();
     zoom.show(view === 'focus' ? focusContent() : matrixContent(), view);
@@ -703,11 +723,12 @@ function spark(nums) {
 // (le aree di ogni funzione, che si aprono sui loro progetti) e Valori dei KPI (il mese da scrivere per chi è owner).
 // Si scrive dove si legge: clic sul testo e si scrive, «+» aggiunge, ⋮⋮ trascina, «…» altre azioni; ogni campo si salva
 // quando lo lasci. La struttura la cambiano gli amministratori; i progetti chi lavora sull'A3; i valori l'owner del KPI.
-const CTABS = [['struttura', 'Struttura'], ['progetti', 'Progetti'], ['valori', 'Valori dei KPI']];
+const CTABS = [['progetti', 'Progetti'], ['struttura', 'Struttura'], ['valori', 'Valori dei KPI']]; // ALM2-172: Progetti prima
 const OLD_TABS = { kpi: 'valori', aree: 'struttura' }; // i vecchi indirizzi della Gestione
 
-function contenutiPage(container, tabKey) {
-  let tab = CTABS.some(([k]) => k === tabKey) ? tabKey : OLD_TABS[tabKey] || 'struttura';
+function contenutiPage(container, tabKey, opt) {
+  let tab = CTABS.some(([k]) => k === tabKey) ? tabKey : OLD_TABS[tabKey] || 'progetti';
+  if (opt === 'miei') ctProjFilter = 'miei'; // #/strategy/contenuti/progetti/miei
   const body = h('div.ct-body');
   const tabs = h('div.hk-seg.ct-tabs', { role: 'tablist', 'aria-label': 'Contenuti' });
   const hint = h('div.ct-hint');
@@ -975,10 +996,18 @@ function progettiTab(body) {
   const search = h('input.ct-search', { type: 'search', placeholder: 'Cerca un progetto o una persona', 'aria-label': 'Cerca un progetto o una persona', value: ctProjQuery,
     on: { input: e => { ctProjQuery = e.target.value; draw(); } } });
   const grid = h('div.ct-pgrid');
+  // dalla pagina «A3 dei progetti», tolta dal menu (ALM2-172): Nuovo A3, gli A3 da decidere a fine anno e quelli che proseguono fuori
+  const undecidedList = yearEnding() ? D.projects.filter(undecided) : [];
   fill(body,
-    h('div.ct-ptools', chips, h('div.row', h('span.ct-legend', h('i'), 'dove dovrebbe essere oggi'), search)),
+    h('div.ct-ptools', chips, h('div.row', h('span.ct-legend', h('i'), 'dove dovrebbe essere oggi'), search, D.can_admin ? newA3Button() : null)),
+    // chiuso di base: una riga sola, così i progetti restano in cima
+    undecidedList.length ? h('details.hk-card.hk-carry-list.ct-carry',
+      h('summary', h('strong', `Fine ${YEAR}: ${undecidedList.length} A3 da decidere`), h('span.muted.small', ' · si chiude, prosegue fuori dall’Hoshin Kanri o entra nel nuovo anno: si decide dalla pagina dell’A3')),
+      h('div.hk-carry-links', undecidedList.map(p => h('a.pill', { href: `#/strategy/a3/${p.id}` }, p.name)))) : null,
     grid,
-    h('p.muted.small.ct-foot', 'Clic su un’area per aprire i suoi progetti. Obiettivo, tappe e team si scrivono nell’A3.'));
+    D.outside?.length ? [h('div.ct-blk', `Proseguono nel ${YEAR} fuori dall’Hoshin Kanri`),
+      h('div.hk-carry-links', D.outside.map(p => h('a.pill', { href: `#/strategy/a3/${p.id}?y=${p.year}` }, `${p.name} · ${p.owner || ''}`)))] : null,
+    h('p.muted.small.ct-foot', 'Clic su un’area per aprire i suoi progetti, clic sul progetto per aprire il suo A3 (obiettivo, contromisure, team).'));
   const match = p => {
     const q = ctProjQuery.trim().toLowerCase();
     if (q && !`${p.name} ${p.owner}`.toLowerCase().includes(q)) return false;
@@ -998,7 +1027,11 @@ function progettiTab(body) {
   };
   function projCard(p, area) {
     const st = projState(p);
-    const item = h('div.ct-pc');
+    // clic sulla scheda (fuori da campi e pulsanti) = si apre l'A3
+    const item = h('div.ct-pc', { title: 'Apri l’A3', on: { click: e => {
+      if (e.target.closest('input, textarea, button, a, label, select, .ct-grip')) return;
+      location.hash = `#/strategy/a3/${p.id}`;
+    } } });
     const others = orderedAreas().filter(a => a !== area);
     item.append(
       h('div.ct-pt', p.can_edit ? draggable(item, 'proj', p.id) : null,
@@ -1198,8 +1231,6 @@ function nextLetter() {
 }
 
 // ═══ A3 ═════════════════════════════════════════════════════════════════════════════════════════
-// A3 dei progetti: prima le funzioni (staff e BU) con i loro numeri, poi con un clic gli A3 di quella funzione,
-// filtrabili per area. La scelta resta nell'indirizzo (#/strategy/a3?f=…&a=…), così «indietro» funziona.
 const progressBar = (act, exp) => h('span.hk-bar', h('span', { class: act >= exp ? 'ok' : 'ko', style: { width: `${act}%` } }), h('i', { style: { left: `${exp}%` } }));
 function funcStats(f) {
   const ps = D.projects.filter(p => areaById(p.area_id)?.function_id === f.id);
@@ -1281,61 +1312,14 @@ function newA3Dialog({ funcId = null, areaId = null } = {}) {
   fillYear().catch(() => {});
 }
 
-function a3List(container) {
-  const params = new URLSearchParams(location.hash.split('?')[1] || '');
-  const sel = D.functions.find(f => f.id === Number(params.get('f')));
-  const areaSel = Number(params.get('a')) || null;
-  const go = (f, a) => { location.hash = `#/strategy/a3${f ? `?f=${f}${a ? `&a=${a}` : ''}` : ''}`; };
-  const colors = areaColors();
-  const card = f => {
-    const s = funcStats(f);
-    return h('button.a3f-card', { type: 'button', class: s.n ? '' : 'empty', style: { borderTopColor: f.color }, on: { click: () => go(f.id) } },
-      h('span.a3f-top', h('strong', f.name), h('span.a3f-n', String(s.n))),
-      h('span.a3f-sub', `sponsor ${f.sponsor || '—'} · ${s.n === 1 ? '1 A3' : `${s.n} A3`}`),
-      h('span.a3f-pills', h('span.hk-status.ok', `${s.ok} in linea`), h('span.hk-status', { class: s.n - s.ok ? 'ko' : 'muted' }, `${s.n - s.ok} in ritardo`)),
-      h('span.hk-prog', progressBar(s.act, s.exp), s.n ? `${s.act}% / ${s.exp}%` : '—'));
-  };
-  const crumb = h('nav.a3f-crumb', { 'aria-label': 'Percorso' },
-    sel ? h('a', { href: '#/strategy/a3' }, 'Tutte le funzioni') : h('b', 'Tutte le funzioni'),
-    sel ? [h('span', '/'), h('b', sel.name)] : null);
-  if (!sel) {
-    const kind = k => D.functions.filter(f => f.kind === k).sort((a, b) => a.position - b.position);
-    return fill(container, head('A3 dei progetti', D.can_admin ? newA3Button() : null), crumb,
-      h('div.a3f-label', 'Funzioni di staff'), h('div.a3f-grid', kind('staff').map(card)),
-      h('div.a3f-label', 'Business unit'), h('div.a3f-grid', kind('bu').map(card)),
-      yearEnding() && D.projects.some(undecided) ? h('section.hk-card.hk-carry-list',
-        h('strong', `Fine ${YEAR}: ${D.projects.filter(undecided).length} A3 da decidere`), h('span.muted.small', 'Per ognuno: si chiude, prosegue fuori dall’Hoshin Kanri o entra nel nuovo anno. Si decide dalla pagina dell’A3.'),
-        h('div.hk-carry-links', D.projects.filter(undecided).map(p => h('a.pill', { href: `#/strategy/a3/${p.id}` }, p.name)))) : null,
-      D.outside?.length ? [h('div.a3f-label', `Proseguono nel ${YEAR} fuori dall’Hoshin Kanri`),
-        h('div.hk-carry-links', D.outside.map(p => h('a.pill', { href: `#/strategy/a3/${p.id}?y=${p.year}` }, `${p.name} · ${p.owner || ''}`)))] : null,
-      h('p.muted.small', 'La barra è l’avanzamento medio degli A3 della funzione, la tacca l’atteso a oggi. Le funzioni senza A3 sono sbiadite.'));
-  }
-  const s = funcStats(sel);
-  const areas = orderedMacros().filter(a => a.function_id === sel.id);
-  const list = s.ps.filter(p => !areaSel || inArea(p, areaSel));
-  fill(container, head(`A3 · ${sel.name}`, D.can_admin ? newA3Button(sel.id, areaSel) : null), crumb,
-    h('div.row.wrap.a3f-areas', [{ id: null, name: 'Tutte le aree' }, ...areas].map(a => {
-      const n = a.id ? s.ps.filter(p => inArea(p, a.id)).length : s.n;
-      return h('button.hk-chip', { type: 'button', class: areaSel === a.id ? 'on' : '', 'aria-pressed': String(areaSel === a.id), on: { click: () => go(sel.id, a.id) } }, a.name, h('span.a3f-cn', ` ${n}`));
-    })),
-    list.length ? h('div.hk-a3grid', list.map(p => {
-      const st = progressAt(p, D.today), a = areaById(p.area_id);
-      return h('a.hk-a3card', { href: `#/strategy/a3/${p.id}`, style: { borderTopColor: colors[a?.id] } },
-        h('span.hk-eyebrow', areaLabel(a)), h('strong', p.name), h('span.muted', p.owner),
-        h('div.kp-chips', p.kpi_ids.map(kid => kpiChip(kpiById(kid), { small: true }))),
-        h('span.hk-prog', progressBar(st.act, st.exp), `${st.act}% / ${st.exp}%`));
-    })) : h('div.card.empty', 'Nessun A3 per questa funzione.'));
-}
-
 // ═══ Dashboard degli A3: tutto calcolato dalle contromisure ════════════════════════════════════════
-function dashboardPage(container) {
+function dashboardContent() {
   let fsel = null;
   const today = D.today, todayD = new Date(`${today}T00:00:00Z`);
   const in30 = new Date(todayD.getTime() + 30 * 86400000).toISOString().slice(0, 10);
   const funcOfP = p => funcById(areaById(p.area_id)?.function_id);
   const st = new Map(D.projects.map(p => [p.id, progressAt(p, today)]));
-  const body = h('div');
-  fill(container, head('Dashboard degli A3', h('span.muted.small', 'Calcolata dalle contromisure degli A3')), body);
+  const body = h('div.a3d');
   function draw() {
     const ps = D.projects.filter(p => !fsel || funcOfP(p)?.id === fsel);
     const avg = key => (ps.length ? Math.round(ps.reduce((s, p) => s + st.get(p.id)[key], 0) / ps.length) : 0);
@@ -1385,16 +1369,18 @@ function dashboardPage(container) {
           h('section.hk-card', h('h2.pm-h', 'Contromisure in scadenza'),
             due.length ? due.map(t => h('a.a3d-line.due', { href: `#/strategy/a3/${t.p.id}` }, h('span.a3d-date', { class: t.due_date < today ? 'ko' : '' }, t.due_date < today ? 'scaduta' : itDate(t.due_date).slice(0, 5)),
               h('span', h('span', t.activity), h('small', t.p.name)))) : h('p.muted', 'Niente in scadenza nei prossimi 30 giorni.')),
-          h('section.hk-card.a3d-mini', h('div', h('span', 'KPI coperti da A3'), h('b', `${covered} su ${D.kpis.length}`)), h('div', h('span', 'Chiuse in ritardo'), h('b', String(lateClosed))), h('div', h('span', 'Pesi non a 100%'), h('b', { class: badWeights ? 'ko' : '' }, String(badWeights)))))));
+          h('section.hk-card.a3d-mini', h('div', h('span', 'KPI coperti da A3'), h('b', `${covered} su ${D.kpis.length}`)), h('div', h('span', 'Chiuse in ritardo'), h('b', String(lateClosed))), h('div', h('span', 'Pesi non a 100%'), h('b', { class: badWeights ? 'ko' : '' }, String(badWeights)))))),
+      h('p.muted.small', 'Calcolata dalle contromisure degli A3.'));
   }
   draw();
+  return body;
 }
 
 // L'A3 è la scheda di un progetto di Alma Planner (come un'opportunità di Alma Energy): il tab «A3» con il format
 // Almacis, e poi Gantt, Ticket (le contromisure), Documenti, Email, Incontri, Note e Membri del progetto.
 async function a3Page(container, id) {
   let p = D.projects.find(x => x.id === id);
-  if (!p) return fill(container, h('div.card.empty', 'A3 non trovato. ', h('a', { href: '#/strategy/a3' }, 'Torna agli A3')));
+  if (!p) return fill(container, h('div.card.empty', 'A3 non trovato. ', h('a', { href: '#/strategy/contenuti/progetti' }, 'Torna ai progetti')));
   if (!p.project_id && p.can_edit) {
     // la prima volta: il progetto e un ticket per contromisura (lo crea chi può lavorare sull'A3)
     await post(`/api/strategy/projects/${p.id}/link`);
@@ -1407,7 +1393,7 @@ async function a3Page(container, id) {
     const box = h('div.pj-pane');
     fill(container, h('div.pj',
       h('header.pj-head', { style: { '--c': func?.color || '#8A8A8A' } },
-        h('nav.pj-top', { 'aria-label': 'Percorso' }, h('a.pj-crumb', { href: '#/strategy/hoshin' }, icon('chevron-left', { size: 16 }), 'Hoshin Kanri')),
+        h('nav.pj-top', { 'aria-label': 'Percorso' }, h('a.pj-crumb', { href: '#/strategy/contenuti/progetti' }, icon('chevron-left', { size: 16 }), 'Progetti')),
         h('div.pj-row', h('div.pj-title', h('div.pj-name', h('span.pj-swatch'), h('h1', p.name)), h('div.pj-meta', `Proprietario ${p.owner || '—'}  ·  ${area?.name || ''}`)),
           h('div.pj-actions', h('button.btn', { type: 'button', on: { click: () => window.print() } }, icon('file-text', { size: 16 }), 'Esporta A3 in PDF'))),
         a3Strip(p, func)),
@@ -1416,7 +1402,7 @@ async function a3Page(container, id) {
   }
   return projectDetail(container, p.project_id, {
     base: `#/strategy/a3/${p.id}`,
-    crumb: { href: '#/strategy/hoshin', label: 'Hoshin Kanri' },
+    crumb: { href: '#/strategy/contenuti/progetti', label: 'Progetti' },
     defaultTab: 'a3',
     head: [carryBox(p, () => a3Page(container, id)), a3Strip(p, func)],
     actions: () => [

@@ -247,7 +247,7 @@ async function route() {
     : section === 'impianti' ? (parts[1] === 'crm' ? `impianti-crm-${parts[2] || 'lead'}` : parts[1] === 'nuovi-lead' ? 'impianti-crm-lead' : parts[1] === 'dare-avere' ? 'impianti-progettisti' : `impianti-${parts[1] || 'home'}`)
     : section === 'procurement' ? `procurement-${parts[1] || 'home'}`
     : section === 'hqse' ? `hqse-${parts[1] === 'fornitore' ? 'fornitori' : parts[1] || 'fornitori'}`
-    : section === 'strategy' ? `strategy-${parts[1] === 'matrix' || !parts[1] ? 'hoshin' : parts[1]}`
+    : section === 'strategy' ? `strategy-${parts[1] === 'matrix' || parts[1] === 'dashboard' || !parts[1] ? 'hoshin' : ['a3', 'gestione'].includes(parts[1]) ? 'contenuti' : parts[1]}`
     : section === 'hr' ? `hr-${parts[1] === 'persona' ? 'persone' : parts[1] === 'ruolo' ? 'mansionario' : parts[1] === 'candidato' ? 'richieste' : ['incontro', 'fineprova', 'onboarding'].includes(parts[1]) ? (store.me?.hr ? 'onboarding' : 'onboarding-mie') : ['valutazione', 'semestre'].includes(parts[1]) ? 'valutazioni' : parts[1] === 'esito' ? 'percorso' : parts[1] || 'percorso'}`
     : section === 'org' ? 'persone' : section === 'mine' ? 'tickets'
     : section === 'it' ? `it-${parts[1] === 'software' || parts[1] === 'fornitore' ? 'fornitori' : parts[1] === 'scheda' ? 'conoscenza' : (parts[1] || 'strumenti').split('?')[0]}` : section;
