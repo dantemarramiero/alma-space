@@ -10,7 +10,7 @@ import { get } from './api.js';
 import { store, moduleVisible } from './store.js';
 
 const TYPE = { subject: ['Azienda', 'crm'], contact: ['Contatto', 'crm'], mail: ['Dalla posta', 'mail'], project: ['Progetto', ''], ticket: ['Ticket', ''],
-  note: ['Nota', ''], email: ['Email', 'mail'], person: ['Persona', ''], post: ['Post', ''], radar: ['Radar', 'radar'] };
+  note: ['Nota', ''], email: ['Email', 'mail'], crm_email: ['Email', 'crm'], crm_meeting: ['Incontro', 'crm'], crm_note: ['Nota', 'crm'], person: ['Persona', ''], post: ['Post', ''], radar: ['Radar', 'radar'] };
 const ROLE = { lead: 'Lead', cliente: 'Cliente', fornitore: 'Fornitore', partner: 'Partner', concorrente: 'Concorrente' };
 
 // azioni «Crea»: lettera, testo, chi le vede, cosa fanno
@@ -40,6 +40,9 @@ async function openItem(it) {
   if (it.type === 'subject') { location.hash = `#/crm/scheda/${it.id}`; return; }
   if (it.type === 'contact') { location.hash = `#/crm/contatti/${it.id}`; return; }
   if (it.type === 'mail') { location.hash = `#/crm/contatti/scrivo?q=${encodeURIComponent(it.email)}`; return; }
+  // email, incontri e note del CRM (ALM2-184): la scheda collegata, sulla tab giusta
+  const TAB = { crm_email: 'email', crm_meeting: 'incontri', crm_note: 'note' };
+  if (TAB[it.type]) { if (it.to) location.hash = `#/crm/${it.to}/${it.to_id}/${TAB[it.type]}`; return; }
   if (it.type === 'ticket') return (await import('./tickets.js')).openTicket(it.id, {});
   if (it.type === 'project') { location.hash = `#/projects/${it.id}`; return; }
   if (it.type === 'note') { if (it.project_id) { location.hash = `#/projects/${it.project_id}/note`; return; } return (await import('./tickets.js')).openTicket(it.ticket_id, {}); }
@@ -141,12 +144,18 @@ export function openPalette({ mode = 'search', q = '' } = {}) {
         ...gen('contact', crm?.contacts || [], c => ({ title: c.name, sub: [c.sub, c.email].filter(Boolean).join(' · ') })),
         ...gen('mail', crm?.mail || [], m => ({ title: m.name || m.email, sub: `${m.email} · non è nel CRM`, meta: 'Crea contatto' })),
       ] },
+      // ALM2-184: trovate per testo o perché collegate all'azienda o al contatto cercato (routes/search.js)
+      { label: 'Email, incontri e note del CRM', rows: [
+        ...gen('crm_email', G('crm_email').slice(0, 3), e => ({ title: e.title, sub: e.sub })),
+        ...gen('crm_meeting', G('crm_meeting').slice(0, 3), m => ({ title: m.title, sub: m.sub })),
+        ...gen('crm_note', G('crm_note').slice(0, 3), n => ({ title: n.title, sub: n.sub })),
+      ] },
       { label: 'Opportunità del Radar', rows: gen('radar', G('radar'), g => ({ title: g.title, sub: g.sub })) },
       { label: 'Progetti e ticket', rows: [
         ...gen('project', G('project'), p => ({ title: p.title, sub: p.sub || p.snippet })),
         ...gen('ticket', G('ticket'), t => ({ title: t.title, sub: t.sub })),
       ] },
-      { label: 'Note ed email', rows: [
+      { label: 'Note ed email dei progetti', rows: [
         ...gen('note', G('note'), n => ({ title: n.title, sub: n.sub })),
         ...gen('email', G('email'), e => ({ title: e.title, sub: e.sub })),
       ] },
