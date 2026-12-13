@@ -130,7 +130,7 @@ export async function agoraHomeView(view) {
         h('div.ag-tn-text', { class: tab === 'tn' ? '' : 'plain' }, text,
           tab === 'tn' && hk?.pillars?.length ? h('div.ag-tn-pillars', hk.pillars.map(p => h('span', { style: { '--pc': p.color || '#FF8A26' } }, p.name))) : null),
         h('div.ag-tn-nums',
-          h('a', { href: '#/strategy/a3' }, h('small', 'A3 in linea'), h('strong.ok', `${okN} su ${st.length}`)),
+          h('a', { href: '#/strategy/contenuti/progetti' }, h('small', 'A3 in linea'), h('strong.ok', `${okN} su ${st.length}`)),
           h('a', { href: '#/strategy/hoshin' }, h('small', 'Avanzamento'), h('strong', `${avg}%`)),
           rv?.people ? h('a', { href: '#/strategy/obiettivi' }, h('small', `Revisione Q${rv.quarter}`), h('strong.or', itDate(rv.deadline).slice(0, 5))) : null)));
   };

@@ -1119,7 +1119,9 @@ td.center { text-align: center; }
 .ct-dots i.ko, .ct-bar2 i.ko { background: var(--red); }
 .ct-abody { background: color-mix(in srgb, var(--ink) 3%, var(--card)); padding: 4px 10px 8px; display: flex; flex-direction: column; gap: 8px; min-height: 20px; }
 .ct-abody .ct-addl { margin: 2px 0 4px; }
-.ct-pc { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
+.ct-pc { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 7px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.ct-pc:hover { border-color: var(--rule-strong); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.ct-pc .ct-ed { cursor: text; }
 .ct-pc:focus-within { border-color: color-mix(in srgb, var(--orange) 50%, var(--rule)); }
 .ct-pt { display: flex; gap: 6px; align-items: flex-start; font-size: 13.5px; color: var(--ink); }
 .ct-pt > .ct-ed, .ct-pt > .ct-txt { flex: 1; }
@@ -1194,3 +1196,8 @@ td.center { text-align: center; }
   .ct-search { width: 100%; }
   .ct-months { grid-template-columns: 1fr; }
 }
+
+/* ALM2-172: A3 da decidere a fine anno, chiusi su una riga */
+.ct-carry { padding: 10px 14px; }
+.ct-carry > summary { cursor: pointer; list-style-position: inside; }
+.ct-carry[open] > summary { margin-bottom: 8px; }

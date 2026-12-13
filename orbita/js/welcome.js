@@ -223,7 +223,7 @@ export async function welcomeViewOld(view) {
       h('span.small.muted', `${plural(p.likes || 0, 'mi piace', 'mi piace')} · ${plural(p.comments || 0, 'commento', 'commenti')}`)));
 
   const a3Card = home.a3.length ? h('article.card.wl-a3card',
-    h('div.spread', h('span.row', h('span.wl-a3ico', icon('target', { size: 18 })), h('h2', 'Novità dagli A3')), h('a.small', { href: '#/strategy/dashboard' }, 'Dashboard A3')),
+    h('div.spread', h('span.row', h('span.wl-a3ico', icon('target', { size: 18 })), h('h2', 'Novità dagli A3')), h('a.small', { href: '#/strategy/hoshin/dashboard' }, 'Dashboard A3')),
     home.a3.slice(0, 3).map(t => {
       const p = hk?.projects?.find(x => x.id === t.project_id);
       const s = p ? progressAt(p, today) : null;
