@@ -292,6 +292,64 @@ function registerCrmDashboard(app, { db }) {
     res.json({ today: todayRome(), company, people, first: first.slice(0, 5) });
   });
 
+  // ── ALM2-163 · il dettaglio di una scheda in alto della squadra (tavola J): tutta l'azienda, per responsabile ─────────
+  // Ogni voce ha «f» = la voce di legenda a cui appartiene, così il riquadro si apre già filtrato.
+  const VOCI = ['radar', 'obiettivi', 'opportunita'];
+  app.get('/api/crm/dashboard/squadra/voce', async (req, res) => {
+    if (!req.crm.admin) throw new HttpError(403, 'La squadra la vede solo la direzione');
+    const k = String(req.query.k || '');
+    if (!VOCI.includes(k)) throw new HttpError(400, 'Voce non valida');
+    const [settings, { rows: users }, { rows: asa }] = await Promise.all([loadSettings(db), db.query('SELECT id, name, email FROM users'), db.query('SELECT key, label FROM crm_asa')]);
+    const labels = b => asa.find(a => a.key === b)?.label || b;
+    const groups = new Map();
+    const put = (id, name, item) => {
+      const key = id || 0;
+      if (!groups.has(key)) groups.set(key, { id: id || null, name: name || 'Senza responsabile', bus: [], items: [] });
+      groups.get(key).items.push(item);
+      return groups.get(key);
+    };
+    if (k === 'radar') {
+      // le stesse del numero in alto: arrivate nel mese, prese · scartate · da decidere
+      const days = PROC.decideDays(settings);
+      const { from, to } = PROC.monthRange(todayRome().slice(0, 7));
+      const { rows } = await db.query(`SELECT g.id, g.title, g.entity, g.amount, g.bu, g.status, g.score, g.created_at, s.name AS subject_name
+          FROM crm_signals g LEFT JOIN crm_subjects s ON s.id = g.subject_id
+         WHERE NOT g.to_gare AND g.created_at >= $1::date AND g.created_at < $2::date ORDER BY g.created_at`, [from, to]);
+      const mgr = {};
+      for (const [bu, p] of Object.entries(settings.profiles || {})) mgr[bu] = managerOf(p, users);
+      for (const g of rows) {
+        const m = mgr[g.bu];
+        const f = ['interessa', 'boss'].includes(g.status) ? 'taken' : ['scartato', 'gara_scartata'].includes(g.status) ? 'discarded' : g.status === 'nuovo' ? 'pending' : null;
+        if (!f) continue;
+        const d = daysSince(g.created_at);
+        const grp = put(m?.id, m?.name, { id: g.id, f, title: g.title, entity: g.subject_name || g.entity || '', amount: g.amount != null ? Number(g.amount) : null,
+          score: g.score, bu_label: labels(g.bu), days: d, late: f === 'pending' && d > days });
+        if (!grp.bus.includes(labels(g.bu))) grp.bus.push(labels(g.bu));
+      }
+    } else if (k === 'obiettivi') {
+      const ob = app.locals.crmObiettivi;
+      for (const o of ob ? await ob.activeAll() : []) {
+        put(o.owner_id, o.owner_name, { subject_id: o.subject_id, f: o.state === 'ok' ? 'ok' : o.state === 'step' ? 'step' : 'late', name: o.subject_name, kind: o.kind,
+          days: o.days, rhythm_days: o.rhythm_days, next_step: o.next_step || '', next_step_date: iso(o.next_step_date) });
+      }
+    } else {
+      const pr = app.locals.crmProgetti;
+      const today = todayRome();
+      for (const p of pr ? await pr.all() : []) {
+        const f = !p.next || !p.next.due_date ? 'nostep' : String(p.next.due_date).slice(0, 10) < today ? 'late' : 'moving';
+        put(p.owner_id, p.owner_name, { id: p.id, f, name: p.name, entity: p.source?.entity || '', amount: p.source?.amount ?? p.goal?.value ?? null, next: p.next });
+      }
+      const { rows } = await db.query(`SELECT g.id, g.title, g.entity, g.decided_at, g.decided_by FROM crm_signals g
+         WHERE g.status = 'interessa' AND g.project_id IS NULL AND NOT g.to_gare ORDER BY g.decided_at`);
+      for (const t of rows) put(t.decided_by, users.find(u => u.id === t.decided_by)?.name, { id: t.id, f: 'taken', title: t.title, entity: t.entity || '', decided_at: iso(t.decided_at), days: daysSince(t.decided_at) });
+    }
+    // prima chi ha più voci che non vanno; a pari, per nome
+    const bad = { radar: ['pending'], obiettivi: ['late', 'step'], opportunita: ['late', 'nostep', 'taken'] }[k];
+    const list = [...groups.values()].map(g => ({ ...g, bad: g.items.filter(x => bad.includes(x.f)).length }))
+      .sort((a, b) => b.bad - a.bad || a.name.localeCompare(b.name, 'it'));
+    res.json({ k, today: todayRome(), groups: list });
+  });
+
   return { addsFor };
 }
 

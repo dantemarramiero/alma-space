@@ -143,3 +143,28 @@ test('La squadra (ALM2-162): solo la direzione; responsabili di BU con i 4 punti
   assert.ok(s.first.every(c => c.who && c.kind && c.title));
   assert.ok(s.first.some(c => c.kind === 'obiettivo'), 'lo studio mai sentito è tra i primi');
 });
+
+test('La squadra, il dettaglio di una scheda in alto (ALM2-163): solo la direzione; voci per responsabile, ognuna con la sua voce di legenda', async () => {
+  assert.equal((await E('GET', '/api/crm/dashboard/squadra/voce?k=radar')).status, 403, 'un responsabile non vede il dettaglio della squadra');
+  assert.equal((await D('GET', '/api/crm/dashboard/squadra/voce?k=altro')).status, 400);
+  const s = (await D('GET', '/api/crm/dashboard/squadra')).body;
+
+  // radar: le stesse del numero in alto (arrivate nel mese), nel gruppo del responsabile della BU
+  const r = (await D('GET', '/api/crm/dashboard/squadra/voce?k=radar')).body;
+  const count = (v, f) => v.groups.reduce((a, g) => a + g.items.filter(x => x.f === f).length, 0);
+  assert.equal(count(r, 'pending'), s.company.radar.pending);
+  assert.equal(count(r, 'taken'), s.company.radar.taken);
+  assert.equal(count(r, 'discarded'), s.company.radar.discarded);
+  const re = r.groups.find(g => g.id === eId);
+  assert.ok(re && re.bus.length === 1, 'le pre-opportunità di Edilizia vanno al suo responsabile');
+  assert.ok(re.items.some(x => x.f === 'pending' && x.late), 'quella di 9 giorni fa è in ritardo');
+
+  // obiettivi: tutti, con lo stato; opportunità: progetti per chi li segue e prese dal radar senza progetto
+  const o = (await D('GET', '/api/crm/dashboard/squadra/voce?k=obiettivi')).body;
+  assert.equal(o.groups.reduce((a, g) => a + g.items.length, 0), s.company.objectives.total);
+  assert.ok(o.groups.flatMap(g => g.items).every(x => ['ok', 'late', 'step'].includes(x.f) && x.subject_id));
+  const p = (await D('GET', '/api/crm/dashboard/squadra/voce?k=opportunita')).body;
+  const items = p.groups.flatMap(g => g.items);
+  assert.equal(items.filter(x => x.f !== 'taken').length, s.company.opportunities.total);
+  assert.equal(items.filter(x => x.f === 'taken').length, s.company.opportunities.taken_no_project);
+});
