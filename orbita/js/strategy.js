@@ -995,7 +995,7 @@ function progettiTab(body) {
   const chips = h('div.row.ct-chips');
   const search = h('input.ct-search', { type: 'search', placeholder: 'Cerca un progetto o una persona', 'aria-label': 'Cerca un progetto o una persona', value: ctProjQuery,
     on: { input: e => { ctProjQuery = e.target.value; draw(); } } });
-  const grid = h('div.ct-pgrid');
+  const grid = h('div.ct-pblocks');
   // dalla pagina «A3 dei progetti», tolta dal menu (ALM2-172): Nuovo A3, gli A3 da decidere a fine anno e quelli che proseguono fuori
   const undecidedList = yearEnding() ? D.projects.filter(undecided) : [];
   fill(body,
@@ -1084,16 +1084,24 @@ function progettiTab(body) {
     fill(chips, [['tutti', 'Tutti', D.projects.length], ['miei', 'I miei', D.projects.filter(isMine).length], ['ritardo', 'In ritardo', D.projects.filter(p => projState(p).late).length]]
       .map(([k, l, n]) => h('button.ct-chip', { type: 'button', class: ctProjFilter === k ? 'on' : '', 'aria-pressed': String(ctProjFilter === k), on: { click: () => { ctProjFilter = k; draw(); } } }, l, h('span', String(n)))));
     const filtering = Boolean(ctProjQuery.trim() || ctProjFilter !== 'tutti');
-    fill(grid, funcs.map(f => {
+    const fnCard = f => {
       const areas = orderedAreas().filter(a => a.function_id === f.id);
       const all = vis.filter(p => areas.some(a => a.id === p.area_id));
       if (filtering && !all.length) return null;
       return h('section.ct-fn', { style: { borderTopColor: f.color } },
         h('div.ct-fnh', h('span', f.name), h('span.muted.small', all.length === 1 ? '1 progetto' : all.length ? `${all.length} progetti` : 'nessun progetto')),
         areas.map(a => { const ps = vis.filter(p => p.area_id === a.id).sort(byPos); return filtering && !ps.length ? null : areaRow(a, f, ps); }));
-    }),
-    (() => { const lost = vis.filter(p => !areaById(p.area_id)); return lost.length ? h('section.ct-fn', h('div.ct-fnh', h('span', 'Senza area')), h('div.ct-abody', lost.map(p => projCard(p, null)))) : null; })());
-    if (filtering && !grid.children.length) fill(grid, h('p.muted', 'Nessun progetto con questi filtri.'));
+    };
+    const lost = vis.filter(p => !areaById(p.area_id));
+    const lostCard = lost.length ? h('section.ct-fn', h('div.ct-fnh', h('span', 'Senza area')), h('div.ct-abody', lost.map(p => projCard(p, null)))) : null;
+    // come in Struttura: prima le funzioni di staff, poi le business unit, ognuna col suo titolo
+    const block = (title, kind, extra = null) => {
+      const cards = funcs.filter(f => f.kind === kind).map(fnCard).filter(Boolean);
+      if (extra) cards.push(extra);
+      return cards.length ? [h('div.ct-blk', title), h('div.ct-pgrid', cards)] : null;
+    };
+    const blocks = [block('Funzioni di staff', 'staff'), block('Business unit', 'bu', lostCard)].filter(Boolean);
+    fill(grid, blocks.length ? blocks : filtering ? h('p.muted', 'Nessun progetto con questi filtri.') : null);
   }
   draw();
 }
