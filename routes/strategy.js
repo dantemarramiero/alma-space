@@ -48,6 +48,11 @@ function clean(e, body) {
   return out;
 }
 
+// un mese di un KPI si può scrivere dal primo giorno del mese fino al 10 del mese dopo (ALM2-168)
+function monthOpen(year, month, now) {
+  return now >= new Date(Date.UTC(year, month, 1)) && now < new Date(Date.UTC(year, month + 1, 11));
+}
+
 function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts }) {
   // «Aggiornamento su un mio A3» (Profilo → Notifiche): una volta ogni 30 minuti per A3 e per chi modifica
   async function tellA3(hkId, req, what) {
@@ -226,6 +231,8 @@ function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts })
       p.project_visible = Boolean(p.project_id); // ticket, Gantt e il resto li vedono tutti, in sola lettura se non ne fanno parte
       p.can_edit = isAdmin || (p.project_id ? mine.has(p.project_id) : matchUser(users, p.owner) === req.user.id);
     }
+    // ALM2-168: il valore del mese lo scrive l'owner del KPI (oltre agli amministratori)
+    for (const k of kpis) k.can_write = isAdmin || (Boolean(k.owner) && matchUser(users, k.owner) === req.user.id);
     const { rows: outside } = await db.query(
       "SELECT p.id, p.name, p.owner, p.year, p.project_id, p.status FROM hk_projects p WHERE p.year = $1 AND p.carry = 'fuori' ORDER BY p.position, p.id", [year - 1]);
     const { rows: [nextYear] } = await db.query('SELECT 1 FROM hk_years WHERE year = $1', [year + 1]);
@@ -419,6 +426,27 @@ function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts })
     res.json(r);
   });
 
+  // ALM2-168: il valore di un mese di un KPI. Gli amministratori scrivono ogni mese; l'owner del KPI scrive il mese in corso
+  // e, fino al 10 del mese dopo, quello appena finito. Dopo il 10 il mese è chiuso e lo correggono gli amministratori.
+  app.patch('/api/strategy/kpis/:id/month', async (req, res) => {
+    const id = v.int(req.params.id, 'KPI', { min: 1 });
+    const month = v.int(req.body?.month, 'mese', { min: 0, max: 11 });
+    const raw = req.body?.value;
+    if (raw !== null && raw !== undefined && (typeof raw !== 'string' || raw.length > 30)) throw new HttpError(400, 'Il valore non è valido');
+    const value = String(raw ?? '').trim();
+    const { rows: [k] } = await db.query('SELECT * FROM hk_kpis WHERE id = $1', [id]);
+    if (!k) throw new HttpError(404, 'KPI non trovato');
+    if (!admin(req)) {
+      if (!k.owner || !await ownsByName(req, k.owner)) throw new HttpError(403, 'Il valore di questo KPI lo scrive il suo owner');
+      if (!monthOpen(k.year, month, new Date())) throw new HttpError(403, 'Questo mese è chiuso: lo correggono gli amministratori');
+    }
+    const arr = Array.from({ length: 12 }, (_, i) => (Array.isArray(k.monthly) ? k.monthly[i] : null) || '');
+    arr[month] = value;
+    const { rows: [updated] } = await db.query('UPDATE hk_kpis SET monthly = $2 WHERE id = $1 RETURNING *', [id, JSON.stringify(arr)]);
+    updated.can_write = true;
+    res.json(updated);
+  });
+
   app.patch('/api/strategy/year', async (req, res) => {
     mustAdmin(req);
     const year = yearOf(req);
@@ -497,4 +525,4 @@ function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts })
   });
 }
 
-module.exports = { registerStrategy };
+module.exports = { registerStrategy, monthOpen };

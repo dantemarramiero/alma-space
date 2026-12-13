@@ -663,7 +663,7 @@ async function obiettiviPage(container, userId) {
     return field('Pilastro',
       pickMenu({ label: 'Pilastro', title: 'Pilastro', options: ps.map(p => ({ value: p.id, label: p.name, sub: p.description, color: p.color })), value: linked?.id ?? null,
         placeholder: 'Scegli il pilastro…', warn: true, disabled: !can,
-        header: `Hoshin Kanri ${d.year} · ${ps.length === 1 ? '1 pilastro' : `${ps.length} pilastri`}`, footer: 'I pilastri si cambiano in Gestione › Pillar, True North e BU',
+        header: `Hoshin Kanri ${d.year} · ${ps.length === 1 ? '1 pilastro' : `${ps.length} pilastri`}`, footer: 'I pilastri si cambiano in Contenuti › Struttura',
         onPick: async id => { await save(o, { pillar_id: id }); draw(); } }),
       before);
   }

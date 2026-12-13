@@ -15,7 +15,7 @@
   body:is(
     [data-page^="gantt/"], [data-page*="/gantt/"], [data-page^="calendar/"], [data-page^="direct/"], [data-page^="chat/"],
     [data-page^="crm/calendario/"], [data-page^="crm/posta/"], [data-page^="energy/posta/"], [data-page^="impianti/posta/"],
-    [data-page^="it/mappa/"], [data-page^="strategy/hoshin/"], [data-page^="strategy/matrix/"], [data-page^="strategy/gestione/"],
+    [data-page^="it/mappa/"], [data-page^="strategy/hoshin/"], [data-page^="strategy/matrix/"], [data-page^="strategy/contenuti/"],
     [data-page^="hr/organigramma/"], [data-page^="hr/matrice/"], [data-page^="persone/"], [data-page^="org/"]
   ) .main > :is(.topbar, #view) { max-width: none; }
 
