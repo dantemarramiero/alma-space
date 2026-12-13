@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { get } from './api.js';
 import { setupTopbar } from './palette.js';
 
-const ICON = { ticket: 'square-check', project: 'folder', note: 'file-text', email: 'mail', person: 'user', post: 'image', radar: 'radar' };
+const ICON = { subject: 'building', contact: 'user', crm_email: 'mail', crm_meeting: 'calendar', crm_note: 'file-text', ticket: 'square-check', project: 'folder', note: 'file-text', email: 'mail', person: 'user', post: 'image', radar: 'radar' };
 
 // Il testo con la parola cercata evidenziata (nodi, niente HTML).
 function highlight(text, q) {
@@ -23,6 +23,11 @@ function highlight(text, q) {
 }
 
 async function openResult(type, it) {
+  if (type === 'subject') { location.hash = `#/crm/scheda/${it.id}`; return; }
+  if (type === 'contact') { location.hash = `#/crm/contatti/${it.id}`; return; }
+  // email, incontri e note del CRM: la scheda collegata, sulla tab giusta (ALM2-183)
+  const TAB = { crm_email: 'email', crm_meeting: 'incontri', crm_note: 'note' };
+  if (TAB[type]) { if (it.to) location.hash = `#/crm/${it.to}/${it.to_id}/${TAB[type]}`; return; }
   if (type === 'ticket') return (await import('./tickets.js')).openTicket(it.id, {});
   if (type === 'project') { location.hash = `#/projects/${it.id}`; return; }
   if (type === 'note') {
@@ -38,7 +43,7 @@ async function openResult(type, it) {
 export function searchView(view, params) {
   let q = (params.get('q') || '').trim();
   let seq = 0;
-  const input = h('input.input.search-big', { type: 'search', value: q, placeholder: 'Cerca ticket, progetti, note, email, persone, opportunità…', autofocus: true, 'aria-label': 'Cerca' });
+  const input = h('input.input.search-big', { type: 'search', value: q, placeholder: 'Cerca aziende, contatti, email, incontri, note, progetti, ticket…', autofocus: true, 'aria-label': 'Cerca' });
   const results = h('div.search-results');
   fill(view, h('div.search-page',
     h('div.page-head', h('h1', 'Cerca')),
@@ -49,7 +54,7 @@ export function searchView(view, params) {
   async function run() {
     const mine = ++seq;
     if (q.length < 2) {
-      fill(results, h('p.muted.search-hint', 'Scrivi almeno 2 lettere. Cerca nei ticket, nei progetti, nelle note, nelle email dei progetti, tra le persone, nei post e nelle opportunità del Radar.'));
+      fill(results, h('p.muted.search-hint', 'Scrivi almeno 2 lettere. Cerca tra aziende e contatti del CRM, nelle loro email, negli incontri e nelle note, nei ticket, nei progetti, tra le persone, nei post e nelle opportunità del Radar.'));
       return;
     }
     fill(results, loading());
