@@ -216,19 +216,20 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
     let see = seeSql(req, 's', params);
     // ALM2-89: visto da un'area (Alma Energy) i numeri contano solo le anagrafiche di quell'area
     if (req.query.asa) { params.push(String(req.query.asa).split(',').filter(Boolean)); see = `(${see}) AND s.asa && $${params.length}::text[]`; }
-    const [asa, { rows: counts }, { rows: stages }, functions, commerciale] = await Promise.all([
+    const [asa, { rows: counts }, { rows: stages }, functions, commerciale, { rows: [tot] }] = await Promise.all([
       allAsa(),
       db.query(`SELECT r AS role, COUNT(*)::int AS n FROM crm_subjects s, unnest(s.roles) r WHERE s.merged_into IS NULL AND ${see} GROUP BY r`, params),
       db.query(`SELECT s.lead_stage AS stage, COUNT(*)::int AS n FROM crm_subjects s WHERE s.merged_into IS NULL AND 'lead' = ANY(s.roles) AND ${see} GROUP BY s.lead_stage`, params),
       functionNames(),
       loadSettings(db),
+      db.query(`SELECT COUNT(*)::int AS n FROM crm_subjects s WHERE s.merged_into IS NULL AND ${see}`, params), // ALM2-177: il numero sul tab «Tutte»
     ]);
     res.json({
       admin: req.crm.admin, myAsa: req.crm.asas, asa, functions,
       gare: req.crm.admin || (commerciale.radar.gare_users || []).includes(req.user.id), // coda «Proposte dal radar»
       keyRhythm: commerciale.rules.key_rhythm_days,
       mine: (await db.query('SELECT COUNT(*)::int AS n FROM crm_subjects WHERE owner_id = $1 AND merged_into IS NULL', [req.user.id])).rows[0].n,
-      counts: Object.fromEntries(counts.map(r => [r.role, r.n])),
+      counts: Object.fromEntries(counts.map(r => [r.role, r.n])), total: tot.n,
       stages: Object.fromEntries(stages.map(r => [r.stage, r.n])),
       meta: { roles: ROLES, kinds: KINDS, status: STATUS, leadStages: LEAD_STAGES, priorities: PRIORITIES, origins: ORIGINS, lostReasons: LOST_REASONS,
         segments: SEGMENTS, supplierCategories: SUPPLIER_CATEGORIES, supplierSubcategories: (SUBCAT.state.loaded ? SUBCAT.state : await SUBCAT.refresh(db)).map, noteKinds: NOTE_KINDS, contactStatus: CONTACT_STATUS, legalBasis: LEGAL_BASIS,
