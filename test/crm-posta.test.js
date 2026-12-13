@@ -466,3 +466,28 @@ test('ALM2-68: email nuova con HTML ripulito, Ccn e firma; bozza da email ricevu
   assert.match(r.body.text, /^Ciao Luca,/);
   assert.equal((await D('POST', '/api/crm/posta/nuova/bozza', { a: [], indicazioni: '' })).status, 400);
 });
+
+test('ALM2-182: progetto da un\'email collegata al CRM da un collega, che non è nella mia casella', async () => {
+  const { rows: [e] } = await db.query(
+    `INSERT INTO crm_emails (internet_message_id, subject, from_name, from_address, to_list, cc_list, sent_at, body_text)
+     VALUES ('<solo-collega-182@fake>', 'Ampliamento magazzino Ortona', 'Paola Neri', 'p.neri@logisticaneri.it', $1, '[]', now(), $2) RETURNING id`,
+    [JSON.stringify([{ name: 'Marco Bianchi', address: 'marco.bianchi@almacis.it' }]), 'Buongiorno, vi chiediamo un\'offerta per gli impianti del nuovo magazzino entro fine gennaio.\nPaola Neri\nResponsabile tecnico']);
+  await db.query("INSERT INTO crm_email_attachments (email_id, name, content_type, size, data) VALUES ($1, 'Pianta.pdf', 'application/pdf', 3, '\\x010203')", [e.id]);
+  const r = await D('POST', '/api/crm/posta/proposta', { internet_message_id: '<solo-collega-182@fake>' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.conversation_id, `crm:${e.id}`);
+  assert.equal(r.body.messages.length, 1);
+  assert.deepEqual(r.body.attachments, ['Pianta.pdf']);
+  assert.ok(r.body.people.some(p => p.email === 'p.neri@logisticaneri.it' && p.role === 'ha scritto'));
+  const c = await D('POST', '/api/crm/posta/crea', { conversation_id: r.body.conversation_id, message_id: r.body.message_id, fields: r.body.fields, company: { new: { name: 'Logistica Neri', domain: 'logisticaneri.it' } }, people: r.body.people.map(p => ({ ...p, on: true })) });
+  assert.equal(c.status, 201, JSON.stringify(c.body));
+  const l = await D('GET', `/api/crm/lancio/proposta?signal=${c.body.signal_id}`);
+  const out = await D('POST', '/api/crm/lancio', { signal_id: c.body.signal_id, owner_id: l.body.owner_id, member_ids: l.body.team.filter(t => t.on).map(t => t.user_id), phases: l.body.phases, goal: l.body.goal, name: l.body.name });
+  assert.equal(out.status, 201, JSON.stringify(out.body));
+  assert.equal(out.body.mail.copied, 1, JSON.stringify(out.body.mail));
+  const emails = await D('GET', `/api/projects/${out.body.project_id}/emails`);
+  assert.equal(emails.body[0].subject, 'Ampliamento magazzino Ortona');
+  assert.equal(emails.body[0].attachment_count, 1);
+  const missing = await D('POST', '/api/crm/posta/proposta', { internet_message_id: '<non-esiste@fake>' });
+  assert.equal(missing.status, 404);
+});

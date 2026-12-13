@@ -552,20 +552,52 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
     const [{ rows }, settings] = await Promise.all([db.query('SELECT key, label FROM crm_asa ORDER BY sort, label'), loadSettings(db)]);
     return rows.map(a => ({ ...a, keywords: settings.profiles[a.key]?.keywords || [], works: settings.profiles[a.key]?.works || [] }));
   }
+  // ALM2-182: un'email salvata nel CRM (crm_emails) come messaggio della proposta. Chi crea il progetto può non
+  // averla nella sua casella (l'ha ricevuta e collegata un collega): id e conversazione diventano «crm:<id>».
+  async function storedEmail(imid) {
+    const { rows: [e] } = await db.query(
+      `SELECT e.*, (SELECT count(*)::int FROM crm_email_attachments a WHERE a.email_id = e.id) AS n_att FROM crm_emails e WHERE e.internet_message_id = $1`, [imid]);
+    if (!e) return null;
+    const who = x => ({ name: x?.name || '', address: String(x?.address || '').toLowerCase() });
+    return {
+      id: `crm:${e.id}`, conversation_id: `crm:${e.id}`, internet_message_id: e.internet_message_id, subject: e.subject || '(senza oggetto)',
+      from: who({ name: e.from_name, address: e.from_address }), to: (e.to_list || []).map(who), cc: (e.cc_list || []).map(who),
+      date: e.sent_at ? new Date(e.sent_at).toISOString() : null, preview: String(e.body_text || '').replace(/\s+/g, ' ').slice(0, 240),
+      body: String(e.body_text || ''), has_attachments: false, n_att: e.n_att, web_link: e.web_link || null, folder_id: null, crm_email_id: e.id,
+    };
+  }
+  // la copia del CRM entra nel progetto, con gli allegati
+  async function copyStoredToProject(projectId, crmEmailId, assignedBy) {
+    return db.tx(async q => {
+      const { rows } = await q.query(
+        `INSERT INTO project_emails (project_id, internet_message_id, subject, from_name, from_address, to_list, cc_list, sent_at, body_text, assigned_by, outlook_id, web_link, auto_added)
+         SELECT $1, internet_message_id, subject, from_name, from_address, to_list, cc_list, sent_at, body_text, $3, outlook_id, web_link, false FROM crm_emails WHERE id = $2
+         ON CONFLICT (project_id, internet_message_id) DO NOTHING RETURNING id`, [projectId, crmEmailId, assignedBy]);
+      if (!rows[0]) return false;
+      await q.query(`INSERT INTO project_email_attachments (email_id, name, content_type, size, data)
+                     SELECT $1, name, content_type, size, data FROM crm_email_attachments WHERE email_id = $2`, [rows[0].id, crmEmailId]);
+      return true;
+    });
+  }
+
   app.post('/api/crm/posta/proposta', async (req, res) => {
     const uid = req.user.id;
     const t = await token(uid);
     // dalla scheda di un contatto o di un'azienda arriva l'id internet dell'email: la si cerca nella propria casella
     let id = req.body?.message_id ? v.text(req.body.message_id, 'email', { max: 500, required: true }) : null;
+    let stored = null; // ALM2-182: email collegata al CRM da un collega, non nella mia casella → si legge la copia del CRM
     if (!id && req.body?.internet_message_id) {
       const imid = v.text(req.body.internet_message_id, 'email', { max: 1000, required: true });
-      const found = await mail(t, 'GET', `/me/messages?$filter=${encodeURIComponent(`internetMessageId eq '${q1(imid)}'`)}&$select=id&$top=1`);
+      const found = await mail(t, 'GET', `/me/messages?$filter=${encodeURIComponent(`internetMessageId eq '${q1(imid)}'`)}&$select=id&$top=1`).catch(() => ({ value: [] }));
       id = (found.value || [])[0]?.id || null;
-      if (!id) throw new HttpError(404, 'Questa email non è nella tua casella: la può trasformare in progetto chi l\'ha ricevuta');
+      if (!id) {
+        stored = await storedEmail(imid);
+        if (!stored) throw new HttpError(404, 'Non trovo questa email né nella tua casella né nel CRM');
+      }
     }
-    if (!id) throw new HttpError(400, 'Scegli un\'email');
-    const first = P.normMsg(await mail(t, 'GET', `/me/messages/${encodeURIComponent(id)}?$select=${FULL}`, { headers: TEXT }));
-    const msgs = first.conversation_id ? await conversation(t, first.conversation_id) : [first];
+    if (!id && !stored) throw new HttpError(400, 'Scegli un\'email');
+    const first = stored || P.normMsg(await mail(t, 'GET', `/me/messages/${encodeURIComponent(id)}?$select=${FULL}`, { headers: TEXT }));
+    const msgs = stored ? [stored] : first.conversation_id ? await conversation(t, first.conversation_id) : [first];
     if (!msgs.some(m => m.id === first.id)) msgs.push(first);
     const { rows: [thread] } = await db.query('SELECT signal_id, project_id FROM crm_mail_threads WHERE conversation_id = $1 ORDER BY project_id NULLS LAST LIMIT 1', [first.conversation_id]);
     if (thread) return res.json({ already: thread.project_id ? { project_id: thread.project_id } : { signal_id: thread.signal_id } });
@@ -627,6 +659,7 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
       }
     }
     const atts = [];
+    if (stored?.n_att) atts.push(...(await db.query('SELECT name FROM crm_email_attachments WHERE email_id = $1 ORDER BY id', [stored.crm_email_id])).rows.map(r => r.name));
     for (const m of msgs.filter(x => x.has_attachments)) {
       const l = await mail(t, 'GET', `/me/messages/${encodeURIComponent(m.id)}/attachments?$select=id,name,size,isInline`).catch(() => ({ value: [] }));
       for (const a of l.value || []) if (!a.isInline) atts.push(a.name);
@@ -769,6 +802,7 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
       for (const th of threads) {
         let pendingNew = 0;
         if (!force && th.checked_at && Date.now() - new Date(th.checked_at).getTime() < STALE) continue;
+        if (String(th.conversation_id).startsWith('crm:')) continue; // ALM2-182: dalla copia del CRM, nessuna conversazione da seguire
         let t;
         try { t = await token(th.owner_id); } catch { continue; }
         try {
@@ -1172,8 +1206,10 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
       // ALM2-67: le email sono della casella del proprietario. Se lancia lui entrano quelle che ha scelto nella proposta;
       // se lancia un collega (dal Radar) aspettano tutte il sì del proprietario in «Da approvare».
       const own = userId === th.owner_id;
+      const fromCrm = /^crm:(\d+)$/.exec(th.conversation_id); // ALM2-182: email presa dalla copia del CRM, non dalla casella
+      if (fromCrm && await copyStoredToProject(projectId, Number(fromCrm[1]), th.owner_id)) copied++;
       const t = await token(th.owner_id);
-      const msgs = await conversation(t, th.conversation_id);
+      const msgs = fromCrm ? [] : await conversation(t, th.conversation_id);
       const skip = new Set(concept.skip_ids || []);
       for (const m of msgs) {
         if (skip.has(m.id)) { await queue(projectId, th.owner_id, m, 'risposta', 'tolta da te alla creazione', 'scartata'); continue; }
@@ -1338,6 +1374,7 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
         'SELECT t.*, o.title FROM energy_mail_threads t JOIN energy_opportunities o ON o.id = t.opportunity_id WHERE t.opportunity_id = $1', [oppId]);
       for (const th of threads) {
         if (!force && th.checked_at && Date.now() - new Date(th.checked_at).getTime() < STALE) continue;
+        if (String(th.conversation_id).startsWith('crm:')) continue; // ALM2-182: dalla copia del CRM, nessuna conversazione da seguire
         let t;
         try { t = await token(th.owner_id); } catch { continue; }
         try {

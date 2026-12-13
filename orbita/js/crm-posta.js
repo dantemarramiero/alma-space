@@ -584,8 +584,11 @@ export async function openProposal(messageId, from = {}) {
 
 // L'ultima email di una persona (da «Persone con cui mi scrivo») → proposta
 export async function proposalFromPerson(email) {
-  const r = await get(`/api/crm/posta?q=${encodeURIComponent(email)}`);
-  const m = r.messages.find(x => x.from.address === email) || r.messages[0];
+  // ALM2-182: anche le email che ho solo mandato io (Inviate), non solo le ricevute; vince la più recente
+  const q = encodeURIComponent(email);
+  const [inb, sent] = await Promise.all([get(`/api/crm/posta?q=${q}`), get(`/api/crm/posta?q=${q}&cartella=inviate`).catch(() => ({ messages: [] }))]);
+  const all = [...inb.messages, ...sent.messages].filter(x => x.from.address === email || (x.to || []).some(t => t.address === email));
+  const m = all.sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')))[0] || inb.messages[0];
   if (!m) return toast('Non trovo email di questa persona nella tua casella', 'err');
   if (m.project) { location.hash = `#/crm/progetto/${m.project.id}`; return; }
   return openProposal(m.id);
