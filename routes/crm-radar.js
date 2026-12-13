@@ -137,7 +137,8 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
         project_id: g.project_id || null, project_owner: g.project_id ? owners.find(o => o.id === g.project_id)?.name || '' : '',
         warm: rel && rel.level ? rel.level : '', warm_us: paths.map(p => p.us && p.us.name).filter(Boolean), warm_why: paths[0] ? `${paths[0].us ? paths[0].us.name : ''} → ${paths[0].contact}` : '' };
     });
-    res.json({ signals, bus: c.myBus, gare: c.gare, highlight: c.settings.scoring.highlight, discardReasons: c.settings.rules.discard_reasons,
+    // ALM2-161: i giorni per decidere (PC-08) danno il «!» sui riquadri delle BU
+    res.json({ signals, bus: c.myBus, gare: c.gare, highlight: c.settings.scoring.highlight, discardReasons: c.settings.rules.discard_reasons, decideDays: Number(c.settings.rules?.signal_decide_days) || 7,
       filtri: (await getSetting(db, filtriKey(req, req.query.scope), [])) || [] });
   });
   // Spostare un'opportunità tra le colonne (trascinandola): Programmata → Finanziata → Progetto approvato

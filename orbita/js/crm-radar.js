@@ -1,7 +1,7 @@
 // Radar commerciale (canvas «Segnale», «Piano d'azione», «Scheda azienda · Piano d'azione», «Proposte dal radar»),
 // con il design v2 del 14/11 (artboard «Segnale», «Piano», «Scheda-tab», «Gare», «Sotto-soglia»): segnale e piano
 // si aprono in un riquadro laterale da 600 px con l'elenco visibile dietro; azioni sempre nel piede fisso.
-import { h, fill, confirmDialog, toast, fmtDate, loading, promptDialog, initials } from './ui.js';
+import { h, fill, confirmDialog, toast, fmtDate, loading, promptDialog, initials, isMobile } from './ui.js';
 import { get, post, del, api } from './api.js';
 import { store } from './store.js';
 import { ic, dots, pill, av, pageTop, title, kpiRow, card, link, sect, listRow, emptyState, toggle, choiceChips, cvModal, scoreRing } from './crm-v2.js';
@@ -9,7 +9,6 @@ import { probabilityBox, pathsBox, firstMoveBox, registraEsito } from './crm-esi
 import { garaBox } from './crm-concorrenza.js';
 import { garaProgettisti } from './crm-progettisti.js';
 import { linksBox, touchBox, touchBadges } from './crm-progetti.js';
-import { regionPicker } from './crm-regioni-pick.js';
 import { newSignalDialog, askBanner, asksBox, filesBox, asksPill, decide, richSummary, editSignalDialog } from './radar-segnala.js';
 const STAGE_LABEL = { programmata: 'Programmata', finanziata: 'Finanziata', progetto: 'Progetto approvato', determina: 'Determina o avviso', vinta_altri: 'Vinta da altri' };
 
@@ -490,20 +489,18 @@ export async function belowTab(box, data) {
     }) : emptyState('radar', r.bus.length ? 'Nessun segnale sotto soglia: il radar non ha scartato niente.' : 'Non sei responsabile di nessuna BU.')));
 }
 
-// «Radar» (canvas v17, approvato da Dante il 22/11/2026): tutto quello che deve ancora uscire, da tutte le fonti.
-// In alto la strada verso la gara (Programmata → Finanziata → Progetto approvato → Gara in arrivo) e la mappa d'Italia;
-// sotto BU, regioni e gli altri filtri, le fonti come pillole, la lavagna a quattro colonne con l'etichetta della fonte
-// su ogni scheda e a destra «Questa settimana». Da qui anche «Opere finanziate» (OpenCUP, per BU) e «Le fonti del Radar».
+// «Radar» (canvas v17 del 22/11/2026, rifatto con ALM2-161 il 13/12/2026): in alto le BU come riquadri colorati, poi
+// ricerca, «Filtri» (finestra a destra) e «I miei filtri»; la lavagna a quattro colonne neutre verso la gara.
+// Sul telefono le BU come pillole, le fasi come quattro pulsanti e le carte con «Scarta» / «Porta avanti».
+// Da qui anche «Opere finanziate» (OpenCUP, per BU) e «Le fonti del Radar» (nella finestra Filtri).
 const COLS = [['programmata', 'Programmata', 'calendar', '#8A8A8A'], ['finanziata', 'Finanziata', 'coins', '#FF8A26'], ['approvato', 'Progetto approvato', 'check', '#1B7A45'], ['arrivo', 'Gara in arrivo', 'flag', '#E5484D']];
-const WARM = [['', 'Chi conosciamo: tutti'], ['forte', 'Ci conoscono: forte'], ['media', 'Ci conoscono: forte o media'], ['qualcuno', 'Ci conosce qualcuno'], ['nessuno', 'Non ci conosce nessuno']];
-const SHOW = [['', 'Mostra: in corsa'], ['altri', 'Anche vinte da altri'], ['scartate', 'Anche scartate'], ['tutte', 'Tutte']];
 const AMOUNTS = [['', 'Importo: tutti'], ['100000', 'Importo: da 100 mila €'], ['1000000', 'Importo: da 1 M€'], ['2000000', 'Importo: oltre 2 M€'], ['5000000', 'Importo: da 5 M€']];
 // Alma Impianti (ALM2-73): i cinque settori della BU, come pillole sopra la lavagna
 const SECTORS = [['depurazione', 'Depurazione', '#0057B8'], ['fotovoltaico', 'Fotovoltaico', '#E0A400'], ['biometano', 'Biometano', '#2E8B57'], ['edilizia', 'Impianti in edilizia', '#7A5AF8'], ['efficientamento', 'Efficientamento', '#FF8A26']];
 const sectorOf = k => SECTORS.find(x => x[0] === k) || [k, k, '#5B6770'];
 const WARM_RANK = { forte: 3, media: 2, debole: 1, '': 0 };
-const FILTER_KEYS = ['q', 'bu', 'kind', 'regions', 'min', 'warm', 'altri', 'scartate', 'col', 'src', 'sector'];
-const emptyFilters = () => ({ q: '', bu: '', kind: '', regions: [], min: '', warm: '', altri: false, scartate: false, col: '', src: '', sector: '' });
+const FILTER_KEYS = ['q', 'bu', 'kind', 'regions', 'min', 'warm', 'altri', 'scartate', 'col', 'src', 'sector', 'entro60', 'nuove', 'fredde'];
+const emptyFilters = () => ({ q: '', bu: '', kind: '', regions: [], min: '', warm: '', altri: false, scartate: false, col: '', src: '', sector: '', entro60: false, nuove: false, fredde: false });
 // i filtri salvati prima del 22/11 avevano una regione sola («region») e la provincia d'Abruzzo («prov»)
 const upgradeFilters = x => { const f = { ...emptyFilters(), ...x }; if (!Array.isArray(f.regions)) f.regions = []; if (x?.region && !f.regions.length) f.regions = [x.region]; delete f.region; delete f.prov; return f; };
 const PER_COL = 12;
@@ -511,8 +508,56 @@ const PER_COL = 12;
 const SRC = { stampa: ['Radar AI', 'stampa e siti degli enti', 'ai'], opencup: ['OpenCUP', 'opere finanziate', 'cup'], ted: ['TED · preinformazione', 'gare annunciate', 'ted'], triennali: ['Programmi triennali', 'opere in programma', 'pt'], infordat: ['Infordat', 'bandi già usciti', 'inf'],
   manuale: ['A mano', 'segnalate da noi', 'man'], anac: ['Vinte da altri', 'ANAC', 'anac'] };
 const srcOf = g => (['manual', 'mano', 'manuale', ''].includes(g.source || '') ? 'manuale' : SRC[g.source] ? g.source : 'manuale');
-// fonti nuove, in arrivo una alla volta (canvas v17 · Le fonti del Radar)
-const SOON = [['via', 'Valutazioni ambientali'], ['gestori', 'Piani dei gestori'], ['bollettini', 'Bollettini regionali']];
+// ALM2-161 (canvas «Radar più semplice», approvato da Dante il 13/12/2026): il colore è solo della BU, tenue;
+// l'arancione resta alle azioni, il rosso alle date vicine o passate, tutto il resto grigio o nero.
+const BU_COLOR = { edilizia: '#3E6A9E', restauro: '#8A5A44', impianti: '#6E5A9E', reti_mp_bp: '#3F7F78', reti_ap: '#5A7F3E', facility: '#9E4F6E',
+  esco: '#7A6E3A', progettazione: '#56677A', energy: '#2E7D99', altri_servizi: '#7A7A7A' };
+export const buColor = k => BU_COLOR[k] || '#7A7A7A';
+const buTint = k => { const n = parseInt(buColor(k).slice(1), 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, .1)`; };
+// i tre filtri veloci (al posto del riquadro «Questa settimana»)
+const QUICK = [['entro60', 'Gara entro 60 giorni'], ['nuove', 'Nuove di stanotte'], ['fredde', 'Grandi, nessuno ci conosce']];
+const AMOUNT_L = { 100000: 'da 100 mila €', 1000000: 'da 1 M€', 2000000: 'oltre 2 M€', 5000000: 'da 5 M€' };
+const WARM_CHIPS = [['', 'Tutti'], ['forte', 'Ci conoscono bene'], ['media', 'Forte o media'], ['qualcuno', 'Ci conosce qualcuno'], ['nessuno', 'Nessuno']];
+// un filtro sui segnali del Radar (skip = la voce di cui si contano le scelte)
+function matchFilters(f, g, skip = '', imp = false) {
+  const q = (f.q || '').trim().toLowerCase();
+  if (q && !`${g.title} ${g.entity || ''} ${g.subject_name || ''} ${g.place || ''}`.toLowerCase().includes(q)) return false;
+  if (imp && g.bu !== 'impianti') return false;
+  if (skip !== 'bu' && f.bu && g.bu !== f.bu) return false;
+  if (skip !== 'sector' && f.sector && g.sector !== f.sector) return false;
+  if (f.kind && g.kind !== f.kind) return false;
+  if (skip !== 'region' && f.regions.length && !f.regions.includes(g.region || '')) return false;
+  if (skip !== 'col' && f.col && g.column !== f.col) return false;
+  if (skip !== 'src' && f.src && srcOf(g) !== f.src) return false;
+  if (f.min && !(g.amount >= Number(f.min))) return false;
+  if (f.warm === 'forte' && g.warm !== 'forte') return false;
+  if (f.warm === 'media' && WARM_RANK[g.warm || ''] < 2) return false;
+  if (f.warm === 'qualcuno' && !g.warm) return false;
+  if (f.warm === 'nessuno' && g.warm) return false;
+  if (!f.altri && g.stage === 'vinta_altri') return false;
+  if (!f.scartate && (g.status === 'scartato' || g.status === 'gara_scartata')) return false;
+  if (f.entro60) { const w = whenOf(g); const d = w ? daysTo(w) : -1; if (!(d >= 0 && d <= 60)) return false; }
+  if (f.nuove && !isNew(g)) return false;
+  if (f.fredde && (g.warm || !(g.amount >= 1e6))) return false;
+  return true;
+}
+// i filtri scelti (BU, settore e ricerca a parte), ognuno con cosa togliere
+function activeFilters(f) {
+  const col = COLS.find(([k]) => k === f.col);
+  return [
+    ...QUICK.filter(([k]) => f[k]).map(([k, label]) => ({ label, clear: { [k]: false } })),
+    ...f.regions.map(x => ({ label: x, clear: { regions: f.regions.filter(y => y !== x) } })),
+    f.min ? { label: `Importo ${AMOUNT_L[f.min] || `da ${eur(f.min)}`}`, clear: { min: '' } } : null,
+    f.warm ? { label: WARM_CHIPS.find(([k]) => k === f.warm)?.[1] || f.warm, clear: { warm: '' } } : null,
+    f.kind ? { label: KIND_SHORT[f.kind] || f.kind, clear: { kind: '' } } : null,
+    f.src ? { label: `Fonte: ${SRC[f.src]?.[0] || f.src}`, clear: { src: '' } } : null,
+    col ? { label: `Solo «${col[1]}»`, clear: { col: '' } } : null,
+    f.altri ? { label: 'Anche vinte da altri', clear: { altri: false } } : null,
+    f.scartate ? { label: 'Anche scartate', clear: { scartate: false } } : null,
+  ].filter(Boolean);
+}
+// «Togli i filtri»: restano la BU, il settore e la ricerca
+const clearedFilters = f => ({ ...emptyFilters(), q: f.q, bu: f.bu, sector: f.sector });
 const SRC_INFO = [
   ['stampa', 'Radar AI', 'Stampa nazionale e locale, siti degli enti: programmi, delibere, determine (anche il secondo giro «Prima del bando»)', 'tutte', 'ogni notte'],
   ['opencup', 'OpenCUP', 'Opere pubbliche finanziate con il CUP, nei tipi di lavoro e nelle zone di ogni BU', 'finanziata', 'ogni mese'],
@@ -528,16 +573,12 @@ const SRC_INFO = [
 export const TILES = { 'Valle d\'Aosta': [0, 0, 'VdA'], Piemonte: [1, 0, 'Pie'], Lombardia: [2, 0, 'Lom'], 'Trentino-Alto Adige': [3, 0, 'TAA'], Veneto: [4, 0, 'Ven'], 'Friuli-Venezia Giulia': [5, 0, 'FVG'],
   Liguria: [1, 1, 'Lig'], 'Emilia-Romagna': [3, 1, 'EmR'], Toscana: [2, 2, 'Tos'], Umbria: [3, 2, 'Umb'], Marche: [4, 2, 'Mar'], Lazio: [3, 3, 'Laz'], Abruzzo: [4, 3, 'Abr'],
   Molise: [5, 3, 'Mol'], Campania: [4, 4, 'Cam'], Puglia: [5, 4, 'Pug'], Basilicata: [5, 5, 'Bas'], Calabria: [5, 6, 'Cal'], Sicilia: [4, 7, 'Sic'], Sardegna: [1, 5, 'Sar'] };
-const TINTS = ['#5A6B7A', '#7A5A6B', '#6B7A5A', '#C25E0E', '#4B6B8A', '#5A7A6B', '#7A6B5A', '#6B5A7A'];
-const tintOf = s => TINTS[[...String(s || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 const entInitials = s => String(s || '?').split(/\s+/).filter(x => x.length > 2 && !/^(del|della|dei|delle|degli|di|spa|srl)$/i.test(x)).map(x => x[0]).join('').slice(0, 2).toUpperCase() || '?';
-const PROGRESS = { '': 15, programmata: 20, finanziata: 50, progetto: 75, determina: 90 };
 const isNew = g => Date.now() - new Date(g.created_at).getTime() < 24 * 36e5;
 const scoreDial = v => {
   const n = Math.max(0, Math.min(100, Number(v) || 0));
   return h('span.rk-dial', { class: n >= 70 ? 'hi' : n >= 50 ? 'mid' : '', style: { '--p': String(n) }, title: 'Punteggio di Alma: quanto conviene (0–100)', role: 'img', 'aria-label': `Punteggio ${n} su 100` }, h('span', String(n)));
 };
-const MON = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
 const whenOf = g => g.deadline || g.expected_on || null;
 let radarState = null;
 let impiantiState = null; // il Radar di Alma Impianti ricorda i suoi filtri a parte
@@ -580,167 +621,230 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
   let r = await load();
   if (!st.f) { const def = (r.filtri || []).find(x => x.predefinito); st.f = upgradeFilters(def ? def.filtri : {}); if (st.f.altri || st.f.scartate) r = await load(); }
   const f = st.f;
-  const passes = (g, skip = '') => {
-    const q = f.q.trim().toLowerCase();
-    if (q && !`${g.title} ${g.entity || ''} ${g.subject_name || ''} ${g.place || ''}`.toLowerCase().includes(q)) return false;
-    if (imp && g.bu !== 'impianti') return false;
-    if (f.bu && g.bu !== f.bu) return false;
-    if (skip !== 'sector' && f.sector && g.sector !== f.sector) return false;
-    if (f.kind && g.kind !== f.kind) return false;
-    if (skip !== 'region' && f.regions.length && !f.regions.includes(g.region || '')) return false;
-    if (skip !== 'col' && f.col && g.column !== f.col) return false;
-    if (skip !== 'src' && f.src && srcOf(g) !== f.src) return false;
-    if (f.min && !(g.amount >= Number(f.min))) return false;
-    if (f.warm === 'forte' && g.warm !== 'forte') return false;
-    if (f.warm === 'media' && WARM_RANK[g.warm] < 2) return false;
-    if (f.warm === 'qualcuno' && !g.warm) return false;
-    if (f.warm === 'nessuno' && g.warm) return false;
-    return true;
+  const passes = (g, skip = '') => matchFilters(f, g, skip, imp);
+  const decideDays = r.decideDays || 7;
+  const toDecide = g => g.status === 'nuovo' && !g.to_gare;
+  const ageDays = g => Math.floor((Date.now() - new Date(g.created_at).getTime()) / 864e5);
+  const isLate = g => toDecide(g) && ageDays(g) >= decideDays;
+  const phone = isMobile();
+  const refresh = () => { st.more = {}; draw(); };
+  // «Vinte da altri» e «Scartate» si caricano dal server: se cambiano si ricarica la pagina
+  const apply = (changes = {}) => {
+    const reload = ('altri' in changes && Boolean(changes.altri) !== Boolean(f.altri)) || ('scartate' in changes && Boolean(changes.scartate) !== Boolean(f.scartate));
+    Object.assign(f, changes); st.more = {};
+    if (reload) again(); else draw();
   };
-  const opts = (list, all) => [['', all], ...list];
-  const bus = [...new Set(r.signals.map(g => g.bu).filter(Boolean))].sort((a, b) => asaName(a).localeCompare(asaName(b), 'it')).map(b => [b, `BU: ${asaName(b)}`]);
-  const kinds = [...new Set(r.signals.map(g => g.kind).filter(Boolean))].map(k => [k, `Tipo: ${KIND_SHORT[k] || k}`]);
-  const sel = (key, list, label, cls = '') => {
-    const s = select(list, f[key], { 'aria-label': label, class: [f[key] ? 'on' : '', cls].join(' ') });
-    s.addEventListener('change', () => { f[key] = s.value; s.classList.toggle('on', Boolean(s.value)); st.more = {}; draw(); });
-    return s;
-  };
+
   const search = h('input.input', { type: 'search', placeholder: 'Cerca ente, opera, luogo…', value: f.q, 'aria-label': 'Cerca' });
   search.addEventListener('input', () => { f.q = search.value; draw(); });
-  const showSel = () => {
-    const cur = f.altri && f.scartate ? 'tutte' : f.altri ? 'altri' : f.scartate ? 'scartate' : '';
-    const s = select(SHOW, cur, { 'aria-label': 'Quali mostrare', class: cur ? 'on' : '' });
-    s.addEventListener('change', () => { f.altri = ['altri', 'tutte'].includes(s.value); f.scartate = ['scartate', 'tutte'].includes(s.value); again(); });
-    return s;
+
+  // ── le BU in alto (tavola A): un riquadro per BU con il suo colore; pieno = scelta ──────────────
+  const buBox = h(phone ? 'nav.rk-bup' : 'section.rk-bus', { 'aria-label': 'Business unit' });
+  const buKeys = () => { const present = new Set(r.signals.map(g => g.bu).filter(Boolean)); return [...(data.asa || []).map(a => a.key).filter(k => present.has(k)), ...[...present].filter(k => !(data.asa || []).some(a => a.key === k))]; };
+  const drawBus = () => {
+    if (imp) return;
+    const base = r.signals.filter(g => passes(g, 'bu'));
+    const one = (k, label, list, all) => {
+      const on = (f.bu || '') === k;
+      const todo = list.filter(toDecide).length;
+      const late = Boolean(k) && all.some(isLate); // il «!» solo sulle BU, non su «Tutte»
+      const style = k ? { '--bu': buColor(k) } : {};
+      const click = () => apply({ bu: k });
+      if (phone) return h('button.rk-bu-p', { type: 'button', class: [on ? 'on' : '', k ? '' : 'all'].join(' '), 'aria-pressed': String(on), style, on: { click } }, h('i'), k ? label : 'Tutte', h('em', String(list.length)));
+      return h('button.rk-bu-t', { type: 'button', class: [on ? 'on' : '', k ? '' : 'all'].join(' '), 'aria-pressed': String(on), style, on: { click },
+        title: late ? `In ${label} ci sono segnalazioni ferme da più di ${decideDays} giorni` : `${label}: ${list.length} opportunità` },
+      h('span.rk-bu-l', h('i'), h('span.rk-bu-n', label), late ? h('i.cv-bang', { 'aria-label': 'ferme da troppo' }, '!') : null),
+      h('b', String(list.length)),
+      h('small', { class: todo ? 'todo' : '' }, todo ? `${todo} da decidere` : 'tutte decise'));
+    };
+    fill(buBox, one('', 'Tutte le BU', base, r.signals), buKeys().map(k => one(k, asaName(k), base.filter(g => g.bu === k), r.signals.filter(g => g.bu === k))));
+    if (phone) buBox.querySelector('.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   };
-  const timeline = h('div.rk-tl');
+  // Alma Impianti: al posto delle BU i cinque settori
   const sectorBox = h('div.rk-srcs.im-sectors', { role: 'group', 'aria-label': 'Settori' });
   const drawSectors = () => {
     if (!imp) return;
     const base = r.signals.filter(g => passes(g, 'sector'));
     const none = base.filter(g => !g.sector).length;
     fill(sectorBox,
-      h('button.rk-sc', { type: 'button', class: !f.sector ? 'on' : '', 'aria-pressed': String(!f.sector), on: { click: () => { f.sector = ''; st.more = {}; draw(); } } }, 'Tutti i settori', h('em', String(base.length))),
+      h('button.rk-sc', { type: 'button', class: !f.sector ? 'on' : '', 'aria-pressed': String(!f.sector), on: { click: () => apply({ sector: '' }) } }, 'Tutti i settori', h('em', String(base.length))),
       SECTORS.map(([k, l, color]) => { const n = base.filter(g => g.sector === k).length; return h('button.rk-sc', { type: 'button', class: [f.sector === k ? 'on' : '', n ? 'rk-live' : 'rk-zero'].join(' '), 'aria-pressed': String(f.sector === k),
-        on: { click: () => { f.sector = f.sector === k ? '' : k; st.more = {}; draw(); } } }, h('i', { style: { background: color } }), l, h('em', String(n))); }),
+        on: { click: () => apply({ sector: f.sector === k ? '' : k }) } }, h('i', { style: { background: color } }), l, h('em', String(n))); }),
       none ? h('span.rk-sc.soon', { title: 'Opportunità della BU senza un settore riconosciuto' }, 'Senza settore', h('em', String(none))) : null);
   };
-  const favs = h('div.rk-favs');
-  const map = h('div.rk-it');
-  const regionBox = h('span');
-  const sources = h('div.rk-srcs');
-  const body = h('div');
-  const side = h('aside.rk-side');
-  const viewChips = choiceChips([['kanban', 'Lavagna'], ['elenco', 'Elenco']], st.view, { label: 'Vista', onChange: k => { st.view = k; draw(); } });
 
+  // ── i filtri scelti come pillole con la ×, e il pulsante «Filtri» con quanti sono ─────────────
+  const active = () => activeFilters(f);
+  const filtriBtn = h('button.rk-filtri', { type: 'button', on: { click: () => filtersDrawer() } });
+  const chipsBox = h('span.rk-chips');
+  const drawChips = () => {
+    const list = active();
+    fill(filtriBtn, ic('sliders-horizontal', 16), 'Filtri', list.length ? h('em', String(list.length)) : null);
+    filtriBtn.setAttribute('aria-label', list.length ? `Filtri: ${list.length} scelti` : 'Filtri');
+    if (phone) { fill(chipsBox, list.length ? list.map(c => c.label).join(' · ') : 'Nessun filtro'); return; }
+    fill(chipsBox, list.map(c => h('span.rk-chip', c.label, h('button', { type: 'button', 'aria-label': `Togli «${c.label}»`, on: { click: () => apply(c.clear) } }, ic('x', 12)))),
+      list.length ? h('button.rk-clear', { type: 'button', on: { click: () => apply(clearedFilters(f)) } }, 'Togli i filtri') : null);
+  };
+
+  // ── «I miei filtri» a tendina: applica, puntina = il Radar si apre così, × = togli ──────────────
   const saveFavs = async list => { const out = await api('PUT', `/api/crm/radar/filtri${imp ? '?scope=impianti' : ''}`, { filtri: list }); r.filtri = out.filtri; drawFavs(); };
   const same = a => FILTER_KEYS.every(k => JSON.stringify(a[k] ?? '') === JSON.stringify(f[k] ?? ''));
-  const drawFavs = () => fill(favs,
-    h('span.rk-favs-l', 'I miei filtri'),
-    (r.filtri || []).map((x, i) => h('span.rk-fav', { class: same(upgradeFilters(x.filtri)) ? 'on' : '' },
-      h('button', { type: 'button', title: 'Applica', on: { click: () => { st.f = upgradeFilters(x.filtri); st.more = {}; again(); } } }, x.predefinito ? ic('star', 12) : null, x.nome),
-      h('button.rk-fav-star', { type: 'button', class: x.predefinito ? 'on' : '', title: x.predefinito ? 'Il radar si apre già così: tocca per toglierlo' : 'Apri il radar con questo filtro', 'aria-label': 'Predefinito',
-        on: { click: () => saveFavs(r.filtri.map((y, j) => ({ ...y, predefinito: j === i ? !y.predefinito : false }))) } }, ic('pin', 12)),
-      h('button.rk-fav-x', { type: 'button', title: 'Togli', 'aria-label': `Togli ${x.nome}`, on: { click: () => saveFavs(r.filtri.filter((_, j) => j !== i)) } }, ic('x', 12)))),
-    h('button.rk-fav-add', { type: 'button', on: { click: async () => {
-      const nome = await promptDialog('Salva questi filtri', { label: 'Nome del filtro', ok: 'Salva' });
-      if (nome && nome.trim()) { await saveFavs([...(r.filtri || []), { nome: nome.trim(), filtri: { ...f }, predefinito: false }]); toast('Filtro salvato'); }
-    } } }, '+ Salva questi filtri'),
-    FILTER_KEYS.some(k => (Array.isArray(f[k]) ? f[k].length : f[k]) && k !== 'altri') ? h('button.rk-fav-add', { type: 'button', on: { click: () => { st.f = emptyFilters(); st.more = {}; again(); } } }, 'Togli i filtri') : null);
+  const saveAs = async filtri => {
+    const nome = await promptDialog('Salva tra «I miei filtri»', { label: 'Nome del filtro', ok: 'Salva' });
+    if (nome && nome.trim()) { await saveFavs([...(r.filtri || []), { nome: nome.trim(), filtri: { ...filtri }, predefinito: false }]); toast('Filtro salvato: lo trovi in «I miei filtri»'); }
+  };
+  const favMenu = h('div.rk-favmenu', { role: 'menu', hidden: true });
+  const favBtn = h('button.rk-favbtn', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, ic('star', 15), 'I miei filtri', ic('chevron-down', 12));
+  const favWrap = h('div.rk-favdd', favBtn, favMenu);
+  const outside = e => { if (!favWrap.contains(e.target)) closeFav(); };
+  function closeFav() { favMenu.hidden = true; favBtn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside); }
+  favBtn.addEventListener('click', () => { if (!favMenu.hidden) return closeFav(); drawFavs(); favMenu.hidden = false; favBtn.setAttribute('aria-expanded', 'true'); setTimeout(() => document.addEventListener('click', outside)); });
+  function drawFavs() {
+    fill(favMenu,
+      (r.filtri || []).length ? (r.filtri || []).map((x, i) => h('div.rk-favrow', { class: same(upgradeFilters(x.filtri)) ? 'on' : '' },
+        h('button.rk-fav-go', { type: 'button', role: 'menuitem', on: { click: () => { closeFav(); st.f = upgradeFilters(x.filtri); st.more = {}; again(); } } }, x.nome),
+        h('button.rk-fav-pin', { type: 'button', class: x.predefinito ? 'on' : '', title: x.predefinito ? 'Il Radar si apre già così: tocca per toglierlo' : 'Apri il Radar con questo filtro', 'aria-label': 'Apri il Radar così',
+          on: { click: () => saveFavs(r.filtri.map((y, j) => ({ ...y, predefinito: j === i ? !y.predefinito : false }))) } }, ic('pin', 13)),
+        h('button.rk-fav-x', { type: 'button', title: 'Togli', 'aria-label': `Togli ${x.nome}`, on: { click: () => saveFavs(r.filtri.filter((_, j) => j !== i)) } }, ic('x', 13))))
+        : h('p.rk-fav-none', 'Nessun filtro salvato. Scegli BU e filtri, poi salvali qui.'),
+      h('button.rk-fav-add', { type: 'button', on: { click: () => { closeFav(); saveAs(f); } } }, ic('plus', 13), 'Salva questi filtri'),
+      h('p.rk-fav-none', 'Con la puntina il Radar si apre già così.'));
+  }
 
-  // la strada verso la gara: quante opportunità e quanto valgono per fase (clic = solo quella fase)
-  const drawTimeline = () => {
-    const base = r.signals.filter(g => passes(g, 'col'));
-    fill(timeline, COLS.map(([k, label, , color]) => {
-      const list = base.filter(g => g.column === k);
-      const sum = list.reduce((s, g) => s + (g.amount || 0), 0);
-      return h('button.rk-st', { type: 'button', class: f.col === k ? 'sel' : '', 'aria-pressed': String(f.col === k), title: f.col === k ? 'Togli il filtro' : `Solo «${label}»`,
-        on: { click: () => { f.col = f.col === k ? '' : k; st.more = {}; draw(); } } },
-        h('span.rk-st-dot', { style: { background: color } }), h('b', String(list.length)), h('span.rk-st-l', label), h('small', sum ? eur(sum) : '—'));
-    }));
-  };
-  // mappa d'Italia a tessere: più arancio = più opportunità; clic = regione sì/no
-  const drawMap = () => {
-    const base = r.signals.filter(g => passes(g, 'region'));
-    const counts = {};
-    for (const g of base) if (g.region) counts[g.region] = (counts[g.region] || 0) + 1;
-    const max = Math.max(1, ...Object.values(counts));
-    const other = base.filter(g => !g.region || !TILES[g.region]).length;
-    fill(map, h('span.rk-k', 'Dove sono · Italia'),
-      h('div.rk-it-grid', Object.entries(TILES).map(([name, [c, row, s]]) => {
-        const n = counts[name] || 0;
-        const lvl = !n ? '' : n / max > 0.66 ? 'h3' : n / max > 0.33 ? 'h2' : 'h1';
-        return h('button.rk-tile', { type: 'button', class: [lvl, f.regions.includes(name) ? 'sel' : ''].join(' '), style: { gridColumn: String(c + 1), gridRow: String(row + 1) },
-          title: `${name}: ${n} ${n === 1 ? 'opportunità' : 'opportunità'}${f.regions.includes(name) ? ' · tocca per toglierla' : ''}`,
-          on: { click: () => { f.regions = f.regions.includes(name) ? f.regions.filter(x => x !== name) : [...f.regions, name]; st.more = {}; draw(); } } }, s);
-      })),
-      h('small.rk-it-note', other ? `${other} senza regione o fuori Italia` : 'Più arancio = più opportunità'));
-    const regCounts = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([region, n]) => ({ region, n }));
-    fill(regionBox, regionPicker({ counts: regCounts, selected: f.regions, unit: 'opportunità', none: 'Regioni: tutte', onChange: v => { f.regions = v || []; st.more = {}; draw(); } }));
-  };
-  // le fonti come pillole: quante opportunità porta ognuna; le nuove in grigio «in arrivo»
-  const drawSources = () => {
-    const base = r.signals.filter(g => passes(g, 'src'));
-    const keys = Object.keys(SRC).filter(k => k !== 'anac' || f.altri);
-    fill(sources,
-      h('button.rk-sc', { type: 'button', class: !f.src ? 'on' : '', on: { click: () => { f.src = ''; draw(); } } }, 'Tutte le fonti', h('em', String(base.length))),
-      keys.map(k => { const n = base.filter(g => srcOf(g) === k).length; return h('button.rk-sc', { type: 'button', class: [f.src === k ? 'on' : '', n ? 'rk-live' : 'rk-zero'].join(' '), on: { click: () => { f.src = f.src === k ? '' : k; draw(); } } }, h('i'), SRC[k][0], h('em', String(n))); }),
-      SOON.map(([, l]) => h('span.rk-sc.soon', { title: 'Fonte nuova: arriva con le prossime fasi' }, h('i'), l, h('em', 'in arrivo'))),
-      h('button.rk-sc.info', { type: 'button', on: { click: () => sourcesDialog(r.signals) } }, ic('info', 13), 'Le fonti del Radar'));
-  };
+  // ── la finestra «Filtri» (tavola B): si sceglie, il numero si aggiorna, «Mostra» applica ─────────
+  function filtersDrawer() {
+    const d = JSON.parse(JSON.stringify(f));
+    const content = h('div.rk-fd');
+    const go = h('button.btn.btn-primary', { type: 'button' });
+    const chip = (label, on, click) => h('button.rk-fc', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(Boolean(on)), on: { click: () => { click(); paint(); } } }, label);
+    const sec = (title, ...kids) => h('section.rk-fd-s', h('h3', title), ...kids);
+    const row = (...kids) => h('div.rk-fd-chips', ...kids);
+    const paint = () => {
+      const base = skip => r.signals.filter(g => matchFilters(d, g, skip, imp));
+      const regs = {};
+      for (const g of base('region')) if (g.region) regs[g.region] = (regs[g.region] || 0) + 1;
+      const max = Math.max(1, ...Object.values(regs));
+      const srcBase = base('src');
+      const kinds = [...new Set(r.signals.map(g => g.kind).filter(Boolean))];
+      const toggleRegion = name => { d.regions = d.regions.includes(name) ? d.regions.filter(x => x !== name) : [...d.regions, name]; };
+      fill(content,
+        sec('Veloci', row(QUICK.map(([k, l]) => chip(l, d[k], () => { d[k] = !d[k]; })))),
+        sec('Dove', h('div.rk-fd-where',
+          h('div.rk-fd-map', Object.entries(TILES).map(([name, [c, rr, s]]) => {
+            const n = regs[name] || 0;
+            return h('button.rk-fd-tile', { type: 'button', class: [!n ? '' : n / max > 0.66 ? 'h3' : n / max > 0.33 ? 'h2' : 'h1', d.regions.includes(name) ? 'sel' : ''].join(' '), style: { gridColumn: String(c + 1), gridRow: String(rr + 1) },
+              title: `${name}: ${n} opportunità`, 'aria-label': `${name}, ${n} opportunità`, on: { click: () => { toggleRegion(name); paint(); } } }, s);
+          })),
+          row(Object.entries(regs).sort((a, b) => b[1] - a[1]).map(([name, n]) => chip(`${name} · ${n}`, d.regions.includes(name), () => toggleRegion(name))),
+            d.regions.filter(x => !regs[x]).map(name => chip(`${name} · 0`, true, () => toggleRegion(name))),
+            chip('Tutte le regioni', !d.regions.length, () => { d.regions = []; })))),
+        sec('Importo', row(AMOUNTS.map(([k, l]) => chip(k ? AMOUNT_L[k] : 'Tutti', String(d.min || '') === k, () => { d.min = k; })))),
+        sec('Chi ci conosce', row(WARM_CHIPS.filter(([k]) => k !== 'media' || d.warm === 'media').map(([k, l]) => chip(l, (d.warm || '') === k, () => { d.warm = k; })))),
+        kinds.length ? sec('Tipo', row(kinds.map(k => chip(KIND_SHORT[k] || k, d.kind === k, () => { d.kind = d.kind === k ? '' : k; })))) : null,
+        sec('Fonte', row(Object.keys(SRC).filter(k => k !== 'anac' || d.altri).map(k => [k, srcBase.filter(g => srcOf(g) === k).length]).filter(([k, n]) => n || d.src === k)
+          .map(([k, n]) => chip(`${SRC[k][0]} · ${n}`, d.src === k, () => { d.src = d.src === k ? '' : k; }))),
+        h('button.rk-fd-info', { type: 'button', on: { click: () => sourcesDialog(r.signals) } }, ic('info', 13), 'Le fonti del Radar')),
+        sec('Mostra anche', row(chip('Vinte da altri', d.altri, () => { d.altri = !d.altri; }), chip('Scartate', d.scartate, () => { d.scartate = !d.scartate; }))),
+        h('section.rk-fd-save', ic('star', 18), h('div', h('b', 'Salva tra «I miei filtri»'), h('small', 'Con la puntina il Radar si apre già così.')),
+          h('button.btn', { type: 'button', on: { click: () => saveAs(d) } }, 'Salva')));
+      // con «Vinte da altri» o «Scartate» appena accese il numero si sa solo dopo averle caricate
+      const unknown = (d.altri && !f.altri) || (d.scartate && !f.scartate);
+      const n = base('').length;
+      go.textContent = unknown ? 'Mostra le opportunità' : n ? `Mostra ${n} ${n === 1 ? 'opportunità' : 'opportunità'}` : 'Nessuna opportunità';
+    };
+    paint();
+    const m = cvModal({
+      drawer: true,
+      title: h('div', h('div.cv-lbl.rk-fd-eye', `Radar · ${imp ? 'Alma Impianti' : f.bu ? asaName(f.bu) : 'Tutte le BU'}`), h('h2.rk-fd-h', 'I tuoi ', h('b', 'filtri'))),
+      body: content,
+      left: [h('button.rk-clear', { type: 'button', on: { click: () => { Object.assign(d, clearedFilters(d)); paint(); } } }, 'Togli tutti')],
+      actions: [go],
+    });
+    m.box.classList.add('rk-fd-dlg');
+    go.addEventListener('click', () => { m.close(); apply(d); });
+  }
 
-  const warmEl = g => g.warm
-    ? h('span.rk-warm', { class: g.warm, title: g.warm_why ? `Strada calda: ${g.warm_why} · rapporto ${g.warm}` : `Rapporto ${g.warm} con l’ente` },
-      h('span.rk-avs', (g.warm_us.length ? g.warm_us : ['?']).slice(0, 3).map(n => h('span.rk-av', initials(n)))))
-    : h('span.rk-warm.none', 'nessuno ci conosce');
+  // ── le carte (tavola A): il colore è solo della BU; fonte, punteggio e «nuova» in grigio/nero ─────
+  const warmEl = g => {
+    const us = (g.warm_us || []).map(n => String(n).split(' ')[0]);
+    const text = g.warm ? (us.length ? `ci conosce ${us.slice(0, 2).join(' e ')}` : g.warm === 'forte' ? 'rapporto forte' : g.warm === 'media' ? 'rapporto medio' : 'ci conosce qualcuno') : 'nessuno ci conosce';
+    return h('span.rk-warm2', { class: g.warm ? '' : 'none', title: g.warm_why ? `Strada calda: ${g.warm_why} · rapporto ${g.warm}` : g.warm ? `Rapporto ${g.warm} con l’ente` : 'Nessuno di noi conosce l’ente' }, text);
+  };
   const due = g => {
-    // date passate sempre in rosso (Dante 22/11): «scaduta il …» o «data passata, da verificare»
-    if (g.deadline) { const d = daysTo(g.deadline); return h('span.rk-due', { class: d < 0 ? 'past' : d <= 40 ? 'soon' : '' }, ic(d < 0 ? 'alert-triangle' : 'clock', 11), d < 0 ? `scaduta il ${day(g.deadline)}` : d === 0 ? 'scade oggi' : d <= 40 ? `gara entro ${d} giorni` : `scade ${day(g.deadline)}`); }
-    if (g.expected_on) { const d = daysTo(g.expected_on); return h('span.rk-due', { class: d < 0 ? 'past' : d <= 60 ? 'soon' : '' }, ic(d < 0 ? 'alert-triangle' : 'clock', 11), d < 0 ? `bando atteso il ${day(g.expected_on)}: data passata, da verificare` : `bando atteso ${day(g.expected_on)}`); }
-    return g.stage === 'determina' ? h('span.rk-due', ic('clock', 11), 'determina a contrarre') : null;
+    // date passate o vicine in rosso (Dante 22/11), le altre in grigio
+    if (g.deadline) { const dd = daysTo(g.deadline); return h('span.rk-due2', { class: dd <= 40 ? 'soon' : '' }, dd < 0 ? `scaduta il ${day(g.deadline)}` : dd === 0 ? 'scade oggi' : dd <= 40 ? `gara entro ${dd} giorni` : `scade ${day(g.deadline)}`); }
+    if (g.expected_on) { const dd = daysTo(g.expected_on); return h('span.rk-due2', { class: dd <= 60 ? 'soon' : '' }, dd < 0 ? `bando atteso il ${day(g.expected_on)}: da verificare` : dd <= 60 ? `gara entro ${dd} giorni` : `bando atteso ${day(g.expected_on)}`); }
+    return g.stage === 'determina' ? h('span.rk-due2', 'determina a contrarre') : null;
   };
-  const srcTag = g => { const k = srcOf(g); return h('span.rk-src', { class: SRC[k]?.[2] || 'man' }, SRC[k]?.[0] || 'A mano'); };
+  const srcTag = g => { const k = srcOf(g); return h('span.rk-src2', SRC[k]?.[0] || 'A mano'); };
+  const buChip = g => (imp && g.sector ? h('span.rk-buc', { style: { '--bu': sectorOf(g.sector)[2] } }, h('i'), sectorOf(g.sector)[1])
+    : g.bu ? h('span.rk-buc', { style: { '--bu': buColor(g.bu), '--bu-t': buTint(g.bu) } }, h('i'), g.bu_label || asaName(g.bu)) : h('span.rk-buc.none', 'Senza BU'));
+  const statusEl = g => {
+    const off = g.status === 'scartato' || g.status === 'gara_scartata';
+    return g.project_id ? h('a.rk-run', { href: `#/crm/progetto/${g.project_id}`, title: 'Apri il progetto' }, `● in corso${g.project_owner ? ` · ${g.project_owner.split(' ')[0]}` : ''}`)
+      : g.status === 'boss' ? h('span.rk-run', `● su BOSS${g.decided_by_name ? ` · ${g.decided_by_name.split(' ')[0]}` : ''}`)
+      : off ? h('span.rk-run.off', 'scartata') : null;
+  };
   const cardEl = (g, list) => {
     const off = g.status === 'scartato' || g.status === 'gara_scartata';
     const ent = g.subject_name || g.entity || '—';
-    return h('article.rk-card', { tabIndex: 0, draggable: 'true', 'data-id': String(g.id), class: [off ? 'off' : '', isNew(g) && !off ? 'hot' : ''].join(' '),
+    return h('article.rk-card.v161', { tabIndex: 0, draggable: 'true', 'data-id': String(g.id), class: off ? 'off' : '',
       on: { dragstart: e => { e.dataTransfer.setData('text/plain', String(g.id)); e.dataTransfer.effectAllowed = 'move'; e.currentTarget.classList.add('drag'); }, dragend: e => e.currentTarget.classList.remove('drag'),
         click: e => { if (!e.target.closest('button, a')) openSignal(g.id, again, data, list); }, keydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openSignal(g.id, again, data, list); } } },
-      h('div.rk-card-src', srcTag(g), isNew(g) && !off ? h('span.rk-hot', { title: 'Arrivata nelle ultime 24 ore' }, 'nuova') : null),
-      h('div.rk-card-top', h('span.rk-ent-ic', { style: { background: tintOf(ent) }, 'aria-hidden': 'true' }, entInitials(ent)),
-        h('div.rk-card-tt', h('h4', g.title), h('div.rk-ent', ent)), scoreDial(g.score)),
-      h('div.rk-meta', { 'data-sid': g.subject_id || '' }, h('b.rk-val', g.amount ? eur(g.amount) : '—'), imp && g.sector ? h('span.rk-bu.im-sec', h('i', { style: { background: sectorOf(g.sector)[2] } }), sectorOf(g.sector)[1]) : h('span.rk-bu', g.bu_label || asaName(g.bu)), g.region ? h('span.rk-bu', g.region) : null, h('span.cv-grow'), due(g)),
-      h('div.rk-prog', { title: 'Avanzamento verso la gara' }, h('span', { style: { width: `${g.to_gare ? 95 : PROGRESS[g.stage] ?? 15}%` } })),
-      h('div.rk-card-ft', warmEl(g), h('span.cv-grow'),
-        g.project_id ? h('a.rk-run', { href: `#/crm/progetto/${g.project_id}`, title: 'Apri il progetto' }, `● in corso${g.project_owner ? ` · ${g.project_owner.split(' ')[0]}` : ''}`)
-          : g.status === 'boss' ? h('span.rk-run', `● su BOSS${g.decided_by_name ? ` · ${g.decided_by_name.split(' ')[0]}` : ''}`)
-          : off ? h('span.rk-run.off', 'scartata')
-          : h('a.rk-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti')));
+    h('div.rk-card-src', srcTag(g), isNew(g) && !off ? h('span.rk-new', { title: 'Arrivata nelle ultime 24 ore' }, 'nuova') : null),
+    h('div.rk-card-top', h('span.rk-ent-ic', { style: { background: g.bu ? buColor(g.bu) : '#8A8A8A' }, 'aria-hidden': 'true' }, entInitials(ent)),
+      h('div.rk-card-tt', h('h4', g.title), h('div.rk-ent', ent)), scoreDial(g.score)),
+    h('div.rk-meta', { 'data-sid': g.subject_id || '' }, h('b.rk-val', g.amount ? eur(g.amount) : '—'), buChip(g), g.region ? h('span.rk-reg', g.region) : null, h('span.cv-grow'), due(g)),
+    h('div.rk-card-ft', warmEl(g), h('span.cv-grow'), statusEl(g) || h('a.rk-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti →')));
   };
-  // «Questa settimana»: gare attese nei prossimi 60 giorni, nuove di stanotte, grandi dove nessuno ci conosce
-  const drawSide = shown => {
-    const soon = shown.filter(g => { const w = whenOf(g); if (!w) return false; const d = daysTo(w); return d >= 0 && d <= 60; }).sort((a, b) => String(whenOf(a)).localeCompare(String(whenOf(b)))).slice(0, 5);
-    const fresh = shown.filter(isNew);
-    const bySrc = Object.entries(fresh.reduce((m, g) => { const k = SRC[srcOf(g)]?.[0] || 'A mano'; m[k] = (m[k] || 0) + 1; return m; }, {}));
-    const cold = shown.filter(g => !g.warm && g.amount >= 1e6 && !g.project_id).sort((a, b) => (b.amount || 0) - (a.amount || 0)).slice(0, 3);
-    const row = (g, left) => h('button.rk-li', { type: 'button', on: { click: () => openSignal(g.id, again, data, shown) } }, left, h('span.rk-li-t', h('b', g.title), h('small', dots([g.subject_name || g.entity, g.amount ? eur(g.amount) : '']))), srcTag(g));
-    fill(side,
-      h('section.rk-box', h('h4', 'Gare attese nei prossimi 60 giorni'),
-        soon.length ? soon.map(g => { const w = new Date(`${String(whenOf(g)).slice(0, 10)}T12:00:00`); return row(g, h('span.rk-date', h('small', MON[w.getMonth()]), h('b', String(w.getDate())))); })
-          : h('p.rk-box-none', 'Nessuna gara attesa nei prossimi 60 giorni con questi filtri.')),
-      h('section.rk-box', h('h4', `Arrivate stanotte · ${fresh.length}`),
-        h('p.rk-box-none', fresh.length ? bySrc.map(([k, n]) => `${n} da ${k}`).join(', ') : 'Niente di nuovo nelle ultime 24 ore.')),
-      h('section.rk-box', h('h4', 'Grandi, ma nessuno ci conosce'),
-        cold.length ? cold.map(g => row(g, h('span.rk-date.cold', '?'))) : h('p.rk-box-none', 'Sulle opportunità sopra 1 M€ abbiamo già una strada.')));
+  const steps = (i, cls = '') => h('span.rk-steps', { class: cls, 'aria-hidden': 'true' }, [0, 1, 2, 3].map(j => h('i', { class: j <= i ? 'on' : '' })));
+
+  // ── telefono (tavola D): fasi come quattro pulsanti, poi le carte con «Scarta» e «Porta avanti» ──
+  const phoneCard = (g, list) => {
+    const i = COLS.findIndex(([k]) => k === g.column);
+    const late = isLate(g);
+    const when = late ? h('span.rk-due2.soon', `arrivata ${ageDays(g)} giorni fa`) : due(g);
+    const st2 = statusEl(g);
+    return h('article.rk-pcard', { tabIndex: 0, on: { click: e => { if (!e.target.closest('button, a')) openSignal(g.id, again, data, list); } } },
+      h('div.rk-pc-top', steps(i, 'sm'), h('span', COLS[i]?.[1] || ''), h('span.cv-grow'), when),
+      h('div.rk-pc-t', g.title),
+      h('div.rk-pc-e', g.subject_name || g.entity || '—', g.amount ? [' · ', h('b', eur(g.amount))] : null),
+      st2 ? h('div.rk-pc-st', st2)
+        : g.status === 'nuovo' ? h('div.rk-pc-act',
+          h('button.btn', { type: 'button', on: { click: () => discardDialog(g, r.discardReasons || [], again) } }, 'Scarta'),
+          h('a.btn.rk-pc-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti')) : h('div.rk-pc-act', h('a.btn.rk-pc-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti')));
   };
+  const phases = h('div.rk-phases');
+  const drawPhases = () => {
+    const base = r.signals.filter(g => passes(g, 'col'));
+    fill(phases, COLS.map(([k, label], i) => h('button.rk-ph', { type: 'button', class: f.col === k ? 'on' : '', 'aria-pressed': String(f.col === k), on: { click: () => apply({ col: f.col === k ? '' : k }) } },
+      steps(i, 'sm'), h('b', String(base.filter(g => g.column === k).length)), h('span', label === 'Progetto approvato' ? 'Approvato' : label))));
+  };
+
+  const body = h('div');
+  const viewChips = h('span.rk-seg', { role: 'group', 'aria-label': 'Vista' });
+  const drawView = () => fill(viewChips, [['kanban', 'Lavagna'], ['elenco', 'Elenco']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(st.view === k), class: st.view === k ? 'on' : '', on: { click: () => { st.view = k; drawView(); draw(); } } }, l)));
+  drawView();
 
   function draw() {
     const shown = r.signals.filter(g => passes(g));
-    drawFavs(); drawTimeline(); drawMap(); drawSources(); drawSectors(); drawSide(shown);
+    drawBus(); drawSectors(); drawChips();
+    if (phone) {
+      drawPhases();
+      const list = [...shown].sort((a, b) => (toDecide(b) - toDecide(a)) || (toDecide(a) ? String(a.created_at).localeCompare(String(b.created_at)) : (b.score || 0) - (a.score || 0)));
+      const todo = shown.filter(toDecide).length;
+      const limit = st.more.ph ? list.length : 30;
+      fill(body,
+        h('p.rk-ph-note', h('b', `${todo} da decidere`), `${f.bu ? ` in ${asaName(f.bu)}` : ''}${todo ? ' · prima la più vecchia' : ''}`),
+        list.length ? list.slice(0, limit).map(g => phoneCard(g, list)) : h('section.cv-card', emptyState('radar', r.signals.length ? 'Nessuna opportunità con questi filtri.' : 'Il radar non ha ancora trovato opportunità.')),
+        list.length > limit ? h('button.rk-more', { type: 'button', on: { click: () => { st.more.ph = true; draw(); } } }, `Mostra le altre ${list.length - limit}`) : null);
+      return;
+    }
     if (!shown.length) { fill(body, h('section.cv-card', emptyState('radar', r.signals.length ? 'Nessuna opportunità con questi filtri.' : 'Il radar non ha ancora trovato opportunità.'))); return; }
     if (st.view === 'elenco') { fill(body, h('section.cv-card', shown.map(g => signalRow(g, { highlight: r.highlight, reasons: r.discardReasons, onChange: again, data, list: shown })))); return; }
     const cols = f.col ? COLS.filter(([k]) => k === f.col) : COLS;
-    fill(body, h('div.rk-board', { style: { '--rk-cols': cols.length } }, cols.map(([k, label, i, color]) => {
+    fill(body, h('div.rk-board.v161', { style: { '--rk-cols': cols.length } }, cols.map(([k, label]) => {
+      const i = COLS.findIndex(([x]) => x === k);
       const list = shown.filter(g => g.column === k);
       const sum = list.reduce((s, g) => s + (g.amount || 0), 0);
       const limit = st.more[k] ? list.length : PER_COL;
@@ -752,35 +856,50 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
         Object.assign(g, { stage: out.stage, column: out.column }); draw(); toast(`Spostata in «${label}»`);
       };
       return h('section.rk-col', { class: k, on: { dragover: e => { e.preventDefault(); e.currentTarget.classList.add('over'); }, dragleave: e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('over'); }, drop } },
-        h('header.rk-col-h', h('span.rk-col-dot', { style: { background: color } }), h('b.cv-grow', label), h('span.rk-col-n', `${list.length} · `, h('b', sum ? eur(sum) : '—'))),
+        h('header.rk-col-h2',
+          h('div.rk-col-r', h('b', label), h('span.rk-col-big', String(list.length)), h('small', sum ? eur(sum) : '—')),
+          h('div.rk-col-r', steps(i), h('small', `passo ${i + 1} di 4 verso la gara`))),
         list.length ? list.slice(0, limit).map(g => cardEl(g, shown)) : h('p.rk-col-empty', 'Niente in questa fase.'),
         list.length > limit ? h('button.rk-more', { type: 'button', on: { click: () => { st.more[k] = true; draw(); } } }, `Mostra le altre ${list.length - limit}`) : null);
     })));
     // punti di contatto: bollino verde sulle carte delle aziende che conosciamo
     touchBadges([...body.querySelectorAll('.rk-meta[data-sid]')].filter(el => el.dataset.sid).map(el => [Number(el.dataset.sid), el]));
   }
+
   const newest = r.signals.reduce((m, g) => (g.created_at > m ? g.created_at : m), '');
-  const upd = newest ? new Date(newest).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const upd = newest ? (() => {
+    const t = new Date(newest);
+    const hh = t.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+    const dd = t.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+    return dd === today() ? `oggi alle ${hh}` : `il ${t.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short' })} alle ${hh}`;
+  })() : '';
+  const segnala = h('button.btn.btn-primary.rk-segnala', { type: 'button', on: { click: () => newSignalDialog(data, again, { bu: f.bu || (imp ? 'impianti' : '') }) } }, ic('plus', 18), 'Segnala un\'opportunità');
+  if (phone) {
+    fill(box,
+      h('div.rk-p',
+        h('header.rk-p-top', h('h1', 'Radar')), // l'«Indietro» è già nella barra in alto del telefono
+        segnala, imp ? sectorBox : buBox,
+        h('div.rk-p-f', filtriBtn, chipsBox),
+        phases, body));
+    draw();
+    return;
+  }
   fill(box,
     imp ? null : subTabs,
-    h('section.rk-hero.v17',
-      h('div.rk-hero-l',
-        h('div.rk-hero-top',
-          h('div.cv-grow', h('div.rk-eyebrow', ic('radar', 12), `${imp ? 'Alma Impianti · ' : ''}Radar${upd ? ` · ultima novità ${upd}` : ''} · ${Object.keys(SRC).length - 1} fonti attive`),
-            imp ? h('h1.rk-h1', 'Le occasioni ', h('b', 'prima della gara')) : h('h1.rk-h1', 'Le gare ', h('b', 'prima che escano')),
-            imp ? h('p.rk-lede', 'Ogni settore ha le sue ricerche: incentivi e graduatorie, autorizzazioni, piani d’investimento, gare vinte da altri. Tutta Italia, ogni taglia; «oltre 2 M€» è tra gli importi.') : h('p.rk-lede', 'Opere programmate, finanziate e approvate nelle categorie e nelle zone delle BU, da tutte le fonti. Più sono a destra, più la gara è vicina.')),
-          h('div.rk-hero-act',
-            h('a.rk-ghost', { href: '#/crm/sottosoglia' }, 'Sotto soglia'),
-            data.gare ? h('a.rk-ghost', { href: '#/crm/gare' }, ic('gavel', 13), 'Gare') : null,
-            h('button.rk-ghost', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 13), 'Segnala'))),
-        timeline, favs),
-      map),
-    h('section.rk-bar',
-      h('span.rk-search', ic('search', 14), search), imp ? null : sel('bu', opts(bus, 'BU: tutte'), 'BU'), regionBox,
-      sel('min', AMOUNTS, 'Importo'), sel('kind', opts(kinds, 'Tipo: tutti'), 'Tipo'), sel('warm', WARM, 'Chi conosciamo', 'warm'),
-      h('div.rk-bar-r', showSel(), viewChips.el)),
-    imp ? sectorBox : null,
-    sources,
-    h('div.rk-main', body, side));
+    h('div.rk-top.rk-hero-top',
+      h('div.cv-grow',
+        h('div.rk-eye', `${imp ? 'Alma Impianti' : 'Alma CRM'} · Radar`, h('span', `${upd ? ` · ultima novità ${upd}` : ''} · ${Object.keys(SRC).length - 1} fonti attive`)),
+        imp ? h('h1.rk-h1b', 'Le occasioni ', h('b', 'prima della gara')) : h('h1.rk-h1b', 'Le gare ', h('b', 'prima che escano')),
+        h('p.rk-lede2', imp ? 'Ogni settore ha le sue ricerche: incentivi e graduatorie, autorizzazioni, piani d’investimento, gare vinte da altri. Tutta Italia, ogni taglia.'
+          : 'Scegli la tua BU: vedi le opere programmate, finanziate e approvate. Più sono a destra, più la gara è vicina.')),
+      h('div.rk-top-act',
+        h('a.rk-lnk', { href: '#/crm/sottosoglia' }, 'Sotto soglia'),
+        data.gare ? h('a.rk-lnk', { href: '#/crm/gare' }, 'Gare') : null,
+        segnala)),
+    imp ? sectorBox : buBox,
+    h('div.rk-tools',
+      h('label.rk-search', ic('search', 15), search),
+      filtriBtn, chipsBox, h('span.cv-grow'), favWrap, viewChips),
+    body);
   draw();
 }

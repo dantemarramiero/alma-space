@@ -230,6 +230,7 @@ test('Radar per tutti (19/11): tutte le BU anche per chi non ne è responsabile,
   assert.ok(b.signals.some(g => g.bu === 'edilizia') && b.signals.some(g => g.bu !== 'edilizia'));
   assert.equal(b.signals.find(g => g.id === fin.id).column, 'finanziata');
   assert.ok(b.signals.every(g => ['programmata', 'finanziata', 'approvato', 'arrivo'].includes(g.column)));
+  assert.equal(b.decideDays, 7); // ALM2-161: i giorni per decidere danno il «!» sui riquadri delle BU
   // v17: quarta colonna «Gara in arrivo» = determina (e gare già bandite, o bando atteso entro 60 giorni)
   const arr = await F('POST', `/api/crm/radar/signals/${fin.id}/fase`, { column: 'arrivo' });
   assert.deepEqual([arr.body.stage, arr.body.column], ['determina', 'arrivo']);

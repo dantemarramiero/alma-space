@@ -1,6 +1,5 @@
 // ALM2-94 «Segnala un'opportunità» (canvas approvato da Dante il 25/11/2026, tavole S1–S4).
-// S1 la finestra: «Cosa è successo» con gli screenshot incollati (Ctrl+V) o trascinati, ente, link, allegati, dettagli
-//    chiusi, «Chi deve decidere» (colleghi, Teams/Email, messaggio, entro quando). Il pulsante dice cosa succede.
+// S1 la finestra (dal 13/12/2026 in tre passi, ALM2-161): cosa hai visto, per quale BU, chi decide.
 // S3/S4 nel riquadro della segnalazione: la richiesta «Tienila / Scartala», chi deve decidere con le risposte, allegati.
 import { h, fill, toast, fmtDate, initials } from './ui.js';
 import { get, post, del, api } from './api.js';
@@ -44,91 +43,125 @@ const shortTitle = s => {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 200))}…`;
 };
 
-// ── S1 · la finestra ───────────────────────────────────────────────────────────────────────────
-export async function newSignalDialog(data, onDone, { open = false } = {}) {
+// ── S1 · la finestra, in tre passi (ALM2-161, tavola C approvata da Dante il 13/12/2026) ──────────────────
+// 1 «Cosa hai visto?»: una riga + un riquadro dove si incolla il link, l'articolo o lo screenshot (o si trascina un file)
+// 2 «Per quale BU?»: pillole, con «Non so: sceglie il Radar»; ente, importo, data e tipo chiusi sotto
+// 3 «Chi decide?»: il responsabile della BU (lo trova nel Radar) o un collega scelto (avviso con Tieni / Scarta)
+export async function newSignalDialog(data, onDone, { open = false, bu: buPre = '' } = {}) {
   data = data || store.crmData || await get('/api/crm');
-  if (!store.users.length) await loadUsers().catch(() => {}); // i colleghi per «Chi deve decidere»
+  if (!store.users.length) await loadUsers().catch(() => {}); // i colleghi per «Chi decide?»
   const shots = [];   // { file, url }
   const docs = [];    // File
   let ids = [];
+  let bu = (data.asa || []).some(a => a.key === buPre) ? buPre : '';
+  let who = 'bu';     // 'bu' = il responsabile della BU, 'collega' = colleghi scelti
   const ch = readChannels();
-  let due = plusDays(2);
+  const due = plusDays(7);
 
-  const titleIn = h('textarea.rs-cosa-in', { rows: 3, id: 'rs-cosa', placeholder: '«Rossi Logistica ottiene 8 M€ per un polo a San Salvo»', 'aria-label': 'Cosa è successo' });
-  const shotsBox = h('div.rs-shots');
-  const cosa = h('div.rs-cosa', titleIn, shotsBox);
-  const drawShots = () => fill(shotsBox, shots.map((s, i) => h('figure.rs-shot',
-    h('img', { src: s.url, alt: `Screenshot ${i + 1}` }),
-    h('figcaption', h('span', `${s.file.name} · incollato`), h('button', { type: 'button', 'aria-label': `Togli ${s.file.name}`, on: { click: () => { shots.splice(i, 1); drawShots(); drawFoot(); } } }, ic('x', 14))))),
-  h('div.rs-shot-hint', ic('image', 20), h('span', h('b', 'Ctrl+V'), ' per incollare', h('br'), 'uno screenshot qui')));
-  drawShots();
-  const addShot = file => { if (file.size > FILE_MAX) return toast('Lo screenshot supera 20 MB', 'err'); const f = named(file, shots.length + 1); const s = { file: f, url: '' }; shots.push(s); drawFoot();
+  // 1 · cosa hai visto
+  const titleIn = h('textarea.input.rs-line', { rows: 1, id: 'rs-cosa', placeholder: 'Il Comune di Ortona rifà il lungomare: 3,5 M€ dal PNRR', 'aria-label': 'Cosa hai visto, in una riga' });
+  const grow = () => { titleIn.style.height = 'auto'; titleIn.style.height = `${Math.min(titleIn.scrollHeight + 2, 140)}px`; };
+  titleIn.addEventListener('input', grow);
+  const url = h('input.input', { type: 'url', placeholder: 'https://…', 'aria-label': 'Link alla fonte' });
+  const summary = h('textarea.input', { rows: 4, maxlength: 30000, placeholder: 'L\'articolo intero, anche lungo (facoltativo)', 'aria-label': 'Testo o articolo' }); // ALM2-96: fino a 30.000 caratteri
+  const fileIn = h('input', { type: 'file', multiple: true, hidden: true, on: { change: () => { for (const f of fileIn.files) (IMAGE_TYPES.includes(f.type) ? addShot : addDoc)(f); fileIn.value = ''; } } });
+  const items = h('div.rs-items');
+  const shortUrl = u => { try { const x = new URL(u); const s = `${x.hostname.replace(/^www\./, '')}${x.pathname}`; return s.length > 34 ? `${s.slice(0, 33)}…` : s; } catch { return u.slice(0, 34); } };
+  const item = (icon, label, remove, thumb) => h('span.rs-item', thumb ? h('img', { src: thumb, alt: '' }) : ic(icon, 15), h('span', label),
+    h('button', { type: 'button', 'aria-label': `Togli ${label}`, on: { click: () => { remove(); drawItems(); drawFoot(); } } }, ic('x', 13)));
+  function drawItems() {
+    fill(items,
+      url.value.trim() ? item('link', shortUrl(url.value.trim()), () => { url.value = ''; }) : null,
+      summary.value.trim() ? item('file-text', `Articolo · ${summary.value.trim().length.toLocaleString('it-IT')} caratteri`, () => { summary.value = ''; }) : null,
+      shots.map((s, i) => item('image', s.file.name.replace(/\.\w+$/, ''), () => shots.splice(i, 1), s.url)),
+      docs.map((f, i) => item('paperclip', `${f.name} · ${fmtSize(f.size)}`, () => docs.splice(i, 1))),
+      h('button.rs-add', { type: 'button', on: { click: () => fileIn.click() } }, '+ Allega un file'), fileIn);
+  }
+  const addShot = file => { if (file.size > FILE_MAX) return toast('Lo screenshot supera 20 MB', 'err'); const f = named(file, shots.length + 1); const s = { file: f, url: '' }; shots.push(s); drawItems(); drawFoot();
     // anteprima come data: (la regola di sicurezza delle immagini non ammette blob:)
-    const rd = new FileReader(); rd.onload = () => { s.url = String(rd.result); drawShots(); }; rd.readAsDataURL(f); };
+    const rd = new FileReader(); rd.onload = () => { s.url = String(rd.result); drawItems(); }; rd.readAsDataURL(f); };
+  const addDoc = f => { if (f.size > FILE_MAX) return toast(`«${f.name}» supera 20 MB`, 'err'); docs.push(f); drawItems(); drawFoot(); };
+  // il riquadro: un link va nel link, un testo nell'articolo (e se manca la riga, la prima frase la fa)
+  const drop = h('div.rs-drop-zone', { tabIndex: 0, role: 'textbox', 'aria-label': 'Incolla qui il link, l\'articolo o lo screenshot' },
+    h('div.rs-dz-head', h('span.rs-dz-ic', ic('upload', 20)), h('div', h('b', 'Incolla qui quello che hai'), h('small', 'Il link, l\'articolo intero o uno screenshot (Ctrl+V). Puoi anche trascinare un file.'))),
+    items);
+  drop.addEventListener('paste', e => {
+    const text = e.clipboardData?.getData('text/plain')?.trim();
+    if (!text || [...(e.clipboardData?.items || [])].some(it => it.kind === 'file')) return; // le immagini le prende la finestra
+    e.preventDefault();
+    if (/^https?:\/\/\S+$/.test(text)) url.value = text;
+    else {
+      summary.value = [summary.value.trim(), text].filter(Boolean).join('\n\n').slice(0, 30000);
+      const link = text.match(/https?:\/\/\S+/);
+      if (link && !url.value) url.value = link[0].replace(/[).,;]+$/, '');
+      if (!titleIn.value.trim()) { titleIn.value = shortTitle(text); grow(); }
+    }
+    drawItems(); drawFoot();
+  });
+  drop.addEventListener('click', e => { if (!e.target.closest('button')) drop.focus(); });
+  drawItems();
 
+  // 2 · per quale BU (più ente, importo, data e tipo, chiusi)
+  const buBox = h('div.rs-pills', { role: 'radiogroup', 'aria-label': 'Per quale BU?' });
+  const drawBu = () => fill(buBox, [...(data.asa || []).map(a => [a.key, a.label]), ['', 'Non so: sceglie il Radar']].map(([k, l]) =>
+    h('button.rs-pill', { type: 'button', role: 'radio', 'aria-checked': String(bu === k), class: bu === k ? 'on' : '', on: { click: () => { bu = k; drawBu(); drawWho(); drawFoot(); } } }, l)));
+  drawBu();
   const entity = h('input.input', { placeholder: 'Ente o azienda', maxlength: 300, 'aria-label': 'Ente o azienda', list: 'rs-subjects' });
   const names = h('datalist', { id: 'rs-subjects' });
   get('/api/crm/subjects', { quiet: true }).then(r => fill(names, r.subjects.slice(0, 2000).map(s => h('option', { value: s.name })))).catch(() => {});
   const inCrm = h('span');
   entity.addEventListener('input', () => fill(inCrm, [...names.children].some(o => o.value.toLowerCase() === entity.value.trim().toLowerCase()) ? pill('nel CRM', 'gr') : null));
-  const url = h('input.input', { type: 'url', placeholder: 'https://…', 'aria-label': 'Link alla fonte' });
-
-  const fileIn = h('input', { type: 'file', multiple: true, hidden: true, on: { change: () => { for (const f of fileIn.files) addDoc(f); fileIn.value = ''; } } });
-  const docsBox = h('div.rs-docs');
-  const addDoc = f => { if (f.size > FILE_MAX) return toast(`«${f.name}» supera 20 MB`, 'err'); docs.push(f); drawDocs(); drawFoot(); };
-  const drawDocs = () => fill(docsBox, docs.map((f, i) => h('span.rs-doc', fileTag(f.name), h('span.rs-doc-n', f.name), h('small', fmtSize(f.size)),
-    h('button', { type: 'button', 'aria-label': `Togli ${f.name}`, on: { click: () => { docs.splice(i, 1); drawDocs(); drawFoot(); } } }, ic('x', 14)))),
-  h('button.rs-attach', { type: 'button', on: { click: () => fileIn.click() } }, ic('paperclip', 15), 'Allega o trascina qui'), fileIn);
-  drawDocs();
-
   const kind = h('select.select', { 'aria-label': 'Tipo' }, Object.entries(KINDS).map(([k, l]) => h('option', { value: k }, l)));
-  const bu = h('select.select', { 'aria-label': 'BU' }, h('option', { value: '' }, 'La sceglie il radar dal profilo'), (data.asa || []).map(a => h('option', { value: a.key }, a.label)));
   const amount = h('input.input', { placeholder: 'es. 1.200.000', inputmode: 'decimal', 'aria-label': 'Importo (€)' });
   const deadline = h('input.input', { type: 'date', 'aria-label': 'Quando' });
-  const summary = h('textarea.input', { rows: 4, maxlength: 30000, placeholder: 'Incolla qui l\'articolo intero, anche lungo (facoltativo)', 'aria-label': 'Testo o articolo' }); // ALM2-96: fino a 30.000 caratteri
-  const detSum = h('span.rs-det-sum');
-  const drawDet = () => fill(detSum, ['tipo ' + KINDS[kind.value], bu.value ? (data.asa.find(a => a.key === bu.value)?.label || bu.value) : 'BU dal radar', amount.value ? `importo ${amount.value} €` : 'importo', deadline.value ? day(deadline.value) : 'data'].join(' · '));
-  [kind, bu, amount, deadline].forEach(x => x.addEventListener('input', drawDet));
-  drawDet();
+  url.addEventListener('input', () => { drawItems(); drawFoot(); });
+  summary.addEventListener('input', () => { drawItems(); drawFoot(); });
   const fld = (label, control) => h('label.cv-fld', h('span', label), control);
-  const details = h('details.rs-det', h('summary', h('span', 'Dettagli · facoltativi'), detSum),
-    h('div.rs-det-body', h('div.cv-grid2', fld('Tipo', kind), fld('BU', bu)), h('div.cv-grid2', fld('Importo (€)', amount), fld('Quando (gara o lavori)', deadline)), fld('Testo o articolo', summary)));
+  const details = h('details.rs-det2', h('summary', 'Ente, importo e data · facoltativi'),
+    h('div.rs-det-body',
+      h('div.cv-grid2', h('label.cv-fld', h('span', 'Ente o azienda'), h('div.rs-ent', entity, inCrm), names), fld('Importo (€)', amount)),
+      h('div.cv-grid2', fld('Quando (gara o lavori)', deadline), fld('Tipo', kind)),
+      fld('Link alla fonte', url), fld('Testo o articolo', summary)));
 
-  // chi deve decidere
-  const askRest = h('div.rs-ask-rest', { hidden: true });
-  const picker = peoplePicker({ selected: [], label: '+ Aggiungi un collega', onChange: x => { ids = x.filter(i => i !== store.me.id); askRest.hidden = !ids.length; drawFoot(); } });
-  const chan = (key, label) => {
-    const box = h('input', { type: 'checkbox', checked: ch[key] });
-    const el = h('label.rs-chan', { class: ch[key] ? 'on' : '' }, box, label);
-    box.addEventListener('change', () => { ch[key] = box.checked; el.classList.toggle('on', box.checked); });
-    return el;
-  };
-  const msg = h('input.input', { maxlength: 1000, placeholder: 'Per voi ha senso? Il quadro economico è nell\'Excel.', 'aria-label': 'Messaggio per loro' });
-  const dues = choiceChips([[plusDays(2), '2 giorni'], [plusDays(7), '1 settimana'], ['', 'Nessuna scadenza']], due, { label: 'Risposta entro', onChange: v => { due = v; } });
-  fill(askRest,
-    h('div.rs-row', h('span.cv-small', 'Mandala anche'), chan('teams', 'Teams'), chan('mail', 'Email'), h('small.cv-muted', 'L\'avviso in Alma parte sempre.')),
-    h('label.cv-fld', h('span', 'Messaggio per loro · facoltativo'), msg),
-    h('div.rs-row', h('span.cv-small', 'Risposta entro'), dues.el));
-  const ask = h('div.rs-ask', h('div.rs-ask-head', h('b', 'Chi deve decidere'), h('span.cv-small.cv-muted', 'facoltativo · ognuno risponde Tienila o Scartala')),
-    h('div.sh-pick', picker.el), askRest);
+  // 3 · chi decide
+  const whoBox = h('div.rs-who');
+  const askRow = h('div.rs-who-pick');
+  const picker = peoplePicker({ selected: [], label: '+ Aggiungi un collega', onChange: x => { ids = x.filter(i => i !== store.me.id); drawFoot(); } });
+  const chanText = () => ['Alma', ch.teams ? 'Teams' : '', ch.mail ? 'email' : ''].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' ed $1');
+  function drawWho() {
+    const buName = bu ? (data.asa.find(a => a.key === bu)?.label || bu) : '';
+    const card = (k, title, sub) => h('button.rs-who-c', { type: 'button', 'aria-pressed': String(who === k), class: who === k ? 'on' : '', on: { click: () => { who = k; drawWho(); drawFoot(); } } }, h('b', title), h('span', sub));
+    fill(whoBox,
+      card('bu', buName ? `Il responsabile di ${buName}` : 'Il responsabile della BU', 'La trova nel Radar da decidere entro 7 giorni'),
+      card('collega', 'Un collega che scelgo io', 'Gli arriva l\'avviso con Tieni / Scarta'));
+    askRow.hidden = who !== 'collega';
+  }
+  fill(askRow, h('div.sh-pick', picker.el), h('span.rs-who-note', `avviso in ${chanText()} · risposta entro 1 settimana`));
+  drawWho();
 
-  const counter = h('span.cv-small.cv-muted');
+  const counter = h('span.rs-sum');
   const save = h('button.btn.btn-primary', { type: 'button' });
-  const drawFoot = () => {
-    fill(counter, [shots.length ? plural(shots.length, 'screenshot', 'screenshot') : '', docs.length ? plural(docs.length, 'allegato', 'allegati') : ''].filter(Boolean).join(' · '));
-    save.textContent = ids.length ? `Salva e manda a ${plural(ids.length, 'collega', 'colleghi')}` : 'Salva il segnale';
-  };
+  const firstName = id => (store.users.find(u => u.id === id)?.name || '').split(' ')[0];
+  function drawFoot() {
+    const buName = bu ? (data.asa.find(a => a.key === bu)?.label || bu) : '';
+    fill(counter, [url.value.trim() ? '1 link' : '', summary.value.trim() ? '1 articolo' : '', shots.length ? plural(shots.length, 'screenshot', 'screenshot') : '',
+      docs.length ? plural(docs.length, 'allegato', 'allegati') : '', buName || 'BU dal Radar'].filter(Boolean).join(' · '));
+    const names2 = who === 'collega' ? ids.map(firstName).filter(Boolean) : [];
+    save.textContent = who === 'collega' && ids.length ? (ids.length === 1 ? `Segnala a ${names2[0] || 'un collega'}` : `Segnala a ${plural(ids.length, 'collega', 'colleghi')}`)
+      : who === 'collega' ? 'Scegli il collega' : 'Segnala';
+  }
   drawFoot();
 
-  const body = h('div.en-form.rs-form',
-    h('div.cv-fld', h('label', { for: 'rs-cosa' }, h('span', 'Cosa è successo')), cosa),
-    h('div.cv-grid2', h('label.cv-fld', h('span', 'Ente o azienda'), h('div.rs-ent', entity, inCrm), names), fld('Link alla fonte', url)),
-    h('div.cv-fld', h('span', 'Allegati'), docsBox, h('span.cv-hint', 'PDF, Word, Excel, immagini · fino a 20 MB l\'uno')),
-    details, h('hr.rs-hr'), ask);
+  const step = (n, title, ...kids) => h('section.rs-step', h('span.rs-n', String(n)), h('div.rs-step-b', h('h3', title), ...kids));
+  const body = h('div.rs-steps',
+    step(1, 'Cosa hai visto?', h('label.cv-fld', { for: 'rs-cosa' }, h('span', 'In una riga'), titleIn), drop),
+    step(2, 'Per quale BU?', buBox, details),
+    step(3, 'Chi decide?', whoBox, askRow));
 
   save.addEventListener('click', async () => {
-    if (!titleIn.value.trim()) { titleIn.focus(); return toast('Scrivi cosa è successo', 'err'); }
-    // ALM2-126: un testo lungo incollato in «Cosa è successo» non si taglia più: la prima frase fa da titolo,
+    if (!titleIn.value.trim()) { titleIn.focus(); return toast('Scrivi in una riga cosa hai visto', 'err'); }
+    if (who === 'collega' && !ids.length) return toast('Scegli il collega che decide', 'err');
+    // ALM2-126: un testo lungo incollato nella riga non si taglia più: la prima frase fa da titolo,
     // il testo intero va in «Testo o articolo» (prima di quello che c'era già).
     let title = titleIn.value.trim(), text = summary.value;
     if (title.length > TITLE_MAX) {
@@ -138,21 +171,20 @@ export async function newSignalDialog(data, onDone, { open = false } = {}) {
     save.disabled = true;
     let g;
     try {
-      g = await post('/api/crm/radar/signals', { title, entity: entity.value, kind: kind.value, bu: bu.value || null, amount: amount.value || null, deadline: deadline.value || null, url: url.value.trim(), summary: text });
+      g = await post('/api/crm/radar/signals', { title, entity: entity.value, kind: kind.value, bu: bu || null, amount: amount.value || null, deadline: deadline.value || null, url: url.value.trim(), summary: text });
     } catch { save.disabled = false; return; }
     save.textContent = 'Carico i file…';
     let lost = 0;
     for (const s of shots) if (!(await uploadFile(g.id, s.file, { screenshot: true }))) lost++;
     for (const f of docs) if (!(await uploadFile(g.id, f))) lost++;
     let r = null;
-    if (ids.length) {
-      saveChannels(ch);
-      r = await post(`/api/crm/radar/signals/${g.id}/chiedi`, { user_ids: ids, message: msg.value, due_on: due || null, teams: ch.teams, mail: ch.mail }).catch(() => null);
+    if (who === 'collega' && ids.length) {
+      r = await post(`/api/crm/radar/signals/${g.id}/chiedi`, { user_ids: ids, message: '', due_on: due, teams: ch.teams, mail: ch.mail }).catch(() => null);
     }
     m.close();
     const failed = r ? [...r.teams.failed.map(f => `Teams a ${f.name}`), ...r.mail.failed.map(f => `email a ${f.name}`)] : [];
-    toast(r ? `Segnale salvato (punteggio ${g.score}) e mandato a ${plural(r.sent, 'collega', 'colleghi')}${failed.length ? `; non partito: ${failed.join(', ')}` : ''}`
-      : `Segnale salvato: punteggio ${g.score}${g.bu ? '' : ' (nessuna BU adatta)'}`, failed.length || lost ? 'err' : 'ok', failed.length ? 8000 : 0);
+    toast(r ? `Segnalata (punteggio ${g.score}) e mandata a ${plural(r.sent, 'collega', 'colleghi')}${failed.length ? `; non partito: ${failed.join(', ')}` : ''}`
+      : `Segnalata: punteggio ${g.score}${g.bu ? '' : ' (nessuna BU adatta)'}`, failed.length || lost ? 'err' : 'ok', failed.length ? 8000 : 0);
     if (lost) toast(`${plural(lost, 'file non caricato', 'file non caricati')}: riprova dalla segnalazione`, 'err');
     onDone?.(g);
     if (open) {
@@ -163,12 +195,12 @@ export async function newSignalDialog(data, onDone, { open = false } = {}) {
 
   const m = cvModal({
     size: 'lg',
-    title: h('div', h('div.cv-lbl.rs-eyebrow', 'Radar'), h('h2', 'Segnala un\'', h('b', 'opportunità')), h('div.cv-subh', 'Il radar sceglie la BU e calcola il punteggio. Se vuoi, la fai decidere a un collega.')),
+    title: h('div', h('div.cv-lbl.rs-eyebrow', 'Radar'), h('h2', 'Segnala un\'', h('b', 'opportunità')), h('div.cv-subh', 'Tre cose e hai finito. Il punteggio lo calcola il Radar.')),
     body,
     left: [counter],
     actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), save],
   });
-  m.box.classList.add('rs-dlg');
+  m.box.classList.add('rs-dlg', 'rs-v3');
   // incolla: le immagini diventano screenshot (dove che sia il cursore nella finestra), il testo resta testo
   m.box.addEventListener('paste', e => {
     const imgs = [...(e.clipboardData?.items || [])].filter(it => it.kind === 'file' && IMAGE_TYPES.includes(it.type)).map(it => it.getAsFile()).filter(Boolean);
@@ -176,15 +208,14 @@ export async function newSignalDialog(data, onDone, { open = false } = {}) {
     e.preventDefault();
     imgs.forEach(addShot);
   });
-  // trascina: immagini su «Cosa è successo» → screenshot; il resto → allegati
+  // trascina: le immagini diventano screenshot, il resto allegati
   m.box.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); m.box.classList.add('rs-drop'); } });
   m.box.addEventListener('dragleave', e => { if (e.target === m.box) m.box.classList.remove('rs-drop'); });
   m.box.addEventListener('drop', e => {
     if (!e.dataTransfer?.files?.length) return;
     e.preventDefault();
     m.box.classList.remove('rs-drop');
-    const onCosa = Boolean(e.target.closest?.('.rs-cosa'));
-    for (const f of e.dataTransfer.files) (onCosa && IMAGE_TYPES.includes(f.type) ? addShot : addDoc)(f);
+    for (const f of e.dataTransfer.files) (IMAGE_TYPES.includes(f.type) ? addShot : addDoc)(f);
   });
   setTimeout(() => titleIn.focus(), 50);
   return m;
