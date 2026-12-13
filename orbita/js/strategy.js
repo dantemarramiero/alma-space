@@ -141,55 +141,178 @@ export async function strategyView(container, parts = []) {
 
 const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma Strategy · Hoshin Kanri ', yearPicker()), h('h1', title)), right || null);
 
-// ═══ Hoshin Kanri: la vista d'insieme ════════════════════════════════════════════════════════════
-// Le misure si calcolano sulla larghezza disponibile, così la vista sta sullo schermo senza scorrere di lato.
-// «Adatta allo schermo» rimpicciolisce anche in altezza, per vederla intera (per esempio in riunione).
-const FIT_KEY = 'alma.hoshinFit';
+// ═══ Hoshin Kanri: due viste dello stesso anno (ALM2-167, canvas approvato il 13/12/2026) ══════════════
+// «Mappa completa» (la vista iniziale): la X-Matrix con i blocchi al loro posto. Aree di staff e BU a sinistra, con le fasce a L
+// che arrivano ai loro progetti; progetti e mesi a destra; True North al centro; pilastri e KPI di livello 0 sotto.
+// «Focus progetti»: una fascia per funzione con i progetti come barre sul calendario, pilastri e KPI a destra.
+// Le misure sono fisse: lo zoom (− / +, rotella, pizzico, trascinamento, Adatta, Schermo intero) ingrandisce la stessa vista.
+const VIEW_KEY = 'alma.hoshinView';
+const ZOOM_KEY = 'alma.hoshinZoom.';
+const GM = { CW: 22, GAP: 3, X0: 0, RH: 30, KH: 28, LABEL_H: 120, EMPTY_H: 10, name: 250, owner: 110, month: 34, prog: 100, kpi: 80 };
+const FOCUS_W = 1320;
 
-function geometry(W, nAreas) {
-  const GAP = 2, X0 = 6, RH = 26;
-  // colonne minime a destra; quello che avanza va prima alle fasce, poi al nome del progetto e al target
-  const base = { owner: 92, month: 28, prog: 96, kpi: 80 };
-  const minName = 210;
-  const fixed = base.owner + 12 * base.month + base.prog + base.kpi + minName;
-  const CW = Math.max(13, Math.min(22, Math.floor((W - fixed - X0 - 12) / nAreas) - GAP));
-  const bands = X0 + nAreas * (CW + GAP) + 12;
-  let rest = W - bands - fixed;
-  if (rest < 0) {
-    // schermo stretto: si stringono nome, owner e mesi fino a starci
-    let need = -rest;
-    const cut = (have, min) => { const c = Math.min(need, have - min); need -= c; return have - c; };
-    const name = cut(minName, 160), owner = cut(base.owner, 70), month = base.month - Math.ceil(Math.min(need, 12 * 4) / 12);
-    return { CW, GAP, X0, RH, COLS: { name, owner, target: 0, month, prog: base.prog, kpi: base.kpi }, small: true };
+// colori delle aree sulla mappa: tinte chiare della funzione, dalla più scura alla più chiara (scritte sempre grafite)
+function areaTints() {
+  const out = {}, byFunc = {};
+  for (const a of orderedAreas()) (byFunc[a.function_id] ||= []).push(a);
+  for (const [fid, list] of Object.entries(byFunc)) {
+    const base = funcById(Number(fid))?.color || '#8A8A8A';
+    list.forEach((a, j) => { out[a.id] = mix(base, list.length === 1 ? 0.5 : 0.42 + 0.3 * (j / (list.length - 1))); });
   }
-  const month = Math.min(40, base.month + Math.max(0, Math.floor(Math.min(rest * 0.35, 12 * 12) / 12)));
-  rest -= (month - base.month) * 12;
-  const target = rest >= 150 ? Math.min(210, rest - Math.max(0, rest - 210 - 110)) : 0;
-  rest -= target;
-  const name = minName + Math.max(0, Math.min(110, rest));
-  rest -= name - minName;
-  const owner = base.owner + Math.max(0, Math.min(28, rest));
-  return { CW, GAP, X0, RH, COLS: { name, owner, target, month, prog: base.prog, kpi: base.kpi }, small: CW < 17 };
+  return out;
+}
+const funcOfProject = p => { const a = areaById(p.area_id); return funcById(a?.function_id ?? macroOf(a)?.function_id); };
+const lastValue = k => [...(k.monthly || [])].reverse().find(v => String(v ?? '').trim() !== '') || '—';
+const kpiNums = k => (k.monthly || []).map(s => Number(String(s || '').replace(',', '.'))).filter(Number.isFinite);
+
+// Lo zoom: una finestra (vp) con dentro il disegno (stage) a misure fisse, spostato e ingrandito con transform.
+function zoomer(box) {
+  const stage = h('div.hk-stage');
+  const miniRect = h('span');
+  const mini = h('div.hk-mini', { 'aria-hidden': 'true' }, miniRect);
+  const vp = h('div.hk-vp', { tabindex: 0, 'aria-label': 'Mappa dell’Hoshin Kanri: trascina per spostarti, Ctrl e rotella o pizzico per ingrandire' }, stage, mini);
+  const label = h('span.hk-zv', '100%');
+  let z = 1, x = 16, y = 16, natW = 1, natH = 1, key = null;
+  const M = 16;
+  // lo zoom si ricorda per vista, a parte sul telefono
+  const zoomKey = () => `${ZOOM_KEY}${key}${window.matchMedia('(max-width: 760px)').matches ? '.tel' : ''}`;
+  function clamp() {
+    const W = vp.clientWidth, H = vp.clientHeight, w = natW * z, hh = natH * z;
+    x = w + 2 * M <= W ? M : Math.min(M, Math.max(W - w - M, x));
+    y = hh + 2 * M <= H ? M : Math.min(M, Math.max(H - hh - M, y));
+  }
+  function apply() {
+    stage.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${z})`;
+    label.textContent = `${Math.round(z * 100)}%`;
+    const W = vp.clientWidth, H = vp.clientHeight, big = natW * z > W + 1 || natH * z > H + 1;
+    mini.hidden = !big;
+    if (big) Object.assign(miniRect.style, {
+      left: `${Math.max(0, -x / z / natW * 100)}%`, top: `${Math.max(0, -y / z / natH * 100)}%`,
+      width: `${Math.min(100, W / z / natW * 100)}%`, height: `${Math.min(100, H / z / natH * 100)}%`,
+    });
+    vp.classList.toggle('can-pan', big);
+  }
+  const remember = () => { try { localStorage.setItem(zoomKey(), String(Math.round(z * 100))); } catch { /* niente */ } };
+  function setZ(nz, cx = vp.clientWidth / 2, cy = vp.clientHeight / 2) {
+    nz = Math.min(2, Math.max(0.3, nz));
+    x = cx - (cx - x) * nz / z; y = cy - (cy - y) * nz / z; z = nz;
+    clamp(); apply(); remember();
+  }
+  // «Adatta»: tutta la larghezza nella finestra (in altezza si trascina)
+  function fit() {
+    z = Math.max(0.3, Math.min(1, (vp.clientWidth - 2 * M) / natW));
+    x = M; y = M; clamp(); apply(); remember();
+  }
+  // altezza della finestra: fino in fondo allo schermo (a schermo intero tutto lo schermo)
+  function size() {
+    const top = vp.getBoundingClientRect().top;
+    const full = document.fullscreenElement === box;
+    vp.style.height = `${Math.max(full ? 300 : 460, window.innerHeight - Math.max(0, top) - (full ? 12 : 24))}px`;
+  }
+  function show(content, viewKey) {
+    const same = key === viewKey;
+    key = viewKey;
+    fill(stage, content);
+    if (!vp.isConnected) box.append(vp);
+    size();
+    natW = content.offsetWidth || 1; natH = content.offsetHeight || 1;
+    if (same) { clamp(); apply(); return; }
+    let saved = 0;
+    try { saved = Number(localStorage.getItem(zoomKey())) || 0; } catch { /* niente */ }
+    if (saved) { z = Math.min(2, Math.max(0.3, saved / 100)); x = M; y = M; clamp(); apply(); } else fit();
+  }
+  // doppio clic su un blocco: lo ingrandisce fino a riempire la larghezza
+  function zoomTo(el) {
+    const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    const rx = (r.left - s.left) / z, ry = (r.top - s.top) / z, rw = r.width / z;
+    z = Math.min(2, Math.max(0.3, (vp.clientWidth - 2 * M) / rw));
+    x = M - rx * z; y = M - ry * z; clamp(); apply(); remember();
+  }
+  // rotella del mouse = zoom; due dita sul trackpad = spostamento, pizzico (Ctrl) = zoom
+  vp.addEventListener('wheel', e => {
+    const r = vp.getBoundingClientRect();
+    const mouseWheel = e.deltaMode === 1 || (Math.abs(e.deltaY) >= 50 && e.deltaX === 0 && Number.isInteger(e.deltaY));
+    if (e.ctrlKey || e.metaKey || mouseWheel) {
+      e.preventDefault();
+      setZ(z * Math.exp(-e.deltaY * (e.ctrlKey && !mouseWheel ? 0.01 : 0.0012)), e.clientX - r.left, e.clientY - r.top);
+    } else if (vp.classList.contains('can-pan')) {
+      e.preventDefault();
+      x -= e.deltaX; y -= e.deltaY; clamp(); apply();
+    }
+  }, { passive: false });
+  // trascinamento (un dito o il mouse) e pizzico (due dita)
+  const pts = new Map();
+  let moved = false, pinch = null;
+  vp.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('input, textarea, select')) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = false;
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z }; }
+  });
+  vp.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 2 && pinch) {
+      const [a, b] = [...pts.values()], r = vp.getBoundingClientRect();
+      setZ(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+      moved = true; return;
+    }
+    if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    if (!moved) { moved = true; try { vp.setPointerCapture(e.pointerId); } catch { /* niente */ } vp.classList.add('grabbing'); }
+    x += dx; y += dy; clamp(); apply();
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; vp.classList.remove('grabbing'); };
+  vp.addEventListener('pointerup', up);
+  vp.addEventListener('pointercancel', up);
+  // dopo un trascinamento il clic non apre il progetto sotto il mouse
+  vp.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  vp.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, select')) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); setZ(z + 0.1); }
+    else if (e.key === '-') { e.preventDefault(); setZ(z - 0.1); }
+    else if (e.key === '0') { e.preventDefault(); fit(); }
+  });
+  const onResize = () => { if (!vp.isConnected) return; size(); clamp(); apply(); };
+  window.addEventListener('resize', onResize);
+  document.addEventListener('fullscreenchange', () => setTimeout(onResize, 50));
+  const btn = (ic, lab, fn) => h('button', { type: 'button', 'aria-label': lab, title: lab, on: { click: fn } }, icon(ic, { size: 16 }));
+  const controls = h('div.row.hk-zoom',
+    h('div.hk-zb', btn('minus', 'Rimpicciolisci (−)', () => setZ(Math.round(z * 10 - 1) / 10)), label, btn('plus', 'Ingrandisci (+)', () => setZ(Math.round(z * 10 + 1) / 10))),
+    h('button.btn', { type: 'button', title: 'Tutta la larghezza nello schermo (0)', on: { click: fit } }, 'Adatta'),
+    document.fullscreenEnabled ? h('button.btn', { type: 'button', on: { click: () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()).catch(() => {}) } }, icon('expand', { size: 16 }), 'Schermo intero') : null);
+  return { show, controls, zoomTo, detach: () => vp.remove(), dispose: () => window.removeEventListener('resize', onResize) };
 }
 
 function matrixPage(container) {
-  let sel = null, filter = 'all';
-  let fit = false;
-  try { fit = localStorage.getItem(FIT_KEY) === '1'; } catch { /* niente */ }
+  let sel = null, filter = 'all', showMatrix = false;
+  let view = 'matrice';
+  try { if (localStorage.getItem(VIEW_KEY) === 'focus') view = 'focus'; } catch { /* niente */ }
   const today = D.today;
   const status = new Map(D.projects.map(p => [p.id, progressAt(p, today)]));
-  const body = h('div.hk-matrix-wrap');
+  const thisMonth = Number(today.slice(0, 4)) === YEAR ? Number(today.slice(5, 7)) - 1 : -1;
   const strip = h('div.hk-strip');
-  const fitBtn = h('button.btn', { type: 'button', 'aria-pressed': String(fit), on: { click: () => { fit = !fit; try { localStorage.setItem(FIT_KEY, fit ? '1' : '0'); } catch { /* niente */ } fitBtn.setAttribute('aria-pressed', String(fit)); fitBtn.lastChild.textContent = fit ? 'Dimensione normale' : 'Adatta allo schermo'; draw(); } } },
-    icon('expand'), h('span', fit ? 'Dimensione normale' : 'Adatta allo schermo'));
+  const bar = h('div.hk-toolbar');
+  const box = h('div.hk-mapbox', bar);
+  const zoom = zoomer(box);
   fill(container,
-    head('Hoshin Kanri', h('div.row', h('span.hk-saved#hk-saved'), fitBtn, D.can_admin ? h('a.btn', { href: '#/strategy/gestione' }, icon('pencil'), 'Modifica in Gestione') : null)),
-    strip, body,
-    // legenda sempre visibile: le lettere dei KPI di livello 0 con il loro nome
-    h('div.kp-legend', h('span.kp-legend-t', 'KPI di livello 0'), D.kpis.map(k => {
-      const edge = pillarOf(k)?.color || '#BEBEBC';
-      return h('span.kp-legend-i', { title: `target ${k.target}` }, h('b', { style: { background: mix(edge, 0.78), borderColor: edge } }, k.letter), k.name);
-    })));
+    head('Hoshin Kanri', h('div.row', h('span.hk-saved#hk-saved'), D.can_admin ? h('a.btn', { href: '#/strategy/gestione' }, icon('pencil'), 'Modifica i contenuti') : null)),
+    strip, box);
+
+  const phone = () => window.matchMedia('(max-width: 760px)').matches;
+  function hot() {
+    if (!sel && filter === 'all') return { P: null, K: null };
+    const P = new Set(), K = new Set();
+    if (sel?.t === 'p') { P.add(sel.id); D.projects.find(p => p.id === sel.id)?.kpi_ids.forEach(k => K.add(k)); }
+    else if (sel?.t === 'k') { K.add(sel.id); D.projects.filter(p => p.kpi_ids.includes(sel.id)).forEach(p => P.add(p.id)); }
+    else for (const p of D.projects) {
+      if ((filter === 'late' && !status.get(p.id).ok) || (filter === 'mine' && isMine(p))) { P.add(p.id); p.kpi_ids.forEach(k => K.add(k)); }
+    }
+    return { P, K };
+  }
+  const pickP = p => () => { sel = sel?.t === 'p' && sel.id === p.id ? null : { t: 'p', id: p.id }; draw(); if (sel) openPanel(p); };
+  const pickK = k => () => { sel = sel?.t === 'k' && sel.id === k.id ? null : { t: 'k', id: k.id }; draw(); if (sel) openKpiPanel(k); };
 
   function drawStrip() {
     const ids = D.projects.map(p => p.id);
@@ -197,81 +320,81 @@ function matrixPage(container) {
     const covered = D.kpis.filter(k => D.projects.some(p => p.kpi_ids.includes(k.id))).length;
     const empty = orderedAreas().filter(a => !projectsOf(a.id).length);
     const stat = (label, value, cls) => h('div.hk-stat', h('span', label), h('strong', { class: cls || '' }, value));
-    fill(strip,
-      h('div.hk-stats', stat('Progetti', ids.length), stat('In linea', ok, 'ok'), stat('In ritardo', ids.length - ok, 'ko'),
-        stat('KPI coperti da progetti', `${covered} su ${D.kpis.length}`), stat('Aree senza progetti', `${empty.length} su ${orderedAreas().length}`)),
-      h('div.hk-filters', [['all', 'Tutto'], ['late', 'Solo in ritardo'], ['mine', 'I miei']].map(([k, l]) =>
-        h('button.hk-chip', { type: 'button', class: filter === k ? 'on' : '', 'aria-pressed': String(filter === k), on: { click: () => { filter = k; sel = null; draw(); } } }, l))));
+    fill(strip, h('div.hk-stats', stat('Progetti', ids.length), stat('In linea', ok, 'ok'), stat('In ritardo', ids.length - ok, 'ko'),
+      stat('KPI spinti da progetti', `${covered} su ${D.kpis.length}`), stat('Aree senza progetti', `${empty.length} su ${orderedAreas().length}`)));
+  }
+  function drawBar() {
+    const setView = v => () => { if (view === v) return; view = v; sel = null; try { localStorage.setItem(VIEW_KEY, v); } catch { /* niente */ } draw(); };
+    const onPhoneList = phone() && !showMatrix;
+    fill(bar,
+      h('div.row.hk-bar-l',
+        onPhoneList ? null : h('div.hk-seg', { role: 'group', 'aria-label': 'Vista' },
+          [['matrice', 'Mappa completa'], ['focus', 'Focus progetti']].map(([k, l]) => h('button', { type: 'button', class: view === k ? 'on' : '', 'aria-pressed': String(view === k), on: { click: setView(k) } }, l))),
+        h('div.hk-filters', [['all', 'Tutto'], ['late', 'Solo in ritardo'], ['mine', 'I miei']].map(([k, l]) =>
+          h('button.hk-chip', { type: 'button', class: filter === k ? 'on' : '', 'aria-pressed': String(filter === k), on: { click: () => { filter = k; sel = null; draw(); } } }, l)))),
+      onPhoneList ? null : zoom.controls);
   }
 
-  // sul telefono la matrice non si legge: elenco per funzione, con la matrice intera a richiesta
-  let showMatrix = false;
+  // sul telefono: elenco per funzione (canvas B), con la mappa intera a richiesta
   function phoneList() {
-    const colors = areaColors();
     const keep = p => filter === 'all' || (filter === 'late' && !status.get(p.id).ok) || (filter === 'mine' && isMine(p));
-    // per macro area (canvas 11/11): dentro, i progetti con la loro sotto area
-    const groups = orderedMacros().map(m => ({ f: { name: m.name, color: funcById(m.function_id)?.color || '#8A8A8A' }, ps: D.projects.filter(p => inArea(p, m.id) && keep(p)) })).filter(g => g.ps.length);
-    fill(body, h('div.hk-phone',
-      h('button.btn.hk-phone-m', { type: 'button', on: { click: () => { showMatrix = true; draw(); } } }, icon('grid-3x3'), 'Vedi la matrice intera'),
-      groups.length ? groups.map(({ f, ps }) => h('section.hk-card.hk-phone-g', { style: { borderTopColor: f.color } },
-        h('div.hk-phone-h', h('strong', f.name), h('span.muted', ps.length === 1 ? '1 progetto' : `${ps.length} progetti`)),
-        ps.map(p => {
-          const st = status.get(p.id), a = areaById(p.area_id);
-          return h('a.hk-phone-p', { href: `#/strategy/a3/${p.id}` },
-            h('span.hk-phone-t', a?.parent_id ? h('span.hk-eyebrow', { style: { color: colors[a.id] } }, a.name) : null, h('strong', p.name), h('small', p.owner)),
-            h('span.hk-phone-r', h('span.hk-status', { class: st.ok ? 'ok' : 'ko' }, st.ok ? 'in linea' : 'in ritardo'), h('span.hk-prog', progressBar(st.act, st.exp), `${st.act}%`)));
-        }))) : h('div.card.empty', 'Nessun progetto con questo filtro.'),
-      h('div.hk-card.hk-phone-tn', h('span.hk-eyebrow', 'True North'), h('p', D.true_north ? `“${D.true_north}”` : 'Ancora da scrivere.'))));
+    const groups = [...D.functions].sort((a, b) => (a.kind === b.kind ? a.position - b.position : a.kind === 'staff' ? -1 : 1))
+      .map(f => ({ f, ps: D.projects.filter(p => funcOfProject(p)?.id === f.id && keep(p)) })).filter(g => g.ps.length);
+    fill(box, bar, h('div.hk-phone',
+      h('div.hk-card.hk-phone-tn', h('span.hk-eyebrow', 'True North'), h('p', D.true_north ? `“${D.true_north}”` : 'Ancora da scrivere.')),
+      groups.length ? groups.map(({ f, ps }) => {
+        const late = ps.filter(p => !status.get(p.id).ok).length;
+        return h('section.hk-card.hk-phone-g',
+          h('div.hk-phone-h', h('span.hkf-dot', { style: { background: f.color } }), h('strong', f.name), h('span.muted', `${ps.length === 1 ? '1 progetto' : `${ps.length} progetti`}${late ? ` · ${late} in ritardo` : ''}`)),
+          ps.map(p => {
+            const st = status.get(p.id), a = areaById(p.area_id);
+            return h('a.hk-phone-p', { href: `#/strategy/a3/${p.id}` },
+              h('span.hk-phone-t', h('strong', p.name), h('small', `${a ? `${a.name} · ` : ''}${p.owner || '—'} · atteso ${st.exp}%`)),
+              h('span.hk-phone-r', h('b', { class: st.ok ? 'ok' : 'ko' }, `${st.act}%`), h('span.hk-bar', h('span', { style: { width: `${st.act}%`, background: f.color } }), h('i', { style: { left: `${Math.min(99, st.exp)}%` } }))));
+          }));
+      }) : h('div.card.empty', 'Nessun progetto con questo filtro.'),
+      h('button.btn.hk-phone-m', { type: 'button', on: { click: () => { showMatrix = true; draw(); } } }, icon('grid-3x3'), 'Apri la mappa intera (pizzica per ingrandire)')));
   }
 
   function draw() {
     drawStrip();
-    if (window.matchMedia('(max-width: 760px)').matches && !showMatrix) return phoneList();
+    drawBar();
+    if (phone() && !showMatrix) { zoom.detach(); return phoneList(); }
+    box.querySelector(':scope > .hk-phone')?.remove();
+    zoom.show(view === 'focus' ? focusContent() : matrixContent(), view);
+  }
+
+  // ── Mappa completa: la X-Matrix ──
+  function matrixContent() {
+    const { CW, GAP, X0, RH, KH, LABEL_H, EMPTY_H } = GM;
     const areas = orderedAreas();
-    const staff = areas.filter(a => funcById(a.function_id).kind === 'staff');
-    const bu = areas.filter(a => funcById(a.function_id).kind === 'bu');
-    const avail = Math.max(1000, body.clientWidth - 52); // margine per la barra di scorrimento verticale
-    const { CW, GAP, X0, RH, COLS, small } = geometry(avail, staff.length + bu.length);
-    const colors = areaColors();
+    const staff = areas.filter(a => funcById(a.function_id)?.kind === 'staff');
+    const bu = areas.filter(a => funcById(a.function_id)?.kind !== 'staff');
+    const colors = areaTints();
     const BUX = X0 + staff.length * (CW + GAP) + 12;
-    const PX = BUX + bu.length * (CW + GAP) - GAP;
-    const monthsX = PX + COLS.name + COLS.owner + COLS.target;
-    const width = monthsX + 12 * COLS.month + COLS.prog + COLS.kpi;
-    // le aree senza progetti restano una fascia sottile: si vedono, ma non rubano altezza
-    const EMPTY_H = 10;
+    const PX = Math.max(BUX + bu.length * (CW + GAP) - GAP + 8, 420);
+    const monthsX = PX + GM.name + GM.owner;
+    const width = monthsX + 12 * GM.month + GM.prog + GM.kpi;
     const hOf = a => { const n = projectsOf(a.id).length; return n ? n * RH : EMPTY_H; };
     const heightOf = list => list.reduce((s, a) => s + hOf(a), 0);
-    const LABEL_H = 128;
     const staffY = 30, buY = staffY + heightOf(staff) + 26, labelY = buY + heightOf(bu) + 8;
-    const MACRO_H = hasSubAreas() ? 24 : 0; // riga delle macro aree
+    const MACRO_H = hasSubAreas() ? 24 : 0;
     const fY = labelY + LABEL_H + 4 + MACRO_H;
-    const pTop = fY + 62;
-    const kRows = D.pillars.map(p => Math.max(2, D.kpis.filter(k => k.pillar_id === p.id).length));
-    const thisMonth = Number(today.slice(0, 4)) === YEAR ? Number(today.slice(5, 7)) - 1 : -1;
-
-    let hotP = null, hotK = null;
-    if (sel || filter !== 'all') {
-      hotP = new Set(); hotK = new Set();
-      if (sel?.t === 'p') { hotP.add(sel.id); D.projects.find(p => p.id === sel.id).kpi_ids.forEach(k => hotK.add(k)); }
-      else if (sel?.t === 'k') { hotK.add(sel.id); D.projects.filter(p => p.kpi_ids.includes(sel.id)).forEach(p => hotP.add(p.id)); }
-      else for (const p of D.projects) {
-        if ((filter === 'late' && !status.get(p.id).ok) || (filter === 'mine' && isMine(p))) { hotP.add(p.id); p.kpi_ids.forEach(k => hotK.add(k)); }
-      }
-    }
+    const pTop = Math.max(fY + 56, labelY + LABEL_H + 60);
+    const { P: hotP, K: hotK } = hot();
     const dim = on => (hotP && !on ? 'hk-dim' : '');
     const els = [];
-    const abs = (x, y, w, hh, extra = {}, ...kids) => h('div', { ...extra, style: { position: 'absolute', left: `${x}px`, top: `${y}px`, width: `${w}px`, height: hh === null ? undefined : `${hh}px`, ...(extra.style || {}) } }, ...kids);
+    const abs = (x, y, w, hh, extra = {}, ...kids) => h('div', { ...extra, style: { position: 'absolute', left: `${x}px`, top: `${y}px`, width: `${w}px`, ...(hh === null ? {} : { height: `${hh}px` }), ...(extra.style || {}) } }, ...kids);
     const col = (w, extra = {}, ...kids) => h('span', { ...extra, style: { width: `${w}px`, ...(extra.style || {}) } }, ...kids);
 
     els.push(abs(PX, 0, width - PX, 26, { class: 'hk-colhead' },
-      col(COLS.name, { style: { paddingLeft: '12px' } }, 'Progetto'), col(COLS.owner, {}, 'Owner'),
-      COLS.target ? col(COLS.target, {}, 'Target') : null,
-      MONTHS.map((m, i) => col(COLS.month, { class: `c ${i === thisMonth ? 'now' : ''}` }, COLS.month < 34 ? m.slice(0, 1) : m)),
-      col(COLS.prog, { style: { paddingLeft: '8px' } }, 'Avanzamento'), col(COLS.kpi, {}, 'KPI')));
-    els.push(abs(X0, 4, 300, 18, { class: 'hk-blocklabel' }, 'Funzioni di staff'));
-    els.push(abs(X0, buY - 20, 300, 18, { class: 'hk-blocklabel' }, 'Business unit'));
+      col(GM.name, { style: { paddingLeft: '10px' } }, 'Progetto'), col(GM.owner, {}, 'Owner'),
+      MONTHS.map((m, i) => col(GM.month, { class: `c ${i === thisMonth ? 'now' : ''}` }, m.slice(0, 1))),
+      col(GM.prog, { style: { paddingLeft: '8px' } }, 'Avanzamento'), col(GM.kpi, {}, 'KPI')));
+    els.push(abs(X0, 6, 300, 18, { class: 'hk-blocklabel' }, 'Funzioni di staff'));
+    els.push(abs(BUX, buY - 20, 300, 18, { class: 'hk-blocklabel' }, 'Business unit'));
 
-    const prow = (p, y, color) => {
+    const prow = (p, y) => {
       const st = status.get(p.id);
       const on = !hotP || hotP.has(p.id);
       const area = areaById(p.area_id);
@@ -279,24 +402,22 @@ function matrixPage(container) {
         const end = monthEnd(YEAR, m), start = `${YEAR}-${String(m + 1).padStart(2, '0')}-01`;
         const tappa = p.tasks.some(t => t.due_date && t.due_date >= start && t.due_date <= end);
         const future = start > today;
-        const at = progressAt(p, future ? end : (end > today ? today : end));
+        const at = progressAt(p, end > today ? today : end);
         const expEnd = progressAt(p, end).exp;
         let cls = '', txt = '', tip = '';
         if (!expEnd && !tappa) { cls = 'none'; txt = '·'; }
         else if (future) { cls = tappa ? 'fut tappa' : 'fut'; txt = expEnd; tip = `atteso ${expEnd}%`; }
         else { cls = (at.act >= at.exp ? 'ok' : 'ko') + (tappa ? ' tappa' : ''); txt = at.act; tip = `${at.act}% su ${at.exp}%`; }
-        return col(COLS.month, { class: 'hk-mc' }, h('span.hk-pill', { class: cls, title: `${MONTHS[m]}: ${tip || 'nessuna tappa'}` }, String(txt)));
+        return col(GM.month, { class: 'hk-mc' }, h('span.hk-pill', { class: cls, title: `${MONTHS[m]}: ${tip || 'nessuna tappa'}` }, String(txt)));
       });
       return abs(PX, y, width - PX, RH, { class: `hk-prow ${dim(on)} ${sel?.t === 'p' && sel.id === p.id ? 'sel' : ''}` },
-        h('span.hk-track', { style: { left: `${monthsX - PX}px`, width: `${12 * COLS.month}px` } }),
-        h('button.hk-pname', { type: 'button', title: `${p.name}${area ? ` · ${areaLabel(area)}` : ''}${p.target ? ` · ${p.target}` : ''}`, style: { width: `${COLS.name}px`, borderLeftColor: color }, on: { click: () => { sel = sel?.t === 'p' && sel.id === p.id ? null : { t: 'p', id: p.id }; draw(); if (sel) openPanel(p); } } }, p.name),
-        col(COLS.owner, { class: 'hk-cell', title: p.owner }, p.owner),
-        COLS.target ? col(COLS.target, { class: 'hk-cell muted', title: p.target }, p.target) : null,
+        h('button.hk-pname', { type: 'button', title: `${p.name}${area ? ` · ${areaLabel(area)}` : ''}${p.target ? ` · ${p.target}` : ''}`, style: { width: `${GM.name}px` }, on: { click: pickP(p) } }, p.name),
+        col(GM.owner, { class: 'hk-cell muted', title: p.owner || '' }, p.owner || '—'),
         cells,
-        col(COLS.prog, { class: 'hk-prog', title: st.ok ? 'In linea con il piano' : `Sotto l’atteso di ${st.exp - st.act} punti` },
-          h('span.hk-bar', h('span', { class: st.ok ? 'ok' : 'ko', style: { width: `${st.act}%` } }), h('i', { style: { left: `${st.exp}%` } })),
+        col(GM.prog, { class: 'hk-prog', title: st.ok ? 'In linea con il piano' : `Sotto l’atteso di ${st.exp - st.act} punti` },
+          h('span.hk-bar', h('span', { class: st.ok ? 'ok' : 'ko', style: { width: `${st.act}%` } }), h('i', { style: { left: `${Math.min(99, st.exp)}%` } })),
           h('span', { class: st.ok ? 'ok' : 'ko' }, `${st.act}%`)),
-        col(COLS.kpi, { class: 'hk-refs' }, p.kpi_ids.map(kid => {
+        col(GM.kpi, { class: 'hk-refs' }, p.kpi_ids.map(kid => {
           const k = kpiById(kid); if (!k) return null; const pc = pillarOf(k)?.color || '#BEBEBC';
           return h('span.hk-ref', { tabindex: 0, 'aria-label': `${k.letter} · ${k.name}`, style: { background: mix(pc, 0.72), borderColor: pc },
             on: { mouseenter: e => showKpiTip(e.currentTarget, k), mouseleave: hideKpiTip, focus: e => showKpiTip(e.currentTarget, k), blur: hideKpiTip } }, k.letter);
@@ -309,9 +430,9 @@ function matrixPage(container) {
         const x = x0 + i * (CW + GAP), ps = projectsOf(a.id), hh = hOf(a), c = colors[a.id];
         const on = !hotP || ps.some(p => hotP.has(p.id));
         els.push(abs(x, y, CW, labelY + LABEL_H - y, { class: `hk-band ${dim(on)}`, style: { background: c } }));
-        els.push(abs(x, y, PX - x, hh - GAP, { class: `hk-band ${dim(on)}`, style: { background: c }, title: ps.length ? undefined : `${a.name}: nessun progetto` }));
-        els.push(abs(x, labelY, CW, LABEL_H, { class: `hk-alabel ${small ? 'small' : ''} ${dim(on)}`, style: { color: inkOn(c) }, title: `${a.name} · sponsor ${a.sponsor}` }, h('span', a.name)));
-        ps.forEach((p, j) => els.push(prow(p, y + j * RH, c)));
+        els.push(abs(x, y, PX - x, hh - GAP, { class: `hk-band ${dim(on)}`, style: { background: c }, title: ps.length ? areaLabel(a) : `${areaLabel(a)}: nessun progetto` }));
+        els.push(abs(x, labelY, CW, LABEL_H, { class: `hk-alabel ${dim(on)}`, style: { background: c }, title: `${areaLabel(a)} · sponsor ${a.sponsor || '—'}` }, h('span', a.name)));
+        ps.forEach((p, j) => els.push(prow(p, y + j * RH)));
         y += hh;
       });
     };
@@ -321,89 +442,120 @@ function matrixPage(container) {
       const groups = [];
       list.forEach((a, i) => { const last = groups[groups.length - 1]; if (last && last.f === a.function_id) last.to = i; else groups.push({ f: a.function_id, from: i, to: i }); });
       for (const g of groups) {
-        const f = funcById(g.f), x = x0 + g.from * (CW + GAP), w = (g.to - g.from + 1) * (CW + GAP) - GAP;
-        els.push(abs(x, fY, w, 4, { class: 'hk-fbar', style: { background: f.color }, title: `${f.name} · sponsor ${f.sponsor}` }));
-        if (w >= 56) els.push(abs(x, fY + 7, w, null, { class: 'hk-flabel', title: `${f.name} · sponsor ${f.sponsor}` }, h('strong', f.name), h('small', f.sponsor)));
+        const f = funcById(g.f); if (!f) continue;
+        const x = x0 + g.from * (CW + GAP), w = (g.to - g.from + 1) * (CW + GAP) - GAP;
+        els.push(abs(x, fY, w, 4, { class: 'hk-fbar', style: { background: f.color }, title: `${f.name} · sponsor ${f.sponsor || '—'}` }));
+        els.push(abs(x, fY + 7, Math.max(w, 22), null, { class: 'hk-flabel', title: `${f.name} · sponsor ${f.sponsor || '—'}` }, h('strong', w >= 44 ? f.name : f.name.slice(0, 3)), w >= 56 && f.sponsor ? h('small', f.sponsor) : null));
       }
     };
     fspan(staff, X0); fspan(bu, BUX);
-    // macro aree: una fascia sopra le sue colonne (sotto aree), con il nome se c'è spazio
     const mspan = (list, x0) => {
       const groups = [];
       list.forEach((a, i) => { const m = macroOf(a), last = groups[groups.length - 1]; if (last && last.m === m.id) last.to = i; else groups.push({ m: m.id, from: i, to: i }); });
-      for (const g of groups.filter(x => childrenOf(x.m).length)) { // solo le macro aree con sotto aree: le altre hanno già il loro nome
+      for (const g of groups.filter(x => childrenOf(x.m).length)) {
         const m = areaById(g.m), x = x0 + g.from * (CW + GAP), w = (g.to - g.from + 1) * (CW + GAP) - GAP;
-        const c = mix(funcById(m.function_id)?.color || '#8A8A8A', 0.45);
+        const c = mix(funcById(m.function_id)?.color || '#8A8A8A', 0.3);
         els.push(abs(x, labelY + LABEL_H + 4, w, MACRO_H - 4, { class: 'hk-mbar', style: { background: c, color: inkOn(c) }, title: `Macro area ${m.name}${m.sponsor ? ` · sponsor ${m.sponsor}` : ''}` },
           w >= 24 ? h('span', m.name) : null));
       }
     };
     if (MACRO_H) { mspan(staff, X0); mspan(bu, BUX); }
 
-    els.push(abs(PX, labelY + 4, monthsX + 12 * COLS.month - PX, LABEL_H + 50, { class: 'hk-tn' }, trueNorth()));
+    els.push(abs(PX, labelY, GM.name + GM.owner + 12 * GM.month, LABEL_H + 30, { class: 'hk-tn' }, trueNorth()));
 
-    const pillarBlocks = [];
+    // pilastri: una fascia chiara dal bordo sinistro con il nome, e a destra i suoi KPI con i valori mensili
     let y = pTop;
-    D.pillars.forEach((p, i) => { pillarBlocks.push({ p, y, n: kRows[i] }); y += kRows[i] * RH + (i === 0 ? 10 : 0); });
-    const yEnd = y;
-    const kHot = p => !hotK || D.kpis.some(k => k.pillar_id === p.id && hotK.has(k.id));
-    const third = Math.ceil(staff.length * 0.4);
-    const shapes = [
-      { x: BUX, w: PX - BUX },
-      { x: X0 + third * (CW + GAP), w: (staff.length - third) * (CW + GAP) - GAP },
-      { x: X0, w: third * (CW + GAP) - GAP },
-    ];
-    const PC = Math.round(COLS.name * 0.5); // cella del pillar
-    const kNameW = COLS.name - PC + COLS.owner + COLS.target;
-    pillarBlocks.forEach(({ p, y: py, n }, i) => {
-      const s = shapes[Math.min(i, shapes.length - 1)];
-      const tint = mix(p.color, 0.78), cls = `hk-band ${hotK && !kHot(p) ? 'hk-dim' : ''}`;
-      els.push(abs(s.x, fY + 50, s.w, py + n * RH - fY - 50, { class: cls, style: { background: tint } }));
-      els.push(abs(s.x, py, PX - s.x, n * RH, { class: cls, style: { background: tint, borderTopLeftRadius: '0' } }));
-      els.push(abs(PX, py, PC, n * RH, { class: `hk-pcell ${hotK && !kHot(p) ? 'hk-dim' : ''}`, style: { background: tint, borderLeftColor: p.color }, title: p.description }, h('strong', p.name)));
-      D.kpis.filter(k => k.pillar_id === p.id).forEach((k, j) => {
-        const on = !hotK || hotK.has(k.id), dep = D.projects.filter(pr => pr.kpi_ids.includes(k.id)).length;
-        const nums = (k.monthly || []).map(s => Number(String(s || '').replace(',', '.'))).filter(Number.isFinite);
-        els.push(abs(PX + PC, py + j * RH, width - PX - PC, RH, { class: `hk-krow ${hotK && !on ? 'hk-dim' : ''} ${sel?.t === 'k' && sel.id === k.id ? 'sel' : ''}` },
-          h('button.hk-kname', { type: 'button', title: `${k.name} · owner ${k.owner}`, style: { width: `${kNameW}px` }, on: { click: () => { sel = sel?.t === 'k' && sel.id === k.id ? null : { t: 'k', id: k.id }; draw(); if (sel) openKpiPanel(k); } } },
-            h('span.hk-ref', { style: { background: tint, borderColor: p.color } }, k.letter), h('span.t', k.name), h('small', { class: dep ? '' : 'muted' }, dep ? ` · ${dep} pr.` : ' · ordinaria')),
-          MONTHS.map((_, m) => col(COLS.month, { class: 'hk-kv' }, (k.monthly || [])[m] || '')),
-          col(COLS.prog, { style: { paddingLeft: '8px' } }, spark(nums)),
-          col(COLS.kpi, { class: `hk-cell ${k.target === 'da definire' ? 'warn' : ''}`, title: `Target ${k.target}` }, k.target)));
+    els.push(abs(PX, pTop - 22, width - PX, 20, { class: 'hk-colhead small' },
+      col(GM.name + GM.owner, { style: { paddingLeft: '10px' } }, 'KPI di livello 0'), col(12 * GM.month, { class: 'c' }, 'Valori mensili'),
+      col(GM.prog, { style: { paddingLeft: '8px' } }, 'Andamento'), col(GM.kpi, {}, 'Target')));
+    for (const pl of D.pillars) {
+      const ks = D.kpis.filter(k => k.pillar_id === pl.id);
+      const n = Math.max(1, ks.length);
+      const on = !hotK || ks.some(k => hotK.has(k.id));
+      els.push(abs(X0, y, PX - X0 - 6, n * KH - 2, { class: `hk-pstrip ${hotK && !on ? 'hk-dim' : ''}`, style: { background: mix(pl.color, 0.8) }, title: pl.description || pl.name },
+        h('span.hkf-dot', { style: { background: pl.color } }), h('strong', pl.name), pl.description ? h('small', pl.description) : null));
+      ks.forEach((k, j) => {
+        const kon = !hotK || hotK.has(k.id), dep = D.projects.filter(pr => pr.kpi_ids.includes(k.id)).length;
+        els.push(abs(PX, y + j * KH, width - PX, KH, { class: `hk-krow ${hotK && !kon ? 'hk-dim' : ''} ${sel?.t === 'k' && sel.id === k.id ? 'sel' : ''}`, style: { background: mix(pl.color, 0.93) } },
+          h('button.hk-kname', { type: 'button', title: `${k.name} · owner ${k.owner || '—'}`, style: { width: `${GM.name + GM.owner}px` }, on: { click: pickK(k) } },
+            h('span.hk-ref', { style: { background: mix(pl.color, 0.72), borderColor: pl.color } }, k.letter), h('span.t', k.name), h('small.muted', dep ? ` · ${dep} pr.` : ' · ordinaria')),
+          MONTHS.map((_, m) => col(GM.month, { class: 'hk-kv' }, (k.monthly || [])[m] || '')),
+          col(GM.prog, { style: { paddingLeft: '8px', color: pl.color } }, spark(kpiNums(k))),
+          col(GM.kpi, { class: 'hk-cell', title: `Target ${k.target}` }, k.target)));
       });
-    });
-    els.push(abs(PX + PC, pTop - 22, width - PX - PC, 20, { class: 'hk-colhead small' },
-      col(kNameW, {}, 'KPI di livello 0'), col(12 * COLS.month, { class: 'c' }, 'valori mensili'),
-      col(COLS.prog, { style: { paddingLeft: '8px' } }, 'Trend'), col(COLS.kpi, {}, 'Target')));
-
-    if (thisMonth >= 0) {
-      const tx = monthsX + (thisMonth + Number(today.slice(8, 10)) / 31) * COLS.month;
-      els.push(abs(tx, 26, 2, yEnd - 26, { class: 'hk-today' }), abs(tx - 22, -15, 46, 14, { class: 'hk-today-l' }, 'OGGI'));
+      y += n * KH + 10;
     }
-    els.push(abs(monthsX + 12 * COLS.month, 26, 0, yEnd - 26, { class: 'hk-yearend' }), abs(monthsX + 12 * COLS.month - 23, -15, 46, 14, { class: 'hk-today-l grey' }, '31/12'));
-
-    const height = yEnd + 12;
-    const matrix = h('div.hk-matrix', { style: { width: `${width}px`, height: `${height}px` } }, els);
-    // sotto i 1000 px (tablet in verticale, telefono) le colonne non si stringono più: si rimpicciolisce tutto per stare in larghezza
-    // sul telefono non sotto il 55%, se no non si legge: lì la vista scorre di lato dentro la sua scheda
-    const phone = window.matchMedia('(max-width: 760px)').matches;
-    const widthScale = Math.max(phone && !fit ? 0.55 : 0, Math.min(1, (body.clientWidth - 32) / width));
-    if (fit || widthScale < 1) {
-      // con «Adatta allo schermo» rimpicciolisce anche per stare nell'altezza della finestra
-      const top = body.getBoundingClientRect().top;
-      const availH = Math.max(420, window.innerHeight - Math.max(0, top) - 40);
-      const scale = fit ? Math.min(widthScale, availH / height) : widthScale;
-      matrix.style.transform = `scale(${scale})`;
-      matrix.style.transformOrigin = 'top left';
-      fill(body, h('div', { style: { width: `${width * scale}px`, height: `${height * scale}px` } }, matrix));
-    } else fill(body, matrix);
-    body.classList.toggle('fit', fit);
+    const yEnd = y;
+    if (thisMonth >= 0) {
+      const tx = monthsX + (thisMonth + Number(today.slice(8, 10)) / 31) * GM.month;
+      els.push(abs(tx, 26, 2, yEnd - 26, { class: 'hk-today' }), abs(tx - 22, -14, 46, 16, { class: 'hk-today-l' }, 'OGGI'));
+    }
+    els.push(abs(monthsX + 12 * GM.month, 26, 0, yEnd - 26, { class: 'hk-yearend' }));
+    return h('div.hk-matrix', { style: { width: `${width}px`, height: `${yEnd + 12}px` } }, els);
   }
 
-  // True North al centro: gli amministratori lo cambiano qui con la matita (Salva o Invio, Esc annulla)
+  // ── Focus progetti: progetti per funzione sul calendario, pilastri e KPI a destra ──
+  function focusContent() {
+    const { P: hotP, K: hotK } = hot();
+    const funcs = [...D.functions].sort((a, b) => (a.kind === b.kind ? a.position - b.position : a.kind === 'staff' ? -1 : 1));
+    const todayLeft = thisMonth >= 0 ? `${((thisMonth + Number(today.slice(8, 10)) / 31) / 12 * 100).toFixed(2)}%` : null;
+    const span = p => {
+      const ms = p.tasks.filter(t => t.due_date && t.due_date.slice(0, 4) === String(YEAR)).map(t => Number(t.due_date.slice(5, 7)) - 1);
+      if (!ms.length) return null;
+      const m0 = Math.min(...ms), m1 = Math.max(...ms);
+      return { l: m0 / 12 * 100, w: (m1 + 1 - m0) / 12 * 100 };
+    };
+    const lane = f => {
+      const ps = D.projects.filter(p => funcOfProject(p)?.id === f.id).sort((a, b) => a.position - b.position || a.id - b.id);
+      const late = ps.filter(p => !status.get(p.id).ok).length;
+      const el = h('section.hkf-lane',
+        h('div.hkf-lh', { title: 'Doppio clic per ingrandire', on: { dblclick: () => zoom.zoomTo(el) } },
+          h('span.hkf-dot', { style: { background: f.color } }), h('strong', f.name),
+          h('span.muted', `${f.kind === 'staff' ? 'Staff' : 'Business unit'}${f.sponsor ? ` · sponsor ${f.sponsor}` : ''}`),
+          h('span.muted.hkf-cnt', `${ps.length} ${ps.length === 1 ? 'progetto' : 'progetti'}${late ? ` · ${late} in ritardo` : ' · in linea'}`)),
+        ps.map(p => {
+          const st = status.get(p.id), a = areaById(p.area_id), sp = span(p), on = !hotP || hotP.has(p.id);
+          return h('div.hkf-row', { class: hotP ? (on ? (sel?.t === 'p' && sel.id === p.id ? 'sel' : '') : 'hk-dim') : '' },
+            h('button.hkf-name', { type: 'button', title: `${p.name}${p.target ? ` · ${p.target}` : ''}`, on: { click: pickP(p) } },
+              h('strong', p.name), h('small', `${a ? `${a.name} · ` : ''}${p.owner || '—'}`)),
+            h('div.hkf-tl',
+              sp ? h('span.hkf-bar', { style: { left: `${sp.l}%`, width: `${sp.w}%`, background: mix(f.color, 0.8) }, title: `Reale ${st.act}% · atteso a oggi ${st.exp}%` },
+                h('i', { style: { width: `${Math.min(100, st.act)}%`, background: f.color } }), h('u', { style: { left: `${Math.min(99, st.exp)}%` } })) : h('span.muted.hkf-none', 'Nessuna tappa quest’anno'),
+              todayLeft ? h('span.hkf-today', { style: { left: todayLeft } }) : null),
+            h('div.hkf-pct', h('b', { class: st.ok ? 'ok' : 'ko' }, `${st.act}%`), h('small.muted', ` / ${st.exp}`)),
+            h('div.hk-refs', p.kpi_ids.map(kid => { const k = kpiById(kid); if (!k) return null; const pc = pillarOf(k)?.color || '#BEBEBC'; return h('span.hk-ref', { title: `${k.letter} · ${k.name}`, style: { background: mix(pc, 0.72), borderColor: pc } }, k.letter); })));
+        }));
+      return el;
+    };
+    const withP = funcs.filter(f => D.projects.some(p => funcOfProject(p)?.id === f.id));
+    const without = funcs.filter(f => !withP.includes(f));
+    const pillarCard = pl => {
+      const ks = D.kpis.filter(k => k.pillar_id === pl.id);
+      return h('section.hkf-pcard',
+        h('div.hkf-ph', { style: { background: mix(pl.color, 0.85) } }, h('span.hkf-dot', { style: { background: pl.color } }), h('strong', pl.name)),
+        ks.map(k => {
+          const dep = D.projects.filter(p => p.kpi_ids.includes(k.id)).length;
+          return h('button.hkf-k', { type: 'button', class: hotK ? (hotK.has(k.id) ? 'sel' : 'hk-dim') : '', title: `${k.name} · owner ${k.owner || '—'}`, on: { click: pickK(k) } },
+            h('span.hk-ref', { style: { background: mix(pl.color, 0.72), borderColor: pl.color } }, k.letter),
+            h('span.hkf-kt', h('span', k.name), h('small.muted', `target ${k.target} · ${dep ? `${dep} pr.` : 'ordinaria'}`)),
+            h('span.hkf-spark', { style: { color: pl.color } }, spark(kpiNums(k))),
+            h('span.hkf-last', lastValue(k)));
+        }));
+    };
+    return h('div.hkf', { style: { width: `${FOCUS_W}px` } },
+      h('div.hkf-tn', h('div', h('div.hk-eyebrow', 'True North'), h('small.muted', `Ambition ${YEAR}`)), h('p', D.true_north ? `“${D.true_north}”` : 'Ancora da scrivere.')),
+      h('div.hkf-grid',
+        h('div.hkf-main',
+          h('div.hkf-row.hkf-head', h('span', 'Progetti per funzione'), h('div.hkf-months', MONTHS.map((m, i) => h('span', { class: i === thisMonth ? 'now' : '' }, m.slice(0, 1)))), h('span', 'Reale'), h('span', 'KPI')),
+          withP.map(lane),
+          without.length ? h('div.hkf-empty', h('strong', 'Senza progetti quest’anno:'), without.map(f => h('span.hkf-chip', h('span.hkf-dot', { style: { background: f.color } }), f.name))) : null),
+        h('div.hkf-side', D.pillars.map(pillarCard))));
+  }
+
+  // True North: gli amministratori lo cambiano qui con la matita (Salva o Invio, Esc annulla)
   function trueNorth() {
-    const box = h('div.hk-tn-box');
-    const show = () => fill(box,
+    const tbox = h('div.hk-tn-box');
+    const show = () => fill(tbox,
       h('div.hk-tn-k', h('span', 'Ambition'), h('strong', 'True North'),
         D.can_admin ? h('button.hk-tn-edit', { type: 'button', title: 'Modifica il True North', 'aria-label': 'Modifica il True North', on: { click: edit } }, icon('pencil', { size: 14 }), 'Modifica') : null),
       h('p', D.true_north ? `“${D.true_north}”` : 'Ancora da scrivere.'));
@@ -420,13 +572,13 @@ function matrixPage(container) {
         if (e.key === 'Escape') { e.stopPropagation(); show(); }
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveIt(); }
       });
-      fill(box,
+      fill(tbox,
         h('div.hk-tn-k', h('span', 'Ambition'), h('strong', 'True North')),
         h('div.hk-tn-form', ta, h('div.row', h('button.btn.btn-primary', { type: 'button', on: { click: saveIt } }, 'Salva'), h('button.btn', { type: 'button', on: { click: show } }, 'Annulla'), h('span.muted.small', 'Invio salva · Maiusc+Invio va a capo · Esc annulla'))));
       setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
     }
     show();
-    return box;
+    return tbox;
   }
 
   function openPanel(p) {
@@ -459,10 +611,10 @@ function matrixPage(container) {
     });
   }
   draw();
-  // ridisegna quando cambia la larghezza (barra laterale aperta, finestra ridimensionata)
-  let lastW = body.clientWidth, timer = null;
-  const ro = new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(() => { if (!body.isConnected) { ro.disconnect(); return; } if (Math.abs(body.clientWidth - lastW) > 8) { lastW = body.clientWidth; draw(); } }, 120); });
-  ro.observe(body);
+  // telefono ↔ computer: si ridisegna quando cambia la forma della finestra
+  let wasPhone = phone();
+  const onR = () => { if (!box.isConnected) { window.removeEventListener('resize', onR); zoom.dispose(); return; } if (phone() !== wasPhone) { wasPhone = phone(); showMatrix = false; draw(); } };
+  window.addEventListener('resize', onR);
 }
 
 // ═══ KPI di livello 0 riconoscibili: etichetta con colore del pillar, lettera, nome e target ═════════
