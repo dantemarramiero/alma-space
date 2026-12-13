@@ -156,3 +156,35 @@ test('il progetto di un A3 lo vedono tutti in sola lettura: ticket e Gantt sì, 
   assert.equal((await O('GET', `/api/projects/${plain.id}`)).status, 404);
   assert.equal((await O('GET', `/api/tickets?project=${plain.id}`)).body.length, 0);
 });
+
+// ALM2-168: il valore del mese lo scrive l'owner del KPI, finché il mese è aperto (fino al 10 del mese dopo)
+test('valori dei KPI: l’owner scrive il mese aperto, gli altri no; gli amministratori sempre', async () => {
+  const { monthOpen } = require('../routes/strategy');
+  assert.equal(monthOpen(2026, 10, new Date('2026-12-10T12:00:00Z')), true, 'novembre si scrive fino al 10 dicembre');
+  assert.equal(monthOpen(2026, 10, new Date('2026-12-11T00:00:00Z')), false, 'dall’11 dicembre novembre è chiuso');
+  assert.equal(monthOpen(2026, 11, new Date('2026-12-01T00:00:00Z')), true, 'il mese in corso si scrive');
+  assert.equal(monthOpen(2026, 11, new Date('2026-11-30T23:00:00Z')), false, 'un mese che non è ancora cominciato no');
+  const d = await year();
+  const k = d.kpis.find(x => x.letter === 'N');
+  assert.equal((await A('PATCH', `/api/strategy/kpis/${k.id}`, { owner: 'R. Della Valle' })).status, 200);
+  const now = new Date();
+  const open = Array.from({ length: 12 }, (_, i) => i).find(i => monthOpen(2026, i, now));
+  const closed = Array.from({ length: 12 }, (_, i) => i).find(i => !monthOpen(2026, i, now));
+  const rd = (await R('GET', '/api/strategy?year=2026')).body;
+  assert.equal(rd.kpis.find(x => x.id === k.id).can_write, true, 'l’owner lo vede scrivibile');
+  assert.equal(rd.kpis.find(x => x.letter === 'A').can_write, false);
+  if (open !== undefined) {
+    const r = await R('PATCH', `/api/strategy/kpis/${k.id}/month`, { month: open, value: '3' });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.monthly[open], '3');
+  }
+  const shut = await R('PATCH', `/api/strategy/kpis/${k.id}/month`, { month: closed, value: '9' });
+  assert.equal(shut.status, 403);
+  assert.match(shut.body.error, /chiuso/);
+  assert.equal((await O('PATCH', `/api/strategy/kpis/${k.id}/month`, { month: open ?? 0, value: '1' })).status, 403, 'chi non è owner non scrive');
+  assert.equal((await R('PATCH', `/api/strategy/kpis/${k.id}`, { target: 'x' })).status, 403, 'l’owner non cambia la struttura');
+  const adm = await A('PATCH', `/api/strategy/kpis/${k.id}/month`, { month: closed, value: '7' });
+  assert.equal(adm.status, 200, 'l’amministratore corregge anche un mese chiuso');
+  assert.equal(adm.body.monthly[closed], '7');
+  assert.equal((await A('PATCH', `/api/strategy/kpis/${k.id}/month`, { month: 12, value: '1' })).status, 400);
+});
