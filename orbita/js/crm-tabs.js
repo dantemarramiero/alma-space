@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { notesPanel } from './notes.js';
 import { uploadNoteFiles, noteFileLinks, meetingWhen } from './project-meetings.js';
 import { proposalSection, syncTwin } from './proposte-persone.js';
-import { ic, dots, pill, card, link, sect, listRow, emptyState, seg, cvModal } from './crm-v2.js';
+import { ic, dots, pill, card, link, sect, listRow, emptyState, seg, cvModal, mailWho, mailDir } from './crm-v2.js';
 
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const MONTHS = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
@@ -109,10 +109,18 @@ export function emailsTab(box, base, { canWrite = true, onCount } = {}) {
   load();
 }
 
+// ALM2-156: cartelle della casella; la riga di un'email inviata dice «A: destinatario» (mailWho/mailDir in crm-v2.js)
+const MAIL_FOLDERS = [['both', 'In arrivo e inviate'], ['inbox', 'In arrivo'], ['sent', 'Inviate']];
+
 // casella di Outlook per scegliere le email (stessa API dei progetti, senza progetto)
 function mailboxDialog(base, onDone) {
   const search = h('input.input', { type: 'search', placeholder: 'Cerca nella posta…', 'aria-label': 'Cerca nella posta' });
-  const folder = h('select.select', { 'aria-label': 'Cartella', style: { width: 'auto' } }, [['inbox', 'Posta in arrivo'], ['sent', 'Posta inviata'], ['all', 'Tutte']].map(([k, l]) => h('option', { value: k }, l)));
+  // ALM2-156: si parte da «In arrivo e inviate»; le pillole sostituiscono la tendina
+  const folder = { value: 'both' };
+  const folderPills = h('div.cv-row.mb-folders', { role: 'group', 'aria-label': 'Cartella', style: { gap: '6px', flexWrap: 'wrap' } });
+  const drawFolders = () => fill(folderPills, MAIL_FOLDERS.map(([k, l]) => h('button.cv-pill.big', {
+    type: 'button', class: folder.value === k ? 'dark' : 'line', 'aria-pressed': String(folder.value === k), on: { click: () => { folder.value = k; drawFolders(); load(); } },
+  }, l)));
   const list = h('div', { style: { maxHeight: '55vh', overflowY: 'auto' } }, loading());
   const picked = new Set();
   let m;
@@ -136,12 +144,13 @@ function mailboxDialog(base, onDone) {
     try { r = await get(`/api/mail/messages?folder=${folder.value}${search.value.trim() ? `&q=${encodeURIComponent(search.value.trim())}` : ''}`); } catch { return fill(list, emptyState('mail', 'Posta non disponibile: collega Microsoft.')); }
     fill(list, r.messages.length ? r.messages.map(m => h('label.cv-li', { style: { cursor: 'pointer', padding: '10px 0' } },
       h('input', { type: 'checkbox', checked: picked.has(m.id), 'data-pid': m.id, on: { change: e => { e.target.checked ? picked.add(m.id) : picked.delete(m.id); syncTwin(dlg.box, m.id, e.target.checked); } } }),
-      h('div.cv-li-main', h('div.cv-li-t', h('span.cv-ell', m.subject)), h('div.cv-li-m', dots([m.from.name || m.from.address, fmtDate(String(m.date).slice(0, 10))])), m.preview ? h('div.cv-li-m.cv-clamp', m.preview) : null))) : emptyState('mail', 'Nessuna email.'));
+      mailDir(m),
+      h('div.cv-li-main', h('div.cv-li-t', h('span.cv-ell', m.subject)), h('div.cv-li-m', dots([mailWho(m), fmtDate(String(m.date).slice(0, 10))])), m.preview ? h('div.cv-li-m.cv-clamp', m.preview) : null))) : emptyState('mail', 'Nessuna email.'));
   };
   search.addEventListener('change', load);
-  folder.addEventListener('change', load);
+  drawFolders();
   const dlg = m = cvModal({
-    wide: true, title: 'Collega email dalla tua casella', body: h('div', { style: { display: 'grid', gap: '12px' } }, proposals, h('div.cv-row', folder, search), list),
+    wide: true, title: 'Collega email dalla tua casella', body: h('div', { style: { display: 'grid', gap: '12px' } }, proposals, h('div.cv-row', { style: { flexWrap: 'wrap' } }, folderPills, search), list),
     actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
       h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
         if (!picked.size) return toast('Scegli almeno una email', 'err');

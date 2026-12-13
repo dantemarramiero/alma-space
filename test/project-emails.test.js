@@ -129,6 +129,25 @@ test('permessi: chi non vede il progetto non vede né assegna; toglie chi ha ass
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM project_emails WHERE project_id = $1', [p.id])).rows[0].n, 0);
 });
 
+test('ALM2-156: si parte da «in arrivo e inviate», le inviate sono segnate, le pagine seguono le due cartelle', async () => {
+  const first = (await api('anna', 'GET', '/api/mail/messages')).body;
+  const sent = first.messages.filter(m => m.out), inbox = first.messages.filter(m => !m.out);
+  assert.ok(sent.length > 0 && inbox.length > 0, 'ci sono sia inviate sia ricevute');
+  const dates = first.messages.map(m => m.date);
+  assert.deepEqual(dates, [...dates].sort().reverse(), 'dalla più recente');
+  assert.match(first.next, /^both:/);
+  const more = (await api('anna', 'GET', `/api/mail/messages?folder=both&next=${encodeURIComponent(first.next)}`)).body;
+  assert.ok(more.messages.length > 0);
+  assert.ok(!more.messages.some(m => first.messages.some(x => x.id === m.id)), 'nessuna email ripetuta');
+  // solo inviate: tutte segnate; solo in arrivo: nessuna
+  assert.ok((await api('anna', 'GET', '/api/mail/messages?folder=sent')).body.messages.every(m => m.out));
+  assert.ok((await api('anna', 'GET', '/api/mail/messages?folder=inbox')).body.messages.every(m => !m.out));
+  // un link «both» che porta fuori dalla propria casella è rifiutato
+  const evil = 'both:' + Buffer.from(JSON.stringify(['https://evil.example.com/x', null])).toString('base64url');
+  assert.equal((await api('anna', 'GET', `/api/mail/messages?next=${encodeURIComponent(evil)}`)).status, 400);
+  assert.equal((await api('anna', 'GET', '/api/mail/messages?next=both:%%%')).status, 400);
+});
+
 test('senza consenso a Mail.Read: messaggio chiaro', async () => {
   const p = (await api('anna', 'POST', '/api/projects', { name: 'Senza consenso' })).body;
   fake.restore();
