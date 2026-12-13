@@ -388,7 +388,7 @@ export async function oggiView(view) {
 }
 
 // ═══ Lavoro ═════════════════════════════════════════════════════════════════════════════════════════
-const WORK_PILLS = [['', 'Miei'], ['#/settimana', 'Settimana'], ['#/tickets?di=tutti', 'Di tutti'], ['#/rda', 'Supporto'], ['#/projects', 'Progetti'], ['#/mezzi', 'Mezzi'], ['#/calendar', 'Calendario']];
+const WORK_PILLS = [['', 'Miei'], ['#/settimana', 'Settimana'], ['#/tickets?di=tutti', 'Di tutti'], ['#/rda', 'Supporto'], ['#/projects', 'Progetti'], ['#/calendar', 'Calendario']];
 export async function lavoroView(view, params) {
   fill(view, loading());
   const today = todayISO();
