@@ -607,13 +607,9 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
   const st = imp ? (impiantiState || (impiantiState = { view: 'kanban', f: null, more: {}, opere: null })) : (radarState || (radarState = { view: 'kanban', f: null, more: {}, opere: null }));
   const again = (s = sub) => radarTab(box, data, s, scopeOpts);
   const asaName = k => data.asa.find(a => a.key === k)?.label || k || 'Senza BU';
-  // sotto-vista «Opere finanziate» (OpenCUP per BU, canvas v16 spostata qui con la v17)
-  const subTabs = h('div.rk-sub', { role: 'tablist' },
-    [['', 'Lavagna', 'radar'], ['opere', 'Opere finanziate · OpenCUP', 'calendar']].map(([k, l, i]) => h('a.rk-subt', { href: `#/crm/radar${k ? `/${k}` : ''}`, role: 'tab', 'aria-selected': String(k === sub), class: k === sub ? 'on' : '' }, ic(i, 13), l)));
-  if (sub === 'opere' && !imp) {
-    const { opereSection } = await import('./crm-gare-opere.js');
-    return opereSection(box, { st, buLabel: asaName, tabs: subTabs, again: () => again('opere') });
-  }
+  // ALM2-176: niente più barra «Lavagna · Opere finanziate»; le opere OpenCUP arrivano già nella colonna «Finanziata».
+  // Il vecchio indirizzo #/crm/radar/opere porta alla lavagna (crm-gare-opere.js resta nel codice, senza accesso dal menu).
+  if (sub === 'opere') { sub = ''; history.replaceState(null, '', '#/crm/radar'); }
   // ALM2-147: dal riquadro «Radar da trattare» e dall'avviso del lunedì si arriva con la BU (e le scadute) già filtrate
   const pre = !imp && /^(bu|scadute)(-|$)/.test(sub || '') ? sub.match(/^(bu|scadute)(?:-(.+))?$/) : null;
   if (pre) { st.f = { ...emptyFilters(), bu: pre[2] || '', scartate: pre[1] === 'scadute' }; st.more = {}; sub = ''; history.replaceState(null, '', '#/crm/radar'); }
@@ -885,7 +881,6 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
     return;
   }
   fill(box,
-    imp ? null : subTabs,
     h('div.rk-top.rk-hero-top',
       h('div.cv-grow',
         h('div.rk-eye', `${imp ? 'Alma Impianti' : 'Alma CRM'} · Radar`, h('span', `${upd ? ` · ultima novità ${upd}` : ''} · ${Object.keys(SRC).length - 1} fonti attive`)),

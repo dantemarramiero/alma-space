@@ -18,7 +18,7 @@ const day = d => (d ? fmtDate(String(d).slice(0, 10)) : '—');
 const month = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('it-IT', { month: 'short', year: 'numeric' }) : '');
 // v17 (Dante 22/11): Concorrenza e gare solo «a gara fatta»; Prima del bando e Opere finanziate vivono nel Radar
 const SECTIONS = [['chi-vince', 'Chi vince', 'users'], ['regioni', 'Regioni', 'map-pin'], ['partner', 'Partner', 'handshake'], ['vinte-da-altri', 'Vinte da altri', 'package'], ['progettisti', 'Progettisti', 'pencil-ruler']];
-const MOVED = { 'prima-del-bando': '#/crm/radar', 'opere-finanziate': '#/crm/radar/opere' };
+const MOVED = { 'prima-del-bando': '#/crm/radar', 'opere-finanziate': '#/crm/radar' };
 
 let gState = null;
 export async function gareHub(box, data, section, { openSignal } = {}) {

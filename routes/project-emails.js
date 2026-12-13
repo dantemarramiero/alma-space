@@ -10,7 +10,9 @@ const PAGE = 25;
 const MAX_ASSIGN = 50;                       // email per richiesta
 const MAX_ATTACHMENT = 20 * 1024 * 1024;     // un allegato
 const MAX_EMAIL_ATTACHMENTS = 50 * 1024 * 1024; // allegati di una email
-const FOLDERS = { inbox: 'inbox', sent: 'sentitems', all: null };
+// ALM2-156: «both» (in arrivo e inviate) è la scelta di partenza; cestino e posta indesiderata restano fuori
+const FOLDERS = { both: ['inbox', 'sentitems'], inbox: 'inbox', sent: 'sentitems', all: null };
+const BOTH = 'both:'; // la pagina successiva di «both» porta i due link di Graph, uno per cartella
 const LIST_SELECT = 'id,subject,from,toRecipients,receivedDateTime,sentDateTime,bodyPreview,hasAttachments,internetMessageId,isDraft';
 
 const person = r => ({ name: r?.emailAddress?.name || '', address: (r?.emailAddress?.address || '').toLowerCase() });
@@ -45,26 +47,40 @@ function registerProjectEmails(app, { db, auth, access }) {
 
   // ── la propria casella, per scegliere le email da assegnare ────────────────
   app.get('/api/mail/messages', async (req, res) => {
-    const folderKey = v.oneOf(req.query.folder, 'cartella', Object.keys(FOLDERS)) || 'inbox';
+    const folderKey = v.oneOf(req.query.folder, 'cartella', Object.keys(FOLDERS)) || 'both';
     const q = (v.text(req.query.q, 'ricerca', { max: 200 }) || '').replace(/"/g, '');
     const projectId = v.int(req.query.project, 'progetto', { min: 1 });
     if (projectId) await access.assertProject(req, projectId);
     const token = await auth.graphToken(req.user.id);
 
-    let path;
+    // solo pagine successive della propria casella: il token non va mai verso altri indirizzi
+    const own = link => { if (typeof link !== 'string' || !link.startsWith(`${GRAPH}/me/`)) throw new HttpError(400, 'Pagina non valida'); return link; };
     const next = typeof req.query.next === 'string' ? req.query.next : '';
-    if (next) {
-      // solo pagine successive della propria casella: il token non va mai verso altri indirizzi
-      if (!next.startsWith(`${GRAPH}/me/`)) throw new HttpError(400, 'Pagina non valida');
-      path = next;
-    } else {
-      const base = FOLDERS[folderKey] ? `/me/mailFolders/${FOLDERS[folderKey]}/messages` : '/me/messages';
+    const pathOf = folder => {
       const params = new URLSearchParams({ $select: LIST_SELECT, $top: String(PAGE) });
       if (q) params.set('$search', `"${q}"`); else params.set('$orderby', 'receivedDateTime desc');
-      path = `${base}?${params}`;
-    }
-    const data = await mailGraph(token, 'GET', path);
-    const items = (data.value || []).filter(m => !m.isDraft);
+      return `${folder ? `/me/mailFolders/${folder}/messages` : '/me/messages'}?${params}`;
+    };
+    // [cartella, percorso] da leggere; da «sentitems» le email sono mie anche se il mittente non torna
+    let reads;
+    if (next.startsWith(BOTH)) {
+      let pair;
+      try { pair = JSON.parse(Buffer.from(next.slice(BOTH.length), 'base64url').toString('utf8')); } catch { throw new HttpError(400, 'Pagina non valida'); }
+      if (!Array.isArray(pair) || pair.length !== 2) throw new HttpError(400, 'Pagina non valida');
+      reads = FOLDERS.both.map((f, i) => (pair[i] ? [f, own(pair[i])] : null)).filter(Boolean);
+    } else if (next) reads = [[Array.isArray(FOLDERS[folderKey]) ? null : FOLDERS[folderKey], own(next)]];
+    else if (Array.isArray(FOLDERS[folderKey])) reads = FOLDERS[folderKey].map(f => [f, pathOf(f)]);
+    else reads = [[FOLDERS[folderKey], pathOf(FOLDERS[folderKey])]];
+    const pages = await Promise.all(reads.map(([f, path]) => mailGraph(token, 'GET', path).then(d => ({ f, d }))));
+    const me = String(req.user.email || '').toLowerCase();
+    const when = m => String(m.receivedDateTime || m.sentDateTime || '');
+    const items = pages.flatMap(({ f, d }) => (d.value || []).filter(m => !m.isDraft).map(m => ({ ...m, out: f === 'sentitems' || person(m.from).address === me })))
+      .sort((a, b) => when(b).localeCompare(when(a)));
+    let nextOut;
+    if (next.startsWith(BOTH) || (!next && Array.isArray(FOLDERS[folderKey]))) {
+      const links = FOLDERS.both.map(f => pages.find(x => x.f === f)?.d['@odata.nextLink'] || null);
+      nextOut = links.some(Boolean) ? BOTH + Buffer.from(JSON.stringify(links)).toString('base64url') : null;
+    } else nextOut = pages[0]?.d['@odata.nextLink'] || null;
 
     let assigned = new Set();
     if (projectId && items.length) {
@@ -83,8 +99,9 @@ function registerProjectEmails(app, { db, auth, access }) {
         preview: (m.bodyPreview || '').slice(0, 240),
         has_attachments: Boolean(m.hasAttachments),
         assigned: assigned.has(m.internetMessageId),
+        out: m.out, // ALM2-156: inviata da me → la riga dice «A: destinatario»
       })),
-      next: data['@odata.nextLink'] || null,
+      next: nextOut,
     });
   });
 

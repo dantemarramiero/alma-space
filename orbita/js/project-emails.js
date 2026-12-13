@@ -5,8 +5,10 @@ import { icon } from './icons.js';
 import { get, post, del } from './api.js';
 import { store, userById } from './store.js';
 import { proposalSection, syncTwin } from './proposte-persone.js';
+import { mailWho, mailDir } from './crm-v2.js';
 
-const FOLDERS = [['inbox', 'Posta in arrivo'], ['sent', 'Posta inviata'], ['all', 'Tutte']];
+// ALM2-156: si parte da «In arrivo e inviate», come nella finestra del CRM
+const FOLDERS = [['both', 'In arrivo e inviate'], ['inbox', 'In arrivo'], ['sent', 'Inviate']];
 const sender = e => ({ name: e.from_name || e.from?.name || e.from_address || e.from?.address || '?', email: e.from_address || e.from?.address || '' });
 const canRemove = (e, p) => e.assigned_by === store.me.id || p.my_role === 'owner' || p.my_role === 'admin';
 
@@ -105,11 +107,13 @@ async function openEmail(id, p, onChange) {
 // ── assegnare dalla propria casella ──────────────────────────────────────────
 function assignDialog(p, onDone) {
   if (!store.me.microsoft) return toast('Outlook non è collegato: serve l\'accesso con Microsoft', 'err');
-  let folder = 'inbox', next = null, loadingMore = false;
+  let folder = 'both', next = null, loadingMore = false;
   const picked = new Map(); // id → messaggio
   const listBox = h('div.pe-pick-list', loading());
   const search = h('input.input', { type: 'search', placeholder: 'Cerca per oggetto, mittente o testo…', autofocus: true });
-  const tabs = h('div.seg', FOLDERS.map(([k, label]) => h('button', { type: 'button', class: k === folder ? 'on' : '', 'data-k': k, on: { click: () => { folder = k; tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k)); reload(); } } }, label)));
+  const tabs = h('div.cv-row', { role: 'group', 'aria-label': 'Cartella', style: { gap: '6px', flexWrap: 'wrap' } });
+  const drawTabs = () => fill(tabs, FOLDERS.map(([k, label]) => h('button.cv-pill.big', { type: 'button', class: k === folder ? 'dark' : 'line', 'aria-pressed': String(k === folder), on: { click: () => { folder = k; drawTabs(); reload(); } } }, label)));
+  drawTabs();
   const counter = h('span.muted');
   const assignBtn = h('button.btn.btn-primary', { type: 'button', disabled: true }, 'Assegna');
   // in cima: le email con le persone del progetto, già spuntate (ALM2-84)
@@ -138,8 +142,9 @@ function assignDialog(p, onDone) {
     const box = h('input', { type: 'checkbox', checked: on || msg.assigned, disabled: msg.assigned, tabIndex: -1, 'data-pid': msg.id });
     const el = h('label.pe-pick', { class: [on ? 'on' : '', msg.assigned ? 'done' : ''].join(' ') },
       box,
+      mailDir(msg),
       h('div.pe-main',
-        h('div.pe-line', h('strong.pe-from', msg.from.name || msg.from.address), h('span.pe-date', fmtDateTime(msg.date))),
+        h('div.pe-line', h('strong.pe-from', mailWho(msg)), h('span.pe-date', fmtDateTime(msg.date))),
         proposed && msg.with?.length ? h('div.pp-with', icon('users', { size: 13 }), ` con ${msg.with.join(', ')}`) : null,
         h('div.pe-subject', msg.subject, msg.has_attachments ? h('span.pe-clip', { title: 'Con allegati' }, icon('paperclip', { size: 13 })) : null, msg.assigned ? h('span.pill.pe-already', 'già nel progetto') : null),
         h('div.pe-preview', msg.preview)));

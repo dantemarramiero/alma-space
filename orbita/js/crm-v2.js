@@ -7,6 +7,9 @@ import { h, fill, modal, initials } from './ui.js';
 import { icon } from './icons.js';
 
 export const ic = (name, size = 16) => icon(name, { size });
+// ALM2-156: email inviata da me → «A: destinatario» e freccia in uscita; ricevuta → mittente e freccia in entrata
+export const mailWho = m => (m.out ? `A: ${(m.to || []).map(t => t.name || t.address).filter(Boolean).join(', ') || '—'}` : m.from?.name || m.from?.address || '');
+export const mailDir = m => h('span.mail-dir', { class: m.out ? 'out' : 'in', title: m.out ? 'Inviata da te' : 'Ricevuta', role: 'img', 'aria-label': m.out ? 'Inviata' : 'Ricevuta' }, ic(m.out ? 'arrow-up-right' : 'arrow-down-left', 14));
 export const dots = list => list.filter(x => x !== null && x !== undefined && x !== false && x !== '').join(' · ');
 // tono: gr (cliente, fatto), or (lead), am (da decidere/accettare), rd (scaduto), line (ASA/BU), dark (key account), bl (fonte, dato)
 export const pill = (text, tone = '', attrs = {}) => h('span.cv-pill', { ...attrs, class: tone }, text);
