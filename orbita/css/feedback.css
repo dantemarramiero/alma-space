@@ -13,6 +13,17 @@ button.foot-bell { border: 0; background: transparent; width: 100%; cursor: poin
 .fb-kind:focus-visible { outline: none; box-shadow: var(--ap-focus); }
 .fb-hint { margin: calc(-1 * var(--ap-space-1)) 0 0; font-size: var(--ap-fs-sm); color: var(--muted); }
 .fb-form textarea.input { border-radius: 12px; min-height: 120px; }
+.fb-say-head { display: flex; justify-content: space-between; align-items: center; gap: var(--ap-space-3); }
+.fb-dictate { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--rule-strong); background: var(--card); color: var(--ap-text); font: inherit; font-size: var(--ap-fs-sm); font-weight: var(--ap-fw-medium); cursor: pointer; white-space: nowrap; transition: all var(--ap-dur) var(--ap-ease); }
+.fb-dictate:hover { border-color: var(--orange); }
+.fb-dictate:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.fb-dictate.rec { background: var(--orange); border-color: var(--orange); color: #fff; animation: fb-pulse 1.2s ease-in-out infinite; }
+.fb-dictate.busy { background: var(--bg); color: var(--muted); cursor: progress; }
+.fb-dictate[hidden] { display: none; }
+.fb-say-head > span { font-size: var(--ap-fs-xs); font-weight: var(--ap-fw-medium); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.fb-dictated { margin: 0; margin-top: calc(-1 * var(--ap-space-1)); }
+@keyframes fb-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 138, 38, .45); } 50% { box-shadow: 0 0 0 8px rgba(255, 138, 38, 0); } }
+@media (prefers-reduced-motion: reduce) { .fb-dictate.rec { animation: none; } }
 .fb-attach-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ap-space-2); }
 .fb-attach { border-radius: 12px; display: inline-flex; align-items: center; gap: var(--ap-space-2); }
 .fb-thumbs { display: flex; flex-wrap: wrap; gap: var(--ap-space-3); }
