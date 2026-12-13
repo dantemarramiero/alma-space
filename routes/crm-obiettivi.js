@@ -36,6 +36,7 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
     const active = list.filter(o => o.status === 'attivo');
     const inPrev = active.filter(o => o.existed_prev);
     const sum = (arr, k) => arr.reduce((n, o) => n + o[k].total, 0);
+    const radar = await radarPicks(scope, req.user.id, today); // ALM2-186: quarta area, le opportunità scelte dal Radar
     const split = arr => ({ incontri: arr.reduce((n, o) => n + o.effort.incontri, 0), email: arr.reduce((n, o) => n + o.effort.email, 0),
       passi: arr.reduce((n, o) => n + o.effort.passi + o.effort.note, 0) });
     res.json({
@@ -50,10 +51,38 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
       },
       blocks: Object.entries(KINDS).map(([kind, label]) => ({ kind, label, max: rules[`obj_max_${kind === 'cliente' ? 'clienti' : 'progettisti'}`],
         rows: list.filter(o => o.kind === kind).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.subject_name.localeCompare(b.subject_name, 'it')) })),
+      radar,
       remove_reasons: REMOVE_REASONS,
     });
   });
   const ORDER = { late: 0, step: 1, proposto: 2, ok: 3 };
+
+  // ALM2-186 (canvas approvato da Dante il 14/12/2026): le opportunità su cui si è detto «Interessa» nel Radar, con la fase
+  // verso la gara e il prossimo passo ancora da fare del loro piano d'azione. Miei = decise da me o con un piano mio aperto.
+  const COLUMN_TEXT = { programmata: 'Programmata', finanziata: 'Finanziata', progetto: 'Progetto approvato', determina: 'Gara in arrivo', vinta_altri: 'Vinta da altri' };
+  async function radarPicks(scope, userId, today) {
+    const params = [];
+    let where = '';
+    if (scope === 'mine') {
+      params.push(userId);
+      where = " AND (g.decided_by = $1 OR EXISTS (SELECT 1 FROM crm_plans p WHERE p.signal_id = g.id AND p.owner_id = $1 AND p.status <> 'chiuso'))";
+    } else if (scope !== 'all') { params.push(scope); where = ' AND g.bu = $1'; }
+    const { rows } = await db.query(`SELECT g.id, g.title, g.entity, g.bu, g.stage, g.to_gare, g.amount, g.deadline, g.expected_on, s.name AS subject_name, a.label AS bu_label,
+        (SELECT json_build_object('title', st.title, 'due_date', st.due_date) FROM crm_steps st JOIN crm_plans p ON p.id = st.plan_id
+          WHERE p.signal_id = g.id AND p.status <> 'chiuso' AND st.done_at IS NULL ORDER BY st.due_date NULLS LAST, st.sort LIMIT 1) AS next_step
+      FROM crm_signals g LEFT JOIN crm_subjects s ON s.id = g.subject_id LEFT JOIN crm_asa a ON a.key = g.bu
+      WHERE g.status = 'interessa'${where} ORDER BY g.decided_at DESC NULLS LAST LIMIT 100`, params);
+    const iso = d => (d ? (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10) : null);
+    const list = rows.map(g => {
+      const step = g.next_step || null;
+      const due = step ? iso(step.due_date) : null;
+      return { id: g.id, title: g.title, who: g.subject_name || g.entity || '', bu: g.bu, bu_label: g.bu_label || g.bu || '',
+        phase: g.to_gare ? 'Gara in arrivo' : COLUMN_TEXT[g.stage] || 'Programmata', amount: g.amount != null ? Number(g.amount) : null,
+        deadline: iso(g.deadline), expected_on: iso(g.expected_on),
+        next_step: step ? { title: step.title, due_date: due, late: Boolean(due && due < today) } : null };
+    });
+    return { list, late: list.filter(g => g.next_step?.late).length, no_step: list.filter(g => !g.next_step).length };
+  }
 
   // l'obiettivo di un'azienda (scheda, tavola B): stato, sforzi per mese, cosa abbiamo fatto, chi lo conosce
   app.get('/api/crm/obiettivi/azienda/:id', async (req, res) => {

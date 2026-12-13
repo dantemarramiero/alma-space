@@ -1,0 +1,48 @@
+/* ALM2-186 (canvas «Obiettivi · una pagina con le quattro aree», approvato da Dante il 14/12/2026):
+   Clienti, Progettisti, Nuovi business e Opportunità dal Radar in una pagina, a sezioni richiudibili.
+   Un tono spento per area, come le BU del Radar: il colore dice di cosa si parla, l'arancione resta per le azioni. */
+.ob .ob-a-clienti { --ob-c: #3E6A9E; --ob-t: #ECF1F7; }
+.ob .ob-a-progettisti { --ob-c: #6E5A9E; --ob-t: #F0EDF6; }
+.ob .ob-a-business { --ob-c: #3F7F78; --ob-t: #EAF3F2; }
+.ob .ob-a-radar { --ob-c: #8A5A44; --ob-t: #F4EEEA; }
+
+.ob-areas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 14px; }
+.ob-area { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 108px; box-sizing: border-box; padding: 14px 16px; text-align: left;
+  font: inherit; color: var(--cv-text); cursor: pointer; background: var(--cv-card); border: 1px solid var(--cv-line, #ECEAE6); border-top: 4px solid var(--ob-c); border-radius: 18px; }
+.ob-area:hover { box-shadow: 0 6px 18px -10px rgba(28,24,20,.35); transform: translateY(-1px); }
+.ob-area:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.ob-area-h { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ob-area-h b { font-weight: 500; }
+.ob-area-n { font-size: 30px; line-height: 36px; font-weight: 300; }
+.ob-sec-i { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--ob-t); color: var(--ob-c); }
+.ob-area .ob-sec-i { width: 30px; height: 30px; border-radius: 10px; }
+
+.ob-fold { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--cv-muted); margin: 0 0 10px; }
+.ob-link { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ap-orange-700, #B85A0A); cursor: pointer; padding: 4px 6px; }
+
+.ob-sec { background: var(--cv-card); border: 1px solid var(--cv-line, #ECEAE6); border-radius: 18px; margin-bottom: 14px; scroll-margin-top: 16px; }
+.ob-sec-top { display: flex; align-items: center; gap: 10px; padding-right: 16px; }
+.ob-sec-h { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 16px 20px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 18px; }
+.ob-sec-h:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.ob-sec-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ob-sec-t b { font-size: 17px; font-weight: 500; color: var(--cv-ink); }
+.ob-sec-t b span { font-weight: 300; color: var(--cv-muted); }
+.ob-sec-alert { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--cv-bang, #B42318); white-space: nowrap; }
+.ob-sec-alert i { width: 18px; height: 18px; border-radius: 50%; background: var(--cv-bang, #E5484D); color: #fff; font-size: 11px; font-weight: 700; font-style: normal; display: grid; place-items: center; }
+.ob-sec-chev { flex: none; width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--cv-line, #ECEAE6); display: grid; place-items: center; transition: transform .15s; }
+.ob-sec.on .ob-sec-chev { transform: rotate(180deg); }
+.ob-sec-act { display: flex; align-items: center; gap: 12px; }
+.ob-sec-more { font-size: 13px; color: var(--cv-muted); }
+.ob-sec-b { display: none; border-top: 1px solid var(--cv-line, #F3F1EE); }
+.ob-sec.on .ob-sec-b { display: block; }
+.ob-sec-b .cv-tblwrap { border: 0; border-radius: 0 0 18px 18px; }
+.ob-sec-b .cv-rdt-empty { padding: 18px 20px; }
+.ob-add { display: flex; flex-direction: column; gap: 8px; }
+.ob-add .ob-hit { display: flex; align-items: center; gap: 10px; }
+
+@media (max-width: 900px) {
+  .ob-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ob-sec-top { flex-wrap: wrap; padding: 0 16px 12px 0; }
+  .ob-sec-act { padding-left: 20px; }
+  .ob-sec-h .cv-small { display: none; }
+}

@@ -27,7 +27,7 @@ import { certCard, certPills, certFilterButton, hqsePill, CERT_LEGEND } from './
 import { progettistaCard, enteProgettistiCard, progettistaOpportunita, progettistiAnagrafica } from './crm-progettisti.js';
 import { doppioniPage, dupBanner, dupLine, mergeDialog, conflictBox } from './crm-doppioni.js'; // canvas v15
 import { businessView } from './crm-business.js';
-import { withVoice } from './crm-voci.js';
+// ALM2-186: le schede di crm-voci.js non si usano più per Obiettivi
 import { obiettiviPage, objectivePill, objectiveCard, objectiveDialog } from './crm-obiettivi.js'; // ALM2-148 // ALM2-149: schede delle voci Progetti e Agenda
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
@@ -148,7 +148,7 @@ export async function crmView(container, parts = [], opts = {}) {
   data = await get(lock ? `/api/crm${qs({ asa: lock.asa })}` : '/api/crm');
   store.crmData = data; // BU e ASA per «Registra esito» aperto da altre pagine
   // ALM2-164: Obiettivi ha le schede in alto (Clienti e progettisti · Nuovi business · Riunione del mese); Progetti e Agenda non sono più voci
-  const voce = (group, key, show = true) => (show && !lock ? withVoice(container, group, key) : container);
+  const voce = () => container; // ALM2-186 (14/12/2026): Obiettivi è una pagina sola con le quattro aree, niente più schede in alto (Riunione del mese è un pulsante)
   if (parts[1] === 'business') return businessView(voce('obiettivi', 'business', !parts[2] || parts[2] === 'riepilogo'), parts.slice(2), data); // Nuovi business
   // «Porta avanti» e «I miei progetti» (canvas v9): sala di lancio, portafoglio e scheda del progetto
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));

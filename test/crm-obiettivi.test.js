@@ -119,3 +119,21 @@ test('avviso del lunedì: una volta a settimana a chi ha obiettivi fuori ritmo',
   assert.equal((await mini.remindSilent(monday)).length, 0, 'una volta sola a settimana');
   assert.equal((await mini.remindSilent(new Date('2026-12-08T09:00:00Z'))).length, 0, 'solo il lunedì');
 });
+
+test('ALM2-186: opportunità scelte dal Radar nella pagina, con il prossimo passo del piano', async () => {
+  const sid = await subject('Comune di Ortona', '{cliente}');
+  const { rows: [g] } = await db.query("INSERT INTO crm_signals (source, bu, title, region, status, subject_id, decided_by, decided_at, stage, amount) VALUES ('manuale', 'edilizia', 'Scuola media Ortona', 'Abruzzo', 'interessa', $1, $2, now(), 'finanziata', 1200000) RETURNING id", [sid, eId]);
+  await db.query("INSERT INTO crm_signals (source, bu, title, region, status) VALUES ('manuale', 'edilizia', 'Ancora da valutare', 'Abruzzo', 'nuovo')");
+  const { rows: [p] } = await db.query("INSERT INTO crm_plans (subject_id, signal_id, title, status, owner_id) VALUES ($1, $2, 'Piano scuola', 'accettato', $3) RETURNING id", [sid, g.id, eId]);
+  await db.query("INSERT INTO crm_steps (subject_id, title, due_date, owner_id, plan_id) VALUES ($1, 'Incontro con il RUP', CURRENT_DATE - 3, $2, $3)", [sid, eId, p.id]);
+  let r = (await E('GET', '/api/crm/obiettivi')).body.radar;
+  assert.equal(r.list.length, 1, 'solo «Interessa», solo le mie');
+  assert.equal(r.list[0].phase, 'Finanziata');
+  assert.equal(r.list[0].who, 'Comune di Ortona');
+  assert.equal(r.list[0].next_step.title, 'Incontro con il RUP');
+  assert.equal(r.list[0].next_step.late, true);
+  assert.equal(r.late, 1);
+  assert.equal((await F('GET', '/api/crm/obiettivi')).body.radar.list.length, 0, 'gli altri non la vedono tra le proprie');
+  r = (await D('GET', '/api/crm/obiettivi?scope=all')).body.radar;
+  assert.ok(r.list.some(x => x.id === g.id), 'la direzione la vede in Tutte le BU');
+});
