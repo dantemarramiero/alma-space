@@ -283,6 +283,14 @@ function companyRow(s) {
     h('span.a3-row-t', h('strong', s.name), h('small', [s.city, s.owner_name].filter(Boolean).join(' · ') || ' ')),
     r ? h('span.a3-tag', { class: r[1] }, r[0]) : null);
 }
+// email, incontro o nota del CRM trovati con la ricerca (ALM2-185): una persona si apre sulla sua scheda del telefono
+// (dove sono nella «Storia»), un'azienda sulla scheda del computer, alla tab giusta
+function logRow(x, iconName, tone, tab) {
+  const href = x.to === 'contatti' ? `#/crm/persona/${x.to_id}` : x.to ? `#/crm/scheda/${x.to_id}/${tab}` : null;
+  return h('a.a3-row', { href },
+    h('span.a3-ini.sq', { class: tone }, ic(iconName, 18)),
+    h('span.a3-row-t', h('strong', x.title), h('small', x.sub || ' ')));
+}
 function stepRow(st, reload) {
   const done = async () => { await post(`/api/crm/steps/${st.id}/done`, {}); toast('Passo fatto'); reload(); };
   const tel = null;
@@ -312,7 +320,7 @@ export async function crmHome(view, params) {
   }
   const tab = ['persone', 'aziende', 'lead', 'passi'].includes(params.get('vista')) ? params.get('vista') : 'dashboard'; // ALM2-159: si apre sulla Dashboard
   const list = h('div.a3-list-wrap');
-  const q = h('input.a3-search-in', { type: 'search', placeholder: 'Persona, azienda, P. IVA…', 'aria-label': 'Cerca nel CRM', autocomplete: 'off' });
+  const q = h('input.a3-search-in', { type: 'search', placeholder: 'Persona, azienda, email, nota…', 'aria-label': 'Cerca nel CRM', autocomplete: 'off' });
   const reload = () => crmHome(view, params);
   const mic = voiceButton({ label: '', onText: t => { q.value = t; search(); } });
   if (mic) { mic.classList.add('a3-mic'); mic.setAttribute('aria-label', 'Cerca a voce'); }
@@ -352,15 +360,20 @@ export async function crmHome(view, params) {
     const term = q.value.trim();
     if (term.length < 2) { draw(); return; }
     fill(list, loading());
-    const [c, s] = await Promise.all([
+    const [c, s, all] = await Promise.all([
       get(`/api/crm/contacts?q=${encodeURIComponent(term)}`, { quiet: true }).catch(() => ({ contacts: [] })),
       get(`/api/crm/subjects?q=${encodeURIComponent(term)}`, { quiet: true }).catch(() => ({ subjects: [] })),
+      get(`/api/search?q=${encodeURIComponent(term)}`, { quiet: true }).catch(() => ({ groups: [] })), // ALM2-185: email, incontri e note
     ]);
     if (q.value.trim() !== term) return;
     const people = c.contacts.slice(0, 20).map(x => personRow({ id: x.id, name: contactName(x), org: x.links?.[0]?.name || '', roles: x.links?.[0]?.roles || [] }));
     const firms = s.subjects.slice(0, 20).map(companyRow);
-    fill(list, section('PERSONE', people), section('AZIENDE', firms),
-      !people.length && !firms.length ? h('div.a3-empty', ic('search', 26), h('strong', `Nessun risultato per «${term}»`),
+    const G = t => (all.groups || []).find(g => g.type === t)?.items || [];
+    const mails = G('crm_email').map(x => logRow(x, 'mail', 'bl', 'email'));
+    const meets = G('crm_meeting').map(x => logRow(x, 'calendar', 'gr', 'incontri'));
+    const notes = G('crm_note').map(x => logRow(x, 'file-text', 'pu', 'note'));
+    fill(list, section('PERSONE', people), section('AZIENDE', firms), section('EMAIL', mails), section('INCONTRI', meets), section('NOTE', notes),
+      !people.length && !firms.length && !mails.length && !meets.length && !notes.length ? h('div.a3-empty', ic('search', 26), h('strong', `Nessun risultato per «${term}»`),
         h('button.a3-btn', { type: 'button', on: { click: () => contactSheet({ name: term }) } }, 'Crealo come contatto')) : null);
   }, 250);
   q.addEventListener('input', search);
