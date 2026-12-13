@@ -6,6 +6,7 @@
 import { h, fill, modal, toast, fmtDate, loading, isMobile } from './ui.js';
 import { get, post, patch } from './api.js';
 import { icon } from './icons.js';
+import { getMic, releaseMic } from './microfono.js';
 
 const KINDS = [
   ['tecnico', 'Problema tecnico', 'Qualcosa di Alma Space non funziona, dà errore o mostra dati sbagliati.'],
@@ -48,6 +49,61 @@ function fmtFull(iso) {
   const d = new Date(iso);
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+// ALM2-153 (canvas GXZAqRmLFSbP3FWfp8DyZq): «Detta» accanto a «Cosa succede?». Registra fino a 2 minuti, la trascrizione
+// è quella di Alma (/api/alma/voce/trascrivi) e il testo va nella casella: si corregge e si manda con «Invia feedback».
+// Il tasto c'è solo se la voce di Alma è accesa.
+let voiceOn = null;
+const voiceReady = () => (voiceOn = voiceOn || get('/api/alma/status', { quiet: true }).then(st => Boolean(st && st.voce)).catch(() => false));
+const MAX_SECONDS = 120;
+function dictateButton(text) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return null;
+  const label = h('span', 'Detta');
+  const btn = h('button.fb-dictate', { type: 'button', hidden: true, 'aria-pressed': 'false' }, icon('mic', { size: 15 }), label);
+  const done = h('p.small.muted.fb-dictated', { hidden: true }, 'Ecco cosa ho capito: correggi pure prima di inviare.');
+  voiceReady().then(ok => { btn.hidden = !ok; });
+  let rec = null;
+  let tick = null;
+  let alive = true;
+  const set = (state, txt) => { btn.classList.toggle('rec', state === 'rec'); btn.classList.toggle('busy', state === 'busy'); btn.setAttribute('aria-pressed', String(state === 'rec')); btn.disabled = state === 'busy'; label.textContent = txt; };
+  btn.addEventListener('click', async () => {
+    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    let stream;
+    try { stream = await getMic(); } catch { toast('Per dettare serve il permesso del microfono.', 'err'); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    const chunks = [];
+    rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const t0 = Date.now();
+    const clock = () => { const s = Math.round((Date.now() - t0) / 1000); set('rec', `${Math.floor(s / 60)}:${pad(s % 60)} · tocca per finire`); if (s >= MAX_SECONDS) rec.stop(); };
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      clearInterval(tick); releaseMic();
+      if (!alive) return;
+      set('busy', 'Trascrivo…');
+      const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
+      const secondi = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - t0) / 1000)));
+      try {
+        const res = await fetch(`/api/alma/voce/trascrivi?secondi=${secondi}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type, 'X-Alma': '1' }, body: blob });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
+        const said = String(data.text || '').trim();
+        if (!said) toast('Non ho sentito niente: riprova.');
+        else {
+          text.value = [text.value.trim(), said].filter(Boolean).join(text.value.trim() ? '\n' : '').slice(0, 5000);
+          text.dispatchEvent(new Event('input', { bubbles: true }));
+          done.hidden = false;
+          text.focus();
+        }
+      } catch (e) { toast(e.message || 'La trascrizione non è riuscita: scrivi pure a mano.', 'err'); }
+      rec = null;
+      set('', 'Detta');
+    };
+    rec.start();
+    clock();
+    tick = setInterval(clock, 250);
+  });
+  const stop = () => { alive = false; clearInterval(tick); if (rec && rec.state === 'recording') rec.stop(); };
+  return { btn, done, stop };
+}
 const fmtDay = iso => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
 
 const outcomePill = f => {
@@ -81,8 +137,9 @@ function feedbackForm({ kind: startKind = 'tecnico', body = '', existing = [], p
   } } }, kindBtns);
   setKind(kind);
 
-  const text = h('textarea.input', { rows: 5, maxlength: 5000, autofocus: true, placeholder });
+  const text = h('textarea.input', { rows: 5, maxlength: 5000, autofocus: true, placeholder, 'aria-label': 'Cosa succede?' });
   text.value = body;
+  const dictate = dictateButton(text);
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, hidden: true });
   const thumbs = h('div.fb-thumbs');
   const attach = h('button.btn.btn-ghost.btn-sm.fb-attach', { type: 'button', on: { click: () => file.click() } },
@@ -125,14 +182,14 @@ function feedbackForm({ kind: startKind = 'tecnico', body = '', existing = [], p
   document.addEventListener('paste', onPaste);
 
   return {
-    el: [kinds, hint, h('label.field', h('span', 'Cosa succede?'), text), h('div.fb-attach-row', attach, attachHelp, file), thumbs],
+    el: [kinds, hint, h('div.field.fb-say', h('div.fb-say-head', h('span', 'Cosa succede?'), dictate?.btn), text, dictate?.done), h('div.fb-attach-row', attach, attachHelp, file), thumbs],
     text,
     values: () => ({
       kind, body: text.value.trim(),
       keep: images.filter(i => i.kept).map(i => i.id),
       images: images.filter(i => !i.kept).map(i => ({ name: i.name, mime: i.mime, base64: i.dataUrl.split(',')[1] })),
     }),
-    destroy: () => document.removeEventListener('paste', onPaste),
+    destroy: () => { document.removeEventListener('paste', onPaste); dictate?.stop(); },
   };
 }
 
