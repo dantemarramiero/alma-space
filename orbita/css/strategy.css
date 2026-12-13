@@ -1295,3 +1295,24 @@ td.center { text-align: center; }
 @media (max-width: 760px) { .hk-card.ps-hero { flex-direction: column; } }
 .ps-inbox .pm-inbox-line > span:first-child { flex: none; }
 @media (min-width: 761px) { .ps-dock { margin-right: 140px; } } /* lascia libero il pulsante di Alma in basso a destra */
+
+/* ALM2-170 · Obiettivi: I miei · La mia squadra (tavole O1/O2) */
+.pm-otabs-row { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.pm-otabs-row:empty { display: none; }
+.pm-back { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--orange-dark); text-decoration: none; }
+.pm-sq { padding: 6px 8px; }
+.pm-sq-scroll { overflow-x: auto; }
+.pm-sq-t { width: 100%; min-width: 860px; }
+.pm-sq-t td { vertical-align: middle; }
+.pm-sq-row { cursor: pointer; }
+.pm-sq-row:hover td { background: color-mix(in srgb, var(--orange) 5%, var(--card)); }
+.pm-sq-name { display: flex; align-items: center; gap: 10px; }
+.pm-sq-name > span:last-child { display: flex; flex-direction: column; }
+.pm-sq-name small { color: var(--muted); font-size: 12px; }
+.pm-sq-ach { display: flex; align-items: center; gap: 8px; min-width: 200px; }
+.pm-sq-ach .ps-bar { flex: 1; }
+.pm-sq-ach > span { font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+.pm-sq-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--green); font-size: 13px; }
+.pm-sq-todo { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--ink) 6%, var(--card)); color: var(--ink); text-decoration: none; }
+.pm-sq-go { text-align: right; white-space: nowrap; }
+.pm-sq-t .ko { color: var(--red); }

@@ -260,7 +260,7 @@ async function route() {
     : section === 'impianti' ? (parts[1] === 'crm' ? `impianti-crm-${parts[2] || 'lead'}` : parts[1] === 'nuovi-lead' ? 'impianti-crm-lead' : parts[1] === 'dare-avere' ? 'impianti-progettisti' : `impianti-${parts[1] || 'home'}`)
     : section === 'procurement' ? `procurement-${parts[1] || 'home'}`
     : section === 'hqse' ? `hqse-${parts[1] === 'fornitore' ? 'fornitori' : parts[1] || 'fornitori'}`
-    : section === 'strategy' ? `strategy-${parts[1] === 'matrix' || parts[1] === 'dashboard' || !parts[1] ? 'hoshin' : ['a3', 'gestione'].includes(parts[1]) ? 'contenuti' : parts[1]}`
+    : section === 'strategy' ? `strategy-${parts[1] === 'matrix' || parts[1] === 'dashboard' || !parts[1] ? 'hoshin' : ['a3', 'gestione'].includes(parts[1]) ? 'contenuti' : parts[1] === 'team' ? 'obiettivi' : parts[1]}`
     : section === 'hr' ? `hr-${parts[1] === 'persona' ? 'persone' : parts[1] === 'ruolo' ? 'mansionario' : parts[1] === 'candidato' ? 'richieste' : ['incontro', 'fineprova', 'onboarding'].includes(parts[1]) ? (store.me?.hr ? 'onboarding' : 'onboarding-mie') : ['valutazione', 'semestre'].includes(parts[1]) ? 'valutazioni' : parts[1] === 'esito' ? 'percorso' : parts[1] || 'percorso'}`
     : section === 'org' ? 'persone' : section === 'mine' ? 'tickets'
     : section === 'it' ? `it-${parts[1] === 'software' || parts[1] === 'fornitore' ? 'fornitori' : parts[1] === 'scheda' ? 'conoscenza' : (parts[1] || 'strumenti').split('?')[0]}` : section;
@@ -562,8 +562,6 @@ async function start() {
   document.getElementById('nav-crm-settings').hidden = !store.me.is_admin; // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)
   document.getElementById('nav-crm-admin-label').hidden = !store.me.is_admin;
-  // la dashboard dei team la vedono gli amministratori, il team HR e chi è responsabile di qualcuno
-  document.getElementById('nav-pm-team').hidden = !store.me.is_admin;
   for (const el of document.querySelectorAll('.nav-hr-team')) el.hidden = !store.me.hr; // Alma HR: solo il team HR
   for (const el of document.querySelectorAll('.nav-hr-qhse')) el.hidden = !(store.me.hr || store.me.qhse); // formazione: HR e QHSE
   for (const el of document.querySelectorAll('.nav-onb')) el.hidden = !store.me.onboarding; // il mio inserimento
@@ -571,7 +569,6 @@ async function start() {
   for (const el of document.querySelectorAll('.nav-hr-dirhr')) el.hidden = !['hr', 'direzione'].includes(store.me.ruolo_hr); // avanzamento del ciclo: HR e Direzione
   for (const el of document.querySelectorAll('.nav-onb-team')) el.hidden = store.me.hr || !store.me.onb_team; // responsabili e buddy con qualcuno in inserimento
   document.getElementById('nav-settings').hidden = false; // Impostazioni uniche: tutti (chi non è amministratore vede i Manuali d'uso, ALM2-72)
-  if (!store.me.is_admin) get('/api/pm/flags', { quiet: true }).then(f => { document.getElementById('nav-pm-team').hidden = !(f?.manager || f?.hr); }).catch(() => {});
   refreshBadges();
 
   document.getElementById('back').addEventListener('click', goBack);

@@ -376,14 +376,17 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const all = isAdm || await isHR(req.user.id);
     const { rows: people } = await db.query(
       `SELECT u.id, u.name, pp.team, pp.manager_id, r.title AS role, rv.status AS review_status, rv.manager_scores,
-              COALESCE((SELECT json_agg(json_build_object('id', o.id, 'objective', o.objective, 'target', o.target, 'weight', o.weight, 'achievement', o.achievement,
+              COALESCE((SELECT json_agg(json_build_object('id', o.id, 'objective', o.objective, 'target', o.target, 'weight', o.weight, 'achievement', o.achievement, 'approved', o.approved,
                                                           'source', o.source, 'hk_kpi_id', o.hk_kpi_id, 'last_value', o.last_value,
                                                           'pillar', o.pillar, 'direction', o.direction, 'target_num', o.target_num, 'actual', o.actual,
                                                           'kpi', o.kpi, 'measure_weight', o.measure_weight,
                                                           'measures', COALESCE((SELECT json_agg(m ORDER BY m.position) FROM pm_objective_measures m WHERE m.objective_id = o.id), '[]')) ORDER BY o.position, o.id)
                           FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1), '[]') AS objectives,
               COALESCE((SELECT json_agg(json_build_object('quarter', q.quarter, 'status', q.status, 'values', q."values", 'note', q.note, 'actions', q.actions, 'closed_at', q.closed_at))
-                          FROM pm_quarter_reviews q WHERE q.user_id = u.id AND q.year = $1), '[]') AS quarters
+                          FROM pm_quarter_reviews q WHERE q.user_id = u.id AND q.year = $1), '[]') AS quarters,
+              -- ALM2-170 «La mia squadra»: check di luglio (Alma HR) e modifiche alla scheda in attesa
+              (SELECT m.status FROM hr_midyear m WHERE m.user_id = u.id AND m.year = $1) AS midyear_status,
+              (SELECT cr.changes FROM pm_change_requests cr WHERE cr.user_id = u.id AND cr.status = 'pending' ORDER BY cr.created_at DESC LIMIT 1) AS pending_changes
          FROM users u LEFT JOIN pm_profiles pp ON pp.user_id = u.id LEFT JOIN pm_roles r ON r.id = pp.role_id
          LEFT JOIN pm_reviews rv ON rv.user_id = u.id AND rv.year = $1
         WHERE ($2 AND (pp.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1)))

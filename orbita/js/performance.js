@@ -4,7 +4,7 @@
 // - Dashboard team (amministratori): raggiungimento per team e per persona, chi ha quale ruolo e responsabile;
 // - Mansionario (amministratori): la persona propone, l'amministratore conferma o modifica, la scheda mostra la versione confermata.
 import { h, fill, toast, confirmDialog, modal, loading, avatar } from './ui.js';
-import { get, post, patch, put, del } from './api.js';
+import { get, post, patch, del } from './api.js';
 import { store, userById } from './store.js';
 import { icon } from './icons.js';
 import { VERSI, parseTarget, targetOf, computedAchievement, pillarSummary, measuresOf, objectiveDetail, missingTargetText, MAX_MEASURES } from './pm-calc.js';
@@ -55,8 +55,9 @@ function personPicker(currentId, path) {
 export async function performanceView(container, page, arg) {
   fill(container, loading());
   if (page === 'scheda') return schedaPage(container, Number(arg) || store.me.id);
-  if (page === 'obiettivi') return obiettiviPage(container, Number(arg) || store.me.id);
-  if (page === 'team') return teamPage(container); // amministratori: tutti; responsabili: i loro collaboratori
+  // ALM2-170: una voce «Obiettivi» con le viste I miei · La mia squadra (che prende il posto di «Dashboard team»)
+  if (page === 'obiettivi') return arg === 'squadra' ? squadraPage(container) : obiettiviPage(container, Number(arg) || store.me.id);
+  if (page === 'team') return location.replace('#/strategy/obiettivi/squadra');
   if (page === 'mansionario') return store.me.is_admin ? mansionarioPage(container, Number(arg) || null) : notAdmin(container);
 }
 
@@ -382,6 +383,10 @@ async function obiettiviPage(container, userId) {
   const can = (rights.self || rights.manager || rights.admin) && (!d.closed || rights.admin);
   const reload = () => obiettiviPage(container, userId);
   const tiles = h('div.hk-stats.pm-tiles');
+  // ALM2-170: le mie → pillole I miei · La mia squadra (se ho una squadra); di un altro → «‹ La mia squadra»
+  const tabsRow = h('div.pm-otabs-row');
+  if (!rights.self) fill(tabsRow, h('a.pm-back', { href: '#/strategy/obiettivi/squadra' }, icon('chevron-left', { size: 16 }), 'La mia squadra'));
+  else hasSquad().then(yes => fill(tabsRow, yes ? obiettiviTabs('miei') : null));
   const alertBox = h('div');
   const pillars = h('div');
   const body = h('div');
@@ -395,9 +400,10 @@ async function obiettiviPage(container, userId) {
     return h('span.pm-pchip.pm-pchip-todo', 'Pilastro da scegliere');
   };
   fill(container,
-    head(rights.self ? 'I miei obiettivi' : `Obiettivi di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), yearPicker(d, reload), personPicker(userId, '#/strategy/obiettivi'),
+    head(rights.self ? 'Obiettivi' : `Obiettivi di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), yearPicker(d, reload), personPicker(userId, '#/strategy/obiettivi'),
       h('a.btn', { href: `/api/pm/export.xlsx?user=${userId}&year=${d.year}`, title: 'Excel con i tre fogli del file HR: Performance Management, Obiettivi, Obiettivi - Summary' }, icon('download', { size: 16 }), 'Scarica nel formato del file HR'),
       can ? h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post('/api/pm/objectives', { user_id: userId, year: d.year }); reload(); } } }, icon('plus', { size: 16 }), 'Nuovo obiettivo') : null)),
+    tabsRow,
     d.closed ? h('div.pm-banner.wait', h('span', h('b', `Il ${d.year} è chiuso`), rights.admin ? ' · lo puoi modificare perché sei amministratore' : ' · si guarda e si scarica, non si modifica')) : null,
     tiles, alertBox, pillars, body);
 
@@ -758,123 +764,58 @@ async function obiettiviPage(container, userId) {
   draw();
 }
 
-// ═══ Obiettivi di team (le revisioni trimestrali sono state tolte: check di luglio in Alma HR) ═══════════════════════════════════════════════════
-// Amministratori: tutte le persone; responsabili: i loro collaboratori. Ogni trimestre il responsabile rivede con la
-// persona i suoi obiettivi (valore del trimestre, raggiungimento, commento, azioni) e chiude la revisione.
-const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'];
-const DEADLINES = ['15/04', '15/07', '15/10', '15/01'];
-const qColor = v => (v === null || v === undefined ? 'muted' : v >= 90 ? 'ok' : v >= 70 ? 'warn' : 'ko');
-async function teamPage(container) {
+// ═══ Obiettivi › La mia squadra (ALM2-170, tavola O2 del canvas Lxd5CpvQWiGQLkd1mmYLPH, approvata da Dante il 13/12/2026) ═══
+// Al posto di «Dashboard team»: una riga per persona con obiettivi approvati, raggiungimento pesato di oggi, check di
+// luglio e autovalutazione (Alma HR) e modifiche alla scheda da decidere; «Obiettivi ›» apre i suoi obiettivi.
+// Amministratori e team HR vedono tutti, i responsabili chi è sotto di loro. Niente più revisioni trimestrali.
+function obiettiviTabs(on) {
+  return h('div.hk-seg.pm-otabs', { role: 'group', 'aria-label': 'Vista' },
+    [['miei', 'I miei', '#/strategy/obiettivi'], ['squadra', 'La mia squadra', '#/strategy/obiettivi/squadra']].map(([k, l, href]) =>
+      h('button', { type: 'button', class: on === k ? 'on' : '', 'aria-pressed': String(on === k), on: { click: () => { if (on !== k) location.hash = href; } } }, l)));
+}
+// la vista «La mia squadra» c'è per amministratori, team HR e chi è responsabile di qualcuno
+let squadFlag = null;
+const hasSquad = async () => {
+  if (store.me.is_admin || store.me.hr) return true;
+  if (squadFlag === null) squadFlag = Boolean((await get('/api/pm/flags', { quiet: true }).catch(() => null))?.manager);
+  return squadFlag;
+};
+
+async function squadraPage(container) {
   const d = await get(`/api/pm/team${yq('?')}`);
   const hk = await get(`/api/strategy?year=${d.year}`, { quiet: true }).catch(() => null);
   shownYear = d.year;
   const today = hk?.today || new Date().toISOString().slice(0, 10);
-  const todayY = Number(today.slice(0, 4));
-  const curQ = todayY === d.year ? Math.floor((Number(today.slice(5, 7)) - 1) / 3) : d.year > todayY ? 0 : 3;
-  let q = curQ, sel = d.people[0]?.id || null, team = null;
-  const reload = () => teamPage(container);
-  // raggiungimento di una persona in un trimestre: dalla revisione (chiusa o in bozza) o, nel trimestre in corso, dal valore di oggi
-  const reviewOf = (p, i) => p.quarters.find(x => x.quarter === i + 1);
-  function scoreOf(p, i) {
-    const rv = reviewOf(p, i);
-    if (rv && Object.keys(rv.values || {}).length) {
-      let w = 0, s = 0;
-      for (const o of p.objectives) { const a = rv.values[o.id]?.achievement; if (a === null || a === undefined) continue; w += o.weight; s += o.weight * Math.min(100, a); }
-      return { v: w ? Math.round(s / w) : null, closed: rv.status === 'closed' };
-    }
-    if (i === curQ) return { v: weighted(p.objectives, hk), closed: false, live: true };
-    return { v: null, closed: rv?.status === 'closed' };
-  }
-  const body = h('div');
-  fill(container, head('Obiettivi di team', h('div.row', yearPicker(d, reload),
-    h('div.pm-quarters', QUARTERS.map((l, i) => h('button', { type: 'button', class: q === i ? 'on' : '', disabled: i > curQ, 'aria-pressed': String(q === i), on: { click: () => { q = i; draw(); } } }, l, i === curQ ? ' · in corso' : ''))),
-    d.admin ? h('button.btn', { type: 'button', on: { click: () => assign(null) } }, icon('plus', { size: 16 }), 'Aggiungi persona') : null)), body);
-  if (!d.people.length) return fill(body, h('div.card.empty', d.admin ? 'Nessuna persona con un profilo: aggiungila con «Aggiungi persona».' : 'Qui compaiono le persone sotto di te. Al momento non ce ne sono.'));
-
-  function assign(person) {
-    const users = store.users.filter(u => u.active !== false);
-    const who = h('select.input', { disabled: Boolean(person) }, users.map(u => h('option', { value: u.id, selected: person?.id === u.id }, u.name)));
-    const mgr = h('select.input', h('option', { value: '' }, '—'), users.map(u => h('option', { value: u.id, selected: person?.manager_id === u.id }, u.name)));
-    const teamIn = h('input.input', { value: person?.team || '', placeholder: 'Es. ICT, Engineering, Impianti' });
-    const roleSel = h('select.input', h('option', { value: '' }, 'Caricamento…'));
-    get('/api/pm/admin/roles').then(roles => fill(roleSel, h('option', { value: '' }, '—'), roles.map(r => h('option', { value: r.id, selected: r.title === person?.role }, r.title))));
-    const m = modal({
-      title: person ? `Ruolo di ${person.name}` : 'Aggiungi una persona',
-      body: h('div.pm-form', h('label.field', h('span', 'Persona'), who), h('label.field', h('span', 'Ruolo nel mansionario'), roleSel), h('label.field', h('span', 'Responsabile (approva la scheda, fa le revisioni)'), mgr), h('label.field', h('span', 'Team'), teamIn)),
-      actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
-        await put(`/api/pm/admin/profiles/${person?.id || who.value}`, { role_id: roleSel.value || null, manager_id: mgr.value || null, team: teamIn.value });
-        m.close(); reload();
-      } } }, 'Salva')],
-    });
-  }
-
-  function reviewPanel(p) {
-    const rv = reviewOf(p, q);
-    const closed = rv?.status === 'closed';
-    const lock = closed || !p.can_review; // HR e i responsabili più in alto la vedono soltanto
-    const vals = {};
-    for (const o of p.objectives) {
-      const saved = rv?.values?.[o.id];
-      vals[o.id] = { value: saved?.value ?? (q === curQ ? o.last_value || '' : ''), achievement: saved?.achievement ?? (q === curQ ? achOf(o, hk) ?? null : null) };
-    }
-    const note = h('textarea.hk-in.pm-note-in', { rows: 3, disabled: lock, placeholder: 'Com’è andato il trimestre' }, rv?.note || '');
-    const actions = h('textarea.hk-in.pm-note-in', { rows: 2, disabled: lock, placeholder: 'Cosa cambia nel trimestre dopo, chi fa cosa' }, rv?.actions || '');
-    const payload = () => ({ values: vals, note: note.value, actions: actions.value });
-    const sc = scoreOf(p, q);
-    return h('section.hk-card.pm-qreview',
-      h('div.row.spread', h('div', h('span.pm-lbl', `Revisione ${QUARTERS[q]} · ${p.team || 'senza team'}`), h('h2', { style: { margin: '2px 0' } }, p.name),
-        h('span.muted.small', closed ? `chiusa il ${itDate(rv.closed_at)}` : `da chiudere entro il ${DEADLINES[q]}`, p.can_review ? '' : ' · la fa il responsabile diretto')),
-        h('span.pm-qbig', { class: qColor(sc.v) }, sc.v === null ? '—' : `${sc.v}%`)),
-      p.objectives.length ? h('div.pm-qobjs',
-        h('div.pm-qrow.head', h('span', 'Obiettivo'), h('span', 'Target'), h('span', `Valore ${QUARTERS[q]}`), h('span', '%')),
-        p.objectives.map(o => h('div.pm-qrow',
-          h('span', o.objective, h('small', ` · peso ${o.weight}%`)), h('span.muted', o.target || '—'),
-          h('input.hk-in', { value: vals[o.id].value, disabled: lock, 'aria-label': `Valore del trimestre: ${o.objective}`, on: { change: e => { vals[o.id].value = e.target.value; } } }),
-          h('input.hk-in.center', { type: 'number', min: 0, max: 200, value: vals[o.id].achievement ?? '', disabled: lock, 'aria-label': `Raggiungimento: ${o.objective}`, on: { change: e => { vals[o.id].achievement = e.target.value === '' ? null : Number(e.target.value); } } })))) : h('p.muted', 'Nessun obiettivo per il 2026.'),
-      h('label.pm-lbl2', 'Commento del responsabile', note),
-      h('label.pm-lbl2', 'Azioni per il trimestre dopo', actions),
-      h('div.row.pm-qactions',
-        !p.can_review ? null : closed ? (d.admin ? h('button.btn', { type: 'button', on: { click: async () => { await post(`/api/pm/quarters/${p.id}/${q + 1}/reopen`); reload(); } } }, 'Riapri') : null) : [
-          h('button.btn', { type: 'button', on: { click: async () => { await put(`/api/pm/quarters/${p.id}/${q + 1}`, payload()); toast('Bozza salvata'); reload(); } } }, 'Salva bozza'),
-          h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
-            if (!await confirmDialog(`Chiudere la revisione ${QUARTERS[q]} di ${p.name}? Dopo la può riaprire solo un amministratore.`, { ok: 'Chiudi la revisione' })) return;
-            await put(`/api/pm/quarters/${p.id}/${q + 1}`, payload()); await post(`/api/pm/quarters/${p.id}/${q + 1}/close`); toast('Revisione chiusa'); reload();
-          } } }, `Chiudi la revisione ${QUARTERS[q]}`)]));
-  }
-
-  function draw() {
-    const people = d.people.filter(p => !team || (p.team || 'Senza team') === team);
-    const scores = d.people.map(p => scoreOf(p, q).v).filter(x => x !== null);
-    const closedN = d.people.filter(p => reviewOf(p, q)?.status === 'closed').length;
-    const down = q ? d.people.filter(p => { const a = scoreOf(p, q).v, b = scoreOf(p, q - 1).v; return a !== null && b !== null && a < b; }).length : 0;
-    const byTeam = {};
-    for (const p of d.people) (byTeam[p.team || 'Senza team'] ||= []).push(p);
-    const stat = (label, value, cls) => h('div.hk-stat', h('span', label), h('strong', { class: cls || '' }, value));
-    const cell = (p, i) => {
-      if (i > curQ) return h('span.pm-qcell.future', '—');
-      const s = scoreOf(p, i);
-      return h('span.pm-qcell', { class: `${qColor(s.v)} ${s.closed ? '' : 'open'}`, title: s.closed ? 'revisione chiusa' : s.live ? 'in corso, dai valori di oggi' : 'revisione non chiusa' }, s.v === null ? '—' : `${s.v}%`);
-    };
-    const selP = d.people.find(p => p.id === sel) || d.people[0];
-    // Fase 5 di Alma HR: le revisioni trimestrali non ci sono più (Dante 22/11). Qui l'avanzamento di oggi degli
-    // obiettivi; il check di metà anno e la valutazione si aprono in Alma HR.
-    const today = d.people.map(p => scoreOf(p, curQ).v).filter(x => x !== null);
-    void selP; void closedN; void down;
-    fill(body,
-      h('div.hk-stats.pm-tiles', stat('Raggiungimento medio oggi', today.length ? `${Math.round(today.reduce((a, b) => a + b, 0) / today.length)}%` : '—'), stat('Persone', String(d.people.length)),
-        stat('Check di metà anno', 'uno solo, a luglio'), stat('Valutazione', 'fine anno, in Alma HR')),
-      h('section.hk-card',
-        h('div.pm-qhead', h('span', 'Team e persone'), h('span.c', 'Oggi'), h('span', 'In Alma HR'), d.admin ? h('span') : null),
-        Object.entries(byTeam).map(([t, list]) => [
-          h('button.pm-qteam', { type: 'button', class: team === t ? 'on' : '', on: { click: () => { team = team === t ? null : t; draw(); } } }, h('span', t), h('span.c'), h('span'), d.admin ? h('span') : null),
-          (team && team !== t ? [] : list).map(p => h('div.pm-qperson',
-            h('span.pm-qname', avatar(userById(p.id) || p, 26), h('span', h('strong', p.name), h('small', p.role || 'senza ruolo'))),
-            h('span.c', cell(p, curQ)),
-            h('span.row', h('a.btn.btn-sm', { href: `#/hr/semestre/${p.id}` }, 'Check di luglio'), h('a.btn.btn-sm', { href: `#/hr/valutazione/${p.id}` }, 'Valutazione')),
-            d.admin ? h('button.hk-icon', { type: 'button', title: 'Ruolo, responsabile e team', 'aria-label': 'Modifica ruolo e responsabile', on: { click: () => assign(p) } }, icon('pencil', { size: 14 })) : null))]),
-        h('p.muted.small', { style: { marginTop: '10px' } }, "Verde ≥ 90%, giallo 70–89%, rosso sotto il 70%: raggiungimento di oggi degli obiettivi. Le revisioni trimestrali non ci sono più: c'è un solo check, a luglio.")));
-  }
-  draw();
+  const t = Date.parse(`${today}T00:00:00Z`), y0 = Date.UTC(d.year, 0, 1), y1 = Date.UTC(d.year + 1, 0, 1);
+  const elapsed = Math.round(Math.max(0, Math.min(1, (t - y0) / (y1 - y0))) * 100); // la tacca: il punto dell'anno
+  const nChanges = p => { const c = p.pending_changes; return !c ? 0 : Array.isArray(c) ? c.length : Object.keys(c).length; };
+  const rows = d.people.map(p => ({ p, score: weighted(p.objectives, hk), ok: p.objectives.filter(o => o.approved).length, n: p.objectives.length, changes: nChanges(p) }));
+  const scores = rows.map(r => r.score).filter(x => x !== null && x !== undefined);
+  const toApprove = rows.reduce((s, r) => s + (r.n - r.ok), 0);
+  const stat = (label, value, cls) => h('div.hk-stat', h('span', label), h('strong', { class: cls || '' }, value));
+  const done = (yes, href) => (yes ? h('span.pm-sq-ok', icon('check', { size: 14 }), 'Fatto') : href ? h('a.pm-sq-todo', { href }, 'Da fare') : h('span.pm-sq-todo', 'Da fare'));
+  const self = p => (p.review_status && p.review_status !== 'self' ? true : false);
+  fill(container,
+    head('Obiettivi', h('div.row', yearPicker(d, () => squadraPage(container)))),
+    h('div.pm-otabs-row', obiettiviTabs('squadra'), h('span.muted.small', d.people.length === 1 ? '1 persona' : `${d.people.length} persone`)),
+    h('div.hk-stats.pm-tiles',
+      stat('Persone', String(d.people.length)),
+      stat('Raggiungimento medio oggi', scores.length ? `${Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)}%` : '—'),
+      stat('Obiettivi da approvare', String(toApprove), toApprove ? 'ko' : 'ok'),
+      stat('Schede con modifiche da decidere', String(rows.filter(r => r.changes).length))),
+    !d.people.length ? h('div.card.empty', 'Qui compaiono le persone sotto di te. Al momento non ce ne sono.')
+      : h('section.hk-card.pm-sq', h('div.pm-sq-scroll', h('table.hk-grid.pm-sq-t',
+        h('thead', h('tr', ['Persona', 'Obiettivi approvati', 'Raggiungimento pesato', 'Check di luglio', 'Autovalutazione', 'Scheda', ''].map(x => h('th', x)))),
+        h('tbody', rows.map(({ p, score, ok, n, changes }) => h('tr', { class: 'pm-sq-row', on: { click: e => { if (!e.target.closest('a,button')) location.hash = `#/strategy/obiettivi/${p.id}`; } } },
+          h('td', h('span.pm-sq-name', avatar(userById(p.id) || p, 30), h('span', h('b', p.name), h('small', p.role || 'senza ruolo')))),
+          h('td', !n ? h('span.muted.small', 'nessun obiettivo') : [h('span', { class: ok === 0 ? 'ko' : '' }, `${ok} su ${n}`), ok < n ? h('span.muted.small', ` · ${n - ok} da approvare`) : null]),
+          h('td', score === null || score === undefined ? h('span.muted.small', 'nessun obiettivo misurato')
+            : h('div.pm-sq-ach', h('div.ps-bar', h('i', { class: score >= elapsed ? 'ok' : 'ko', style: { width: `${Math.min(100, score)}%` } }), h('u', { style: { left: `${elapsed}%` } })), h('span', `${score}%`))),
+          h('td', done(p.midyear_status === 'closed', `#/hr/semestre/${p.id}`)),
+          h('td', done(self(p), null)),
+          h('td', changes ? h('a.small', { href: `#/strategy/scheda/${p.id}` }, changes === 1 ? '1 modifica da decidere' : `${changes} modifiche da decidere`) : h('span.muted.small', '—')),
+          h('td.pm-sq-go', h('a.small', { href: `#/strategy/obiettivi/${p.id}` }, 'Obiettivi ›'))))))),
+      h('p.muted.small', { style: { marginTop: '10px' } }, `Raggiungimento pesato di oggi: verde se è almeno al punto dell'anno (la tacca, ${elapsed}%), rosso se è indietro. Il check di metà anno è quello di luglio in Alma HR; la valutazione di fine anno si fa in Alma HR.`)));
 }
 
 // ═══ Mansionario ═══════════════════════════════════════════════════════════════════════════════
