@@ -47,7 +47,7 @@ export function radarToTreatCard(r) {
         r.expired_month ? h('a.cv-lnk', { href: `#/crm/radar/scadute${r.scope === 'bu' && r.rows.length === 1 ? `-${r.rows[0].bu}` : ''}` }, 'vedi') : null),
       h('span', `Il lunedì alle 8 parte un avviso al responsabile di ogni BU con segnali oltre i ${r.days} giorni.`),
       h('span.cv-grow'),
-      h('a.btn', { href: '#/crm/progetti/riunione' }, 'Riunione commerciale del mese')));
+      h('a.btn', { href: '#/crm/obiettivi/riunione' }, 'Riunione commerciale del mese')));
 }
 
 // la frase in alto: «9 segnali oltre i 7 giorni in 2 BU e 3 prese in carico senza progetto»

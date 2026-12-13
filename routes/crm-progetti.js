@@ -210,7 +210,7 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
         const { rows: [s] } = await q.query('SELECT * FROM crm_signals WHERE id = $1 FOR UPDATE', [signalId]);
         if (!s) throw new HttpError(404, 'Opportunità non trovata');
         if (s.project_id) throw new HttpError(409, 'Questa opportunità è già stata portata avanti');
-        src = s; kind = s.source === 'email' && (s.concept || {}).tipo !== 'gara' ? 'trattativa' : 'gara'; color = kind === 'trattativa' ? '#E0731A' : '#FF8A26';
+        src = s; kind = (s.source === 'email' || s.source === 'agenda') && (s.concept || {}).tipo !== 'gara' ? 'trattativa' : 'gara'; color = kind === 'trattativa' ? '#E0731A' : '#FF8A26'; // agenda: ALM2-164
         name = String(b.name || s.title).trim().slice(0, 200);
         desc = [s.entity, s.summary || s.why].filter(Boolean).join(' · ').slice(0, 2000);
         subjectId = s.subject_id;

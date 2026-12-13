@@ -8,6 +8,7 @@ import { store } from './store.js';
 import { openCrmMeeting } from './crm-tabs.js';
 import { newSignalDialog, openSignal, discardDialog, interessa } from './crm-radar.js';
 import { ic, av, pill, pageTop, title, cvModal, emptyState, scoreRing } from './crm-v2.js';
+import { agendaCard } from './crm-agenda.js';
 
 const DAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -116,7 +117,7 @@ function opportunitiesPanel(d) {
   const close = () => m.close();
   m = panel(title('Le tue', 'opportunità'), `${o.moving} di ${o.total} con un passo in agenda`,
     o.list.length || o.taken_no_project.length ? oppGroups(o, close) : emptyState('briefcase', 'Non segui ancora opportunità: nascono dal Radar con «Prendo in carico».'),
-    h('div.cd-pfoot', h('a.cv-lnk', { href: '#/crm/progetti', on: { click: close } }, 'Tutti i miei progetti →')));
+    h('div.cd-pfoot', h('a.cv-lnk', { href: '#/projects?tipo=opportunita', on: { click: close } }, 'Tutte in Alma Project →')));
 }
 
 // ── tavola D · Da aggiungere al CRM ───────────────────────────────────────────────────────────────────
@@ -278,7 +279,7 @@ async function personPanel(p, tab, { data, again, openDash }) {
         meetings.length ? meetings.map(x => meetRow(x, close, again)) : emptyState('check', 'Tutti gli incontri hanno le note.')],
     }[k]();
     fill(box, body);
-    const all = { radar: ['#/crm/radar', 'Tutto il Radar →'], obiettivi: ['#/crm/obiettivi', 'Tutti gli obiettivi →'], opportunita: ['#/crm/progetti', 'Tutti i progetti →'], incontri: ['#/crm/calendario', 'L\'Agenda →'] }[k];
+    const all = { radar: ['#/crm/radar', 'Tutto il Radar →'], obiettivi: ['#/crm/obiettivi', 'Tutti gli obiettivi →'], opportunita: ['#/projects?tipo=opportunita', 'Tutte in Alma Project →'], incontri: ['#/crm/calendario', 'L\'Agenda →'] }[k];
     fill(foot, dash, h('a.cv-lnk', { href: all[0], on: { click: close } }, all[1]));
   };
   draw(tab);
@@ -291,7 +292,7 @@ const VOCE = {
   obiettivi: { head: ['Obiettivi ·', 'tutti'], sub: 'Clienti e progettisti da seguire, per chi li segue',
     filters: [['late', 'Da sentire'], ['step', 'Senza passo'], ['ok', 'In ritmo']], all: ['#/crm/obiettivi', 'Tutti gli obiettivi →'] },
   opportunita: { head: ['Opportunità ·', 'tutte'], sub: 'I progetti del CRM, per chi li segue',
-    filters: [['late', 'Passo scaduto'], ['nostep', 'Senza passo'], ['moving', 'In movimento'], ['taken', 'Prese dal radar, senza progetto']], all: ['#/crm/progetti', 'Tutti i progetti →'] },
+    filters: [['late', 'Passo scaduto'], ['nostep', 'Senza passo'], ['moving', 'In movimento'], ['taken', 'Prese dal radar, senza progetto']], all: ['#/projects?tipo=opportunita', 'Tutte in Alma Project →'] },
 };
 const PER_GROUP = 25;
 async function companyPanel(k, f, { data, again, openDash, team }) {
@@ -474,7 +475,7 @@ export async function dashboardTab(box, data, { userId = null, view = null } = {
       h('div.cd-rt', h('b', m.subject || 'Incontro'), h('small', [day(m.start_at), m.who].filter(Boolean).join(' · '))),
       h('button.btn.btn-sm', { type: 'button', on: { click: () => openCrmMeeting(m.id, again) } }, 'Scrivi la nota')))
       : emptyState('check', 'Tutti gli incontri hanno le note.'),
-    meetings.length > 3 ? h('div.cd-more', h('a.cv-lnk', { href: '#/crm/calendario' }, `Tutti e ${meetings.length} nell'Agenda →`)) : null);
+    meetings.length > 3 ? h('div.cd-more', h('a.cv-lnk', { href: '#/crm/calendario' }, `Tutti e ${meetings.length} nel calendario →`)) : null);
 
   const addCard = h('section.cd-card',
     h('div.cd-ch', h('span.cd-ib', ic('user-plus', 18)), h('h2', title('Da aggiungere', 'al CRM')),
@@ -491,11 +492,14 @@ export async function dashboardTab(box, data, { userId = null, view = null } = {
     w.objectives?.pending?.length && data.admin ? h('a', { href: '#/crm/obiettivi' }, n1(w.objectives.pending.length, 'obiettivo da approvare', 'obiettivi da approvare')) : null,
   ].filter(Boolean);
 
+  const agendaBox = self ? h('div.cda-wrap') : null;
+  if (agendaBox) agendaCard(agendaBox, { again, data });
   fill(box, h('div.cd',
     pageTop({ eyebrow: ['Alma CRM', pill(longDay(d.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', sentence),
       actions: [data.admin ? viewSwitch(self ? 'mia' : null, () => dashboardTab(box, data)) : null, who, h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
     h('div.cd-grid3', radarCard, objCard, oppCard),
     h('div.cd-grid2', meetCard, addCard),
+    agendaBox, // ALM2-164: «Dalla tua agenda», solo nella propria dashboard
     altro.length ? h('div.cd-altro', h('b', 'Altro da fare'), altro, h('span.cd-right', 'ognuno apre la sua pagina')) : null));
 }
 

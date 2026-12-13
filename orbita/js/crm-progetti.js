@@ -132,7 +132,7 @@ export async function launchRoom(container, type, id) {
   const drawEffects = () => {
     const who = new Set(st.phases.flatMap(p => p.tasks.filter(t => t.title.trim()).map(t => t.owner_id)));
     fill(effects, h('b', 'Cosa succede quando lanci'),
-      [['folder', 'nasce il progetto in I miei progetti'], ['users', `${who.size} ${who.size === 1 ? 'persona del piano entra' : 'persone del piano entrano'} nella squadra (i ticket li crea chi ci lavora)`],
+      [['folder', 'nasce l\'opportunità in Alma Project'], ['users', `${who.size} ${who.size === 1 ? 'persona del piano entra' : 'persone del piano entrano'} nella squadra (i ticket li crea chi ci lavora)`],
         money ? ['building', r.subject_id ? `${r.entity} è collegato al progetto` : `${r.entity} entra nel CRM`] : ['sprout', 'l\'iniziativa resta in Nuovi business, collegata'],
         r.source.email ? ['mail', r.source.mail_owner_id && r.source.mail_owner_id !== store.me.id ? `le email sono nella casella di ${userName(r.source.mail_owner_id) || 'un collega'}: entrano solo dopo il suo sì` : r.source.mail_mode === 'auto' ? 'le email che hai scelto entrano nel progetto e le risposte nuove si aggiungono da sole' : 'le email che hai scelto entrano nel progetto; le risposte nuove aspettano il tuo sì in Posta › Da approvare'] : gara ? ['radar', 'l\'opportunità resta nel Radar con «in corso»'] : ['flag', 'i gate restano decisi dalla direzione']]
         .map(([i, t]) => h('div.pv-eff', h('span', ic(i, 14)), t)));
@@ -256,7 +256,7 @@ export async function mieiProgetti(container) {
         h('div.pv-row.top', h('div.pv-grow',
           h('span.pv-kicker', now.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' })),
           h('h1.pv-h1', `${hello} ${firstName(store.me.name)}`), h('p.pv-hero-sub', `${sentence}.`),
-          h('a.pv-riunione', { href: '#/crm/progetti/riunione' }, ic('presentation', 15), 'Riunione commerciale del mese')), seg), // ALM2-147
+          h('a.pv-riunione', { href: '#/crm/obiettivi/riunione' }, ic('presentation', 15), 'Riunione commerciale del mese')), seg), // ALM2-147
         h('div.pv-glasses',
           glassTile('Gare e trattative', String(gare.length + trattative.length), totVal ? `${eur(totVal)} di valore` : 'dal Radar e dalle email'),
           glassTile('Nuovi settori', String(settori.length), nextGate ? `G${nextGate.n}${nextGate.due_date ? ` il ${day(nextGate.due_date)}` : ''}` : 'da Nuovi business'),
@@ -359,7 +359,7 @@ export async function crmProjectPage(container, id) {
     return h('section.pv-hero.pv-phero', { class: gara ? 'gara' : 'settore', style: { '--acc': accent } },
       h('div.pv-row.top',
         h('div.pv-grow',
-          h('a.pv-back.light', { href: '#/crm/progetti' }, ic('chevron-left', 14), 'I miei progetti'),
+          h('a.pv-back.light', { href: '#/crm/progetti' }, ic('chevron-left', 14), 'Opportunità'),
           h('span.pv-kicker', gara ? 'Dal Radar · gara' : 'Da Nuovi business · nuovo settore'),
           h('h1.pv-ptitle', p.name),
           h('p.pv-hero-sub', [s.entity, `responsabile ${info.owner_name || '—'}`].filter(Boolean).join(' · ')),
@@ -415,7 +415,7 @@ export async function crmProjectPage(container, id) {
     ['calendario', 'Calendario', async box => calendarTab(box, id)],
     ['rendiconto', 'Rendiconto', async box => reportTab(box, id)],
   ];
-  return projectDetail(container, id, { base, crumb: { href: '#/crm/progetti', label: 'I miei progetti' }, tabs, extraTabs, hero, overview });
+  return projectDetail(container, id, { base, crumb: { href: '#/crm/progetti', label: 'Opportunità' }, tabs, extraTabs, hero, overview });
 }
 
 // ── pezzi della scheda ──────────────────────────────────────────────────────────────────────────────

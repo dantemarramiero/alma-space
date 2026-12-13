@@ -49,6 +49,8 @@ export async function projectsView(container) {
   clear(container).append(loading());
   await Promise.all([loadProjects(), loadAreas()]);
   let showArchived = false;
+  const tipo = new URLSearchParams(location.hash.split('?')[1] || '').get('tipo'); // ALM2-164: dal CRM si arriva già filtrati sulle opportunità
+  if (tipo && PROJECT_KINDS.some(k => k.key === tipo)) writeLocal(KIND_KEY, tipo);
   let kindFilter = readLocal(KIND_KEY, ''); // '' = tutti i tipi
   let areaFilter = readLocal(AREA_KEY, ''); // '' = tutte, 'none' = senza macro area, altrimenti l'id
   const folded = new Set(readLocal(FOLDED_KEY, []));

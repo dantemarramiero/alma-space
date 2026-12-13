@@ -1082,3 +1082,57 @@ td.ob-rd { font-weight: 500; }
 .cs-tp .cd-rt small b.rd { color: var(--cv-rd); }
 .cs-tp .cd-rt small b.or { color: var(--cv-or-ink); }
 @media (max-width: 900px) { .cs-case { flex-wrap: wrap; } .cs-kind { width: 100%; } }
+
+/* ── ALM2-164 · «Dalla tua agenda» (tavola B) e pannello «Aggiungi al CRM» (tavola C) ───────────────────────────── */
+.cda-wrap { margin-top: 16px; }
+.cda-card .cd-ch .cda-pills { margin: 0 0 0 auto; }
+.cda-card .cd-ch .cd-bang + .cda-pills { margin-left: 8px; }
+.cda-card .cd-ch .cd-bang { margin-left: auto; }
+.cda-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--cv-line-2); }
+.cda-row .cd-ib.bl { background: var(--cv-bl-t); color: var(--cv-bl); }
+.cda-row .cd-acts { align-self: center; }
+.cda-tl { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cda-tl small { font-size: 12.5px; color: var(--cv-muted); }
+.cda-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.cda-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; background: var(--cv-soft); color: var(--cv-text-2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.cda-chip.or { background: var(--cv-or-t); color: var(--cv-or-ink); font-weight: 500; }
+.cda-chip.rd { background: var(--cv-rd-t); color: var(--cv-rd); font-weight: 500; }
+.cda-chip.bl { background: var(--cv-bl-t); color: var(--cv-bl); }
+.cda-chip.mu { color: var(--cv-muted); }
+.cda-foot { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--cv-line-2); font-size: 13px; }
+.cda-drawer { display: flex; flex-direction: column; gap: 22px; }
+.cda-drawer h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--cv-muted); }
+.cda-person, .cda-company { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--cv-line-2); }
+.cda-person input, .cda-company > input[type=checkbox], .cda-check input { width: 18px; height: 18px; accent-color: var(--cv-orange); flex: none; }
+.cda-company .cd-rt .input { height: 34px; }
+.cda-company select.input { width: auto; flex: none; height: 34px; }
+.cda-check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.cda-opp { display: grid; gap: 10px; margin: 10px 0 0 28px; }
+.cda-drawer .cv-hint { margin: 8px 0 0 28px; }
+@media (max-width: 760px) {
+  .cda-card .cd-ch { flex-wrap: wrap; }
+  .cda-card .cd-ch .cda-pills { margin: 6px 0 0; flex-basis: 100%; }
+  .cda-row { flex-wrap: wrap; }
+  .cda-row .cd-rt { flex: 1 1 calc(100% - 60px); }
+  .cda-row .cd-acts { flex: 1 1 100%; justify-content: flex-start; padding-left: 46px; }
+}
+/* telefono (tavola F): sopra le pillole del CRM */
+.cda-phone { background: var(--cv-card); border-radius: 18px; box-shadow: var(--cv-shadow); padding: 14px 16px 6px; margin: 12px 0 4px; }
+.cda-ph-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.cda-ph-head b { font-weight: 700; color: var(--cv-ink); }
+.cda-ph-row { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--cv-line-2); }
+.cda-ph-t { font-weight: 500; color: var(--cv-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cda-ph-d { grid-column: 1; font-size: 12.5px; color: var(--cv-muted); }
+.cda-ph-row .a3-btn.sm { grid-column: 2; grid-row: 1 / span 2; min-height: 38px; padding: 0 12px; border-radius: 999px; font-size: 13px; background: var(--cv-ink); color: var(--cv-card); border: 0; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* scheda azienda (tavola D) */
+.cda-in-scheda .cda-row:first-child { border-top: 0; }
+.cda-in-scheda { background: var(--cv-or-t); border-radius: 12px; padding: 0 12px; margin: 4px 0 8px; }
+.cda-in-scheda .cda-row { border-top-color: rgba(0, 0, 0, .06); }
+.cda-warn { margin-top: 4px; font-size: 12.5px; color: var(--cv-or-ink); font-weight: 500; }
+.cda-opps-h { display: flex; align-items: center; gap: 10px; }
+.cda-opps-h h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 400; color: var(--cv-ink); }
+.cda-opps-h h2 b { font-weight: 700; }
+.cda-opps .cv-hint { margin: 4px 0 6px; }
+.cda-opp-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--cv-line-2); color: inherit; text-decoration: none; }
+.cda-opp-row:hover b { color: var(--cv-or-ink); }
+.cda-opps-f { padding-top: 10px; border-top: 1px solid var(--cv-line-2); }

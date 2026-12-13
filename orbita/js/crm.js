@@ -14,11 +14,12 @@ import { get, post, patch, del, qs } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { timelineCard, emailsTab, meetingsTab, notesTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
+import { newOpportunity, opportunitiesCard, schedaAgendaRows } from './crm-agenda.js'; // ALM2-164
 import { settingsTab, stepsCard, stepDialog } from './crm-commerciale.js';
 import { dashboardTab } from './crm-dashboard.js'; // ALM2-159: «La mia settimana» diventa «Dashboard commerciale»
 import { compitiTab, personeCard, shareDialog, markShareOpened } from './crm-compiti.js';
 import { gareTab, belowTab, radarTab, plansTab, openSignal } from './crm-radar.js';
-import { launchRoom, mieiProgetti, crmProjectPage, touchBadges } from './crm-progetti.js';
+import { launchRoom, crmProjectPage, touchBadges } from './crm-progetti.js';
 import { riunionePage } from './crm-procedura.js';
 import { gareHub } from './crm-gare.js';
 import { soaCard, soaShort } from './crm-soa-card.js';
@@ -145,17 +146,17 @@ export async function crmView(container, parts = [], opts = {}) {
   lock = opts.lock || null;
   data = await get(lock ? `/api/crm${qs({ asa: lock.asa })}` : '/api/crm');
   store.crmData = data; // BU e ASA per «Registra esito» aperto da altre pagine
-  // ALM2-149: Progetti (Opportunità · Nuovi business · Riunione del mese) e Agenda (Calendario · Posta · Fiere) hanno le schede in alto
+  // ALM2-164: Obiettivi ha le schede in alto (Clienti e progettisti · Nuovi business · Riunione del mese); Progetti e Agenda non sono più voci
   const voce = (group, key, show = true) => (show && !lock ? withVoice(container, group, key) : container);
-  if (parts[1] === 'business') return businessView(voce('progetti', 'business', !parts[2] || parts[2] === 'riepilogo'), parts.slice(2), data); // Nuovi business
+  if (parts[1] === 'business') return businessView(voce('obiettivi', 'business', !parts[2] || parts[2] === 'riepilogo'), parts.slice(2), data); // Nuovi business
   // «Porta avanti» e «I miei progetti» (canvas v9): sala di lancio, portafoglio e scheda del progetto
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));
-  if (parts[1] === 'progetti' && parts[2] === 'riunione') return riunionePage(voce('progetti', 'riunione')); // riunione commerciale del mese (ALM2-147)
-  if (parts[1] === 'progetti') return mieiProgetti(voce('progetti', 'progetti'));
-  if (parts[1] === 'obiettivi') return obiettiviPage(container); // ALM2-148 (tavola A)
-  if (parts[1] === 'calendario') return calendarioPage(voce('agenda', 'calendario')); // il proprio Outlook coi colori del CRM (ALM2-65)
-  if (parts[1] === 'fiere') return fierePage(voce('agenda', 'fiere', !parts[2]), parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109)
-  if (parts[1] === 'posta') return postaPage(voce('agenda', 'posta'), parts[2], { energy: lock?.asa === 'energy' }); // la propria casella: da un'email nasce un progetto (ALM2-55); /approvare = Da approvare (ALM2-67)
+  if ((parts[1] === 'obiettivi' || parts[1] === 'progetti') && parts[2] === 'riunione') return riunionePage(voce('obiettivi', 'riunione')); // riunione commerciale del mese (ALM2-147), scheda di Obiettivi
+  if (parts[1] === 'progetti') { location.replace('#/projects?tipo=opportunita'); return; } // ALM2-164: le opportunità sono progetti di Alma Project
+  if (parts[1] === 'obiettivi') return obiettiviPage(voce('obiettivi', 'obiettivi')); // ALM2-148 (tavola A)
+  if (parts[1] === 'calendario') return calendarioPage(container); // il proprio Outlook coi colori del CRM (ALM2-65), da «Dalla tua agenda»
+  if (parts[1] === 'fiere') return fierePage(container, parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109), voce a sé (ALM2-164)
+  if (parts[1] === 'posta') return postaPage(container, parts[2], { energy: lock?.asa === 'energy' }); // la propria casella: da un'email nasce un progetto (ALM2-55); /approvare = Da approvare (ALM2-67)
   if (parts[1] === 'progetto' && Number(parts[2])) return crmProjectPage(container, Number(parts[2]));
   if (parts[1] === 'scheda' && Number(parts[2])) return subjectPage(container, Number(parts[2]), parts[3]);
   if (parts[1] === 'contatti' && parts[2] === 'scrivo') { const body = h('div.cv'); fill(container, body); return scrivoTab(body); } // persone con cui mi scrivo (canvas v10, ALM2-46)
@@ -789,6 +790,7 @@ async function subjectPage(container, id, tabKey) {
           s.website ? h('a.btn.cv-hide-m', { href: /^https?:/i.test(s.website) ? s.website : `https://${s.website}`, target: '_blank', rel: 'noopener' }, ic('globe', 15), 'Sito') : null,
           h('button.btn.an-websearch', { type: 'button', on: { click: () => webSearchDialog(s, () => refresh()) } }, ic('sparkles', 15), h('span.cv-hide-m', 'Cerca su internet'), h('span.cv-only-m', 'Internet')),
           h('button.btn.cm-share.cv-hide-m', { type: 'button', on: { click: share } }, ic('share-2', 15), 'Condividi'),
+          h('button.btn', { type: 'button', on: { click: () => newOpportunity(s, { data, onDone: refresh }) } }, ic('plus', 15), h('span.cv-hide-m', 'Nuova opportunità'), h('span.cv-only-m', 'Opportunità')), // ALM2-164
           h('button.btn.btn-primary', { type: 'button', on: { click: newStep }, 'aria-label': 'Dai un compito' }, ic('plus', 15), h('span.cv-hide-m', 'Dai un compito'), h('span.cv-only-m', 'Compito')),
           menu),
         completenessRing(s)),
@@ -1207,7 +1209,9 @@ function stageBar(s, refresh) {
 async function overviewTab(box, s, base, go, people, refresh) {
   const r = s.roles;
   const kv = pairs => h('dl.cv-kv', pairs.filter(p => p && p[1] !== null && p[1] !== undefined && p[1] !== '' && p[1] !== '—').flatMap(([k, val]) => [h('dt', k), h('dd', val)]));
-  const left = [await timelineCard(base, { onOpenTab: go })];
+  const [tl, agRows, oppCard] = await Promise.all([timelineCard(base, { onOpenTab: go }), schedaAgendaRows(s, { data, onChange: refresh }), opportunitiesCard(s, { data, onChange: refresh })]); // ALM2-164
+  if (agRows) tl.querySelector('.cv-ch')?.after(agRows);
+  const left = [tl];
   const soaBox = soaCard(s, { meta: data.meta, refresh, onEdit: () => soaDialog(s, () => refresh()) }); // canvas v14: SOA da ANAC; ALM2-88: solo le SOA
   if (soaBox) left.unshift(soaBox);
   left.splice(soaBox ? 1 : 0, 0, await certCard(s, { refresh })); // ALM2-135: certificazioni accanto alla SOA (tavola C1)
@@ -1221,7 +1225,7 @@ async function overviewTab(box, s, base, go, people, refresh) {
     left.push(h('section.cv-card.pad', h('div.cv-lbl', 'Perché ci interessa'), s.lead_why ? null : h('p.cv-small.cv-muted', { style: { margin: '0 0 6px' } }, 'Due righe su cosa fa e cosa potremmo fare per lui.'), why,
       kv([['Valore potenziale', s.potential_value ? `${eur(s.potential_value)} l'anno` : ''], ['Priorità', s.priority ? data.meta.priorities[s.priority] : ''], ['Segmento', s.segment], ['Origine', s.origin], ['Segnalato da', s.referred_by]])));
   }
-  if (r.includes('cliente')) left.push(card({ title: 'Commesse e opportunità', right: pill('da BOSS', 'bl') }, emptyState('folder', 'Arriveranno da BOSS con il collegamento: commesse aperte e chiuse, opportunità e gare di questo cliente.')));
+  if (r.includes('cliente')) left.push(card({ title: 'Commesse', right: pill('da BOSS', 'bl') }, emptyState('folder', 'Arriveranno da BOSS con il collegamento: commesse aperte e chiuse di questo cliente.')));
   if (r.includes('fornitore')) {
     left.push(h('section.cv-card.pad', h('div.cv-lbl', 'Fornitore'), kv([['Categorie', s.supplier_categories.map(k => data.meta.supplierCategories[k]).join(', ')], ['Sottocategorie', s.supplier_subcategories.join(', ')],
       ['Zone servite', s.supplier_zones.map(provinceName).join(', ')], ['Codice Vittoria', s.vittoria_id]]),
@@ -1234,6 +1238,7 @@ async function overviewTab(box, s, base, go, people, refresh) {
   const contactsLine = [s.pec && h('a', { href: `mailto:${s.pec}` }, s.pec), s.email && h('a', { href: `mailto:${s.email}` }, s.email), s.phone && h('a', { href: `tel:${s.phone}` }, s.phone), s.website].filter(Boolean);
   const codes = dots([s.boss_code && `BOSS ${s.boss_code}`, s.accounting_code && `Target ${s.accounting_code}`, s.zoho_id && `Zoho ${s.zoho_id}`]);
   const right = [
+    oppCard, // ALM2-164: le opportunità sono progetti di Alma Project
     linkedToCard('subjects', s.id),
     card({ title: 'Persone', count: people.length, right: people.length ? link('Tutte', { on: { click: () => go('contatti') } }) : null },
       people.length ? people.slice(0, 5).map(x => listRow({ lead: av(personName(x), 'bl'), title: personName(x), meta: dots([x.job, x.is_primary && 'principale']) || null, href: `#/crm/contatti/${x.id}`,

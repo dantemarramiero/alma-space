@@ -66,6 +66,7 @@ const { createProcurementFake } = require('./lib/procurement-fake');
 const { createPostaFake } = require('./lib/crm-posta-fake');
 const { registerCrmPosta } = require('./routes/crm-posta');
 const { registerCrmCalendario } = require('./routes/crm-calendario');
+const { registerCrmAgenda } = require('./routes/crm-agenda'); // ALM2-164
 const { createCalendarioFake } = require('./lib/crm-calendario-fake');
 const { registerPostaVoce } = require('./routes/posta-voce');
 const { createPostaVoceFake } = require('./lib/posta-voce-fake');
@@ -331,6 +332,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   const posta = registerCrmPosta(app, { ...deps, mailFake: fakeMail }); // CRM: Posta e progetto da una email (ALM2-55)
   const calFake = fakeMail ? (calendarioFake || createCalendarioFake()) : null;
   registerCrmCalendario(app, { ...deps, config, mailFake: fakeMail, calFake }); // CRM: Calendario (ALM2-65)
+  registerCrmAgenda(app, { ...deps, mailFake: fakeMail, calFake }); // CRM: «Dalla tua agenda» nella Dashboard (ALM2-164)
   registerHrPoint(app, { ...deps, calFake }); // Alma Agorà: HR Point, appuntamenti con l'HR dagli orari liberi in Outlook (ALM2-128)
   registerCrmFiere(app, { ...deps, config, calFake }); // CRM: Fiere con partecipanti, evento in Outlook e contatti segnati da soli (ALM2-109)
   registerCrmProgetti(app, { ...deps, posta }); // CRM: «Porta avanti» → progetto di Alma Space, «I miei progetti», rendiconto

@@ -3,13 +3,13 @@
 import { h, fill } from './ui.js';
 import { ic } from './crm-v2.js';
 
+// ALM2-164 (tavola E del 13/12/2026): Progetti e Agenda non sono più voci; Nuovi business e Riunione del mese diventano schede di Obiettivi
 export const VOCI = {
-  progetti: [['progetti', '#/crm/progetti', 'Opportunità', 'folder'], ['business', '#/crm/business', 'Nuovi business', 'sprout'], ['riunione', '#/crm/progetti/riunione', 'Riunione del mese', 'users']],
-  agenda: [['calendario', '#/crm/calendario', 'Calendario', 'calendar'], ['posta', '#/crm/posta', 'Posta', 'mail'], ['fiere', '#/crm/fiere', 'Fiere', 'landmark']],
+  obiettivi: [['obiettivi', '#/crm/obiettivi', 'Clienti e progettisti', 'target'], ['business', '#/crm/business', 'Nuovi business', 'sprout'], ['riunione', '#/crm/obiettivi/riunione', 'Riunione del mese', 'users']],
 };
 
 export function voiceTabs(group, active) {
-  return h('div.rk-sub.cv-voce', { role: 'tablist', 'aria-label': group === 'agenda' ? 'Agenda' : 'Progetti' },
+  return h('div.rk-sub.cv-voce', { role: 'tablist', 'aria-label': 'Obiettivi' },
     VOCI[group].map(([k, href, label, icon]) => h('a.rk-subt', { href, role: 'tab', 'aria-selected': String(k === active), class: k === active ? 'on' : '' }, ic(icon, 13), label)));
 }
 

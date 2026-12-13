@@ -68,8 +68,9 @@ button.pj-menu-item { border: 0; background: transparent; font: inherit; width: 
   .cm-foot { padding: 12px 14px 16px; }
 }
 
-/* con «Condividi» i pulsanti della scheda sono uno in più: sotto i 1400 px vanno su una riga loro invece di uscire dalla pagina */
-@media (min-width: 761px) and (max-width: 1400px) {
+/* con «Condividi» i pulsanti della scheda sono uno in più: sotto i 1400 px vanno su una riga loro invece di uscire dalla pagina;
+   con «Nuova opportunità» (ALM2-164) uno in più ancora: sempre su una riga loro, a ogni larghezza del computer */
+@media (min-width: 761px) {
   .cv-head-main { flex-wrap: wrap; }
   .cv-head-main > .cv-grow { flex: 1 1 320px; }
   .cv-head-acts { flex: 1 1 100%; order: 3; flex-wrap: wrap; }

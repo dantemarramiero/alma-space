@@ -535,7 +535,10 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
       `SELECT p.id, p.name, p.color, p.status, p.owner_id, u.name AS owner_name, L.linked_by,
               (SELECT COUNT(*)::int FROM tickets t WHERE t.project_id = p.id AND t.status <> 'done') AS open_tickets,
               (SELECT COUNT(*)::int FROM tickets t WHERE t.project_id = p.id) AS total_tickets,
-              (SELECT MAX(t.due_date) FROM tickets t WHERE t.project_id = p.id) AS due_date
+              (SELECT MAX(t.due_date) FROM tickets t WHERE t.project_id = p.id) AS due_date,
+              p.crm_kind, p.crm_step, -- ALM2-164: riquadro Opportunità della scheda (fase e prossimo passo)
+              (SELECT json_build_object('title', t.title, 'due_date', to_char(t.due_date, 'YYYY-MM-DD')) FROM tickets t
+                WHERE t.project_id = p.id AND t.status <> 'done' ORDER BY t.due_date NULLS LAST, t.id LIMIT 1) AS next
          FROM crm_project_links L JOIN projects p ON p.id = L.project_id LEFT JOIN users u ON u.id = p.owner_id
         WHERE L.${col} = $1 ORDER BY p.name`, [id]);
     res.json(rows);

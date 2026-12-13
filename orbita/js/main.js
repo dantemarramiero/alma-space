@@ -1,6 +1,7 @@
 // ALM2-149: le pagine del CRM che stanno dentro una voce del menu accendono quella voce
-const CRM_VOCE = { scheda: 'aziende', progetto: 'progetti', business: 'progetti', prima: 'concorrenza', esiti: 'concorrenza', relazioni: 'concorrenza',
-  calendario: 'agenda', posta: 'agenda', fiere: 'agenda', lead: 'aziende', clienti: 'aziende', fornitori: 'aziende', partner: 'aziende', tutte: 'aziende',
+// ALM2-164: Progetti e Agenda non sono più voci: Nuovi business sta in Obiettivi, progetto, Calendario e Posta accendono la Dashboard
+const CRM_VOCE = { scheda: 'aziende', progetto: 'settimana', business: 'obiettivi', prima: 'concorrenza', esiti: 'concorrenza', relazioni: 'concorrenza',
+  calendario: 'settimana', posta: 'settimana', fiere: 'fiere', lead: 'aziende', clienti: 'aziende', fornitori: 'aziende', partner: 'aziende', tutte: 'aziende',
   doppioni: 'aziende', categorie: 'aziende', asa: 'impostazioni', gare: 'radar', sottosoglia: 'radar', incontro: 'aziende' };
 // Avvio e navigazione (#/percorso?parametri).
 import { mioBigliettoView } from './biglietti.js';
@@ -242,7 +243,7 @@ async function route() {
   // in Alma Energy la voce attiva è la sezione (energy-ppa, energy-aziende…)
   const navKey = section === 'u' && Number(parts[1]) === store.me.id ? 'me' : section === 'p' ? 'home'
     : section === 'energy' ? (parts[1] === 'crm' ? `energy-crm-${parts[2] === 'partner' ? 'partner' : parts[2] || 'lead'}` : `energy-${parts[1] || 'panoramica'}`)
-    : section === 'crm' ? `crm-${CRM_VOCE[parts[1]] ?? (parts[1] === 'lancio' ? (parts[2] === 'i' ? 'progetti' : 'radar') : parts[1] || 'settimana')}`
+    : section === 'crm' ? `crm-${CRM_VOCE[parts[1]] ?? (parts[1] === 'lancio' ? (parts[2] === 'i' ? 'obiettivi' : 'radar') : parts[1] || 'settimana')}`
     : section === 'impianti' ? (parts[1] === 'crm' ? `impianti-crm-${parts[2] || 'lead'}` : parts[1] === 'nuovi-lead' ? 'impianti-crm-lead' : parts[1] === 'dare-avere' ? 'impianti-progettisti' : `impianti-${parts[1] || 'home'}`)
     : section === 'procurement' ? `procurement-${parts[1] || 'home'}`
     : section === 'hqse' ? `hqse-${parts[1] === 'fornitore' ? 'fornitori' : parts[1] || 'fornitori'}`

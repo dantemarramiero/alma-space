@@ -613,7 +613,7 @@ export function dealHero({ info, deal, p, member, stepper, actions, reload, id }
   const hero = h('section.pv-hero.pv-phero.dl-hero', { style: { '--acc': '#FF8A26' } },
     h('div.pv-row.top',
       h('div.pv-grow',
-        h('a.pv-back.light', { href: '#/crm/progetti' }, ic('chevron-left', 14), 'I miei progetti'),
+        h('a.pv-back.light', { href: '#/crm/progetti' }, ic('chevron-left', 14), 'Opportunità'),
         h('span.pv-kicker', [kind, s.bu_label, deal.has_mail ? 'nata da una email' : null].filter(Boolean).join(' · ')),
         h('h1.pv-ptitle', p.name),
         deal.summary ? h('p.dl-brief', h('span', 'In breve, secondo Alma: '), deal.summary) : h('p.pv-hero-sub', [s.entity, `responsabile ${info.owner_name || '—'}`].filter(Boolean).join(' · '))),
