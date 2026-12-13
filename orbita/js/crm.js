@@ -41,6 +41,7 @@ const TAB_OF_ROLE = { lead: 'lead', cliente: 'clienti', fornitore: 'fornitori', 
 let data = null; // meta, ASA, le mie ASA, numeri
 // ALM2-89: il CRM visto da un'area (es. Alma Energy): stesse pagine, ASA fissa. { asa: 'energy', label: 'Alma Energy' }
 let lock = null;
+let azActs = null; // ALM2-177: i pulsanti della testata «Le nostre aziende» (null fuori da Aziende o dentro un'area)
 export const crmLock = () => lock;
 // Tutti vedono tutto (13/11); i filtri partono dalle cose di ognuno e restano ricordati su questo computer.
 const FILTER_KEY = () => `alma.crmFilters.${store.me.id}`;
@@ -172,9 +173,14 @@ export async function crmView(container, parts = [], opts = {}) {
   const host = h('div.cv', loading());
   fill(container, host);
   let body = host;
+  azActs = null;
   if (AZIENDE.includes(tab) && !lock) { // ALM2-149 (tavola F): la voce «Aziende» tiene insieme le cinque liste di prima
+    // ALM2-177 (canvas A): titolo unico in cima con i pulsanti, sotto i tab a schede; ogni vista mette i suoi pulsanti in azActs
+    const sub = tab === 'partner' ? partnerSub() : tab;
     body = h('div', loading());
-    fill(host, h('div.cv-row.cv-aziende', aziendePills(tab === 'partner' ? partnerSub() : tab)), body);
+    azActs = h('div.cv-top-r');
+    fill(host, h('div.cv-top.cv-az-top', h('div.cv-top-l', h('div.cv-eyebrow', 'Alma CRM'), h('h1.cv-h1', 'Le nostre ', h('b', 'aziende')),
+      h('p.cv-sub', AZ_HINT[sub] || '')), azActs), aziendeTabs(sub), body);
   }
   const again = () => crmView(container, parts, opts);
   if (tab === 'settimana') await dashboardTab(body, data);
@@ -197,13 +203,22 @@ export async function crmView(container, parts = [], opts = {}) {
 }
 const AZIENDE = ['lead', 'clienti', 'fornitori', 'partner', 'tutte'];
 const partnerSub = () => { const seg3 = (location.hash.split('/')[3] || '').split('?')[0]; return ['concorrenti', 'progettisti'].includes(seg3) ? seg3 : 'partner'; };
-// le pillole dei ruoli, nell'ordine della tavola F; i numeri sono quelli che c'erano già nel selettore di Partner e Tutte
-function aziendePills(sub) {
+// ALM2-177 (canvas A): i tipi di azienda come schede grandi, col numero e una riga che dice cosa sono; nell'ordine della tavola F
+const AZ_TABS = [['tutte', 'Tutte', 'ogni azienda del CRM'], ['lead', 'Lead', 'vorremmo lavorarci', 'lead'], ['clienti', 'Clienti', 'abbiamo già una commessa', 'cliente'],
+  ['progettisti', 'Progettisti', 'firmano i progetti delle gare', 'progettista'], ['partner', 'Partner', 'con noi in ATI o subappalto', 'partner'],
+  ['concorrenti', 'Concorrenti', 'gareggiano contro di noi', 'concorrente'], ['fornitori', 'Fornitori', 'ci vendono beni e servizi', 'fornitore']];
+const AZ_HINT = Object.fromEntries(AZ_TABS.map(([k, l, hint]) => [k, k === 'tutte' ? 'Scegli un tipo qui sotto per vedere solo quelle aziende' : `${l}: ${hint}`]));
+const azHref = k => (['concorrenti', 'progettisti'].includes(k) ? `#/crm/partner/${k}` : `#/crm/${k}`);
+function aziendeTabs(sub) {
   const c = data.counts;
-  return seg([['tutte', 'Tutte'], ['lead', 'Lead', c.lead || 0], ['clienti', 'Clienti', c.cliente || 0], ['progettisti', 'Progettisti', c.progettista || 0],
-    ['partner', 'Partner', c.partner || 0], ['concorrenti', 'Concorrenti', c.concorrente || 0], ['fornitori', 'Fornitori', c.fornitore || 0]], sub,
-  k => { location.hash = ['concorrenti', 'progettisti'].includes(k) ? `#/crm/partner/${k}` : `#/crm/${k}`; }, { label: 'Aziende' });
+  return h('nav.cv-aztabs', { 'aria-label': 'Tipi di azienda' }, AZ_TABS.map(([k, l, hint, role]) => {
+    const n = role ? c[role] || 0 : data.total;
+    return h('a.cv-aztab', { href: azHref(k), class: k === sub ? 'on' : '', 'aria-current': k === sub ? 'page' : null },
+      h('span.cv-aztab-l', l), h('span.cv-aztab-n', n == null ? '' : Number(n).toLocaleString('it-IT')), h('span.cv-aztab-h', hint));
+  }));
 }
+// ALM2-177: i pulsanti della vista vanno nella testata in alto (una volta sola per vista, così «Come si usa» resta al suo posto)
+const azButtons = (...b) => { azActs?.append(...b.filter(Boolean)); };
 // ALM2-89: dentro un'area le intestazioni dicono «CRM Energy» al posto di «Alma CRM»
 function relabel(box) {
   for (const el of box.querySelectorAll('.cv-eyebrow, .cg-kicker, .en-eyebrow')) {
@@ -260,6 +275,9 @@ async function leadTab(box, mode, again) {
   const modes = h('div');
   // ALM2-92: un'area può aggiungere la sua sezione «Trova nuovi lead» (Alma Impianti: energivori e fondi)
   const find = lock?.findLeads ? h('a.btn.btn-primary.btn-sm.crm-find-leads', { href: lock.findLeads }, ic('sparkles', 14), 'Trova nuovi lead') : null;
+  // ALM2-177: in Aziende i pulsanti stanno nella testata in alto e la fascia scura non ripete il titolo
+  azButtons(data.admin ? h('a.btn', { href: '#/crm/impostazioni/zoho' }, ic('download', 15), 'Importa') : null,
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => subjectForm({ preset: { roles: ['lead'] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } }, ic('plus', 15), 'Nuovo lead'));
   fill(box, hero, dupBanner('subject', 'lead'), alerts, filterRow(state, () => { state.page = 0; load(); }, { again, extra: [stageSel, prio, modes, find].filter(Boolean) }), content);
   let all = [];
   async function load() {
@@ -286,9 +304,9 @@ function leadHero(live, dead) {
   const withStep = live.filter(s => s.next_step_date && String(s.next_step_date).slice(0, 10) <= addDaysIso(7)).length;
   return h('section.ld-hero',
     h('div.ld-hero-top',
-      h('div.cv-grow', h('div.ld-kicker', 'Anagrafiche'), h('h1.ld-h1', 'Lead'),
+      h('div.cv-grow', azActs ? null : [h('div.ld-kicker', 'Anagrafiche'), h('h1.ld-h1', 'Lead')],
         h('p.ld-sub', `${live.length.toLocaleString('it-IT')} lead in corso · ${withStep} con un prossimo passo questa settimana${dead.length ? ` · ${dead.length.toLocaleString('it-IT')} da riordinare` : ''}`)),
-      h('div.ld-acts',
+      azActs ? null : h('div.ld-acts',
         data.admin ? h('a.ld-ghost', { href: '#/crm/impostazioni/zoho' }, ic('download', 13), 'Importa') : null,
         h('button.ld-ghost.pri', { type: 'button', on: { click: () => subjectForm({ preset: { roles: ['lead'] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } }, ic('plus', 13), 'Nuovo lead'))),
     h('div.ld-funnel', stages.map(([k, l], i) => h('div.ld-step', { style: { '--a': String(0.25 + i * 0.18) } },
@@ -493,13 +511,13 @@ async function subjectsTab(box, tab, again) {
   const sub = tab === 'partner' && ['concorrenti', 'progettisti'].includes(seg3) ? seg3 : tab; // «Partner e concorrenti»: tre viste (ALM2-80: Progettisti)
   const state = { q: '', owner: ownerDefault(), fn: '', key: false, cat: '', role: '', soaCat: '', soaCls: '', soaValid: false, page: 0, certs: [], certAll: false };
   const list = h('div', loading());
-  const lead = h('p.cv-sub');
+  const lead = h(azActs ? 'span.cv-az-count' : 'p.cv-sub'); // ALM2-177: nella pagina Aziende il conteggio sta a destra dei filtri
   const newRole = sub === 'concorrenti' ? 'concorrente' : sub === 'partner' ? 'partner' : role;
   const c = data.counts;
   const switcher = !lock ? null : seg([['clienti', 'Clienti', c.cliente || 0], ['lead', 'Lead', c.lead || 0], ['fornitori', 'Fornitori', c.fornitore || 0], ['partner', 'Partner', c.partner || 0],
     ['concorrenti', 'Concorrenti', c.concorrente || 0], ['progettisti', 'Progettisti', c.progettista || 0], ['tutte', 'Tutte']], sub,
     k => { location.hash = ['concorrenti', 'progettisti'].includes(k) ? `#/crm/partner/${k}` : `#/crm/${k}`; }, { label: 'Anagrafiche' });
-  if (sub === 'progettisti') return progettistiAnagrafica(box, { switcher }); // tavola Q: schede, «Vincono per…», nuovo progettista
+  if (sub === 'progettisti') return progettistiAnagrafica(box, { switcher, acts: azActs }); // tavola Q: schede, «Vincono per…», nuovo progettista
   const extra = tab === 'fornitori' ? [select([['', 'Categoria'], ...Object.entries(data.meta.supplierCategories)], '', { 'aria-label': 'Categoria', on: { change: e => { state.cat = e.target.value; e.target.classList.toggle('on', Boolean(state.cat)); load(); } } })]
     : tab === 'partner' ? [ // canvas v14: SOA da ANAC e a mano
       select([['', 'Categoria SOA'], ...data.meta.soaCategories.map(([k]) => [k, k])], '', { 'aria-label': 'Categoria SOA', on: { change: e => { state.soaCat = e.target.value; e.target.classList.toggle('on', Boolean(state.soaCat)); state.page = 0; load(); } } }),
@@ -508,12 +526,13 @@ async function subjectsTab(box, tab, again) {
     : tab === 'tutte' ? [select([['', 'Ruolo'], ...Object.entries(data.meta.roles)], '', { 'aria-label': 'Ruolo', on: { change: e => { state.role = e.target.value; e.target.classList.toggle('on', Boolean(state.role)); load(); } } })] : [];
   extra.push(await certFilterButton(state, () => { state.page = 0; load(); })); // ALM2-135: filtro certificazioni (tavola C3)
   let rows = [];
+  const actions = [h('button.btn', { type: 'button', on: { click: () => exportCsv(rows, LIST_TITLE[sub]) } }, ic('download', 15), 'Esporta'),
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => subjectForm({ preset: { roles: newRole ? [newRole] : [] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } },
+      ic('plus', 15), sub === 'clienti' ? 'Nuovo cliente' : sub === 'fornitori' ? 'Nuovo fornitore' : sub === 'partner' ? 'Nuovo partner' : sub === 'concorrenti' ? 'Nuovo concorrente' : azActs ? 'Nuova azienda' : 'Nuova anagrafica')];
+  if (azActs) { azButtons(...actions); extra.push(lead); } // ALM2-177: niente titolo a metà pagina, i pulsanti salgono nella testata
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · anagrafiche', heading: title('', LIST_TITLE[sub]), sub: lead,
-      actions: [h('button.btn', { type: 'button', on: { click: () => exportCsv(rows, LIST_TITLE[sub]) } }, ic('download', 15), 'Esporta'),
-        h('button.btn.btn-primary', { type: 'button', on: { click: () => subjectForm({ preset: { roles: newRole ? [newRole] : [] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } },
-          ic('plus', 15), sub === 'clienti' ? 'Nuovo cliente' : sub === 'fornitori' ? 'Nuovo fornitore' : sub === 'partner' ? 'Nuovo partner' : sub === 'concorrenti' ? 'Nuovo concorrente' : 'Nuova anagrafica')] }),
-    h('div.cv-row', switcher),
+    azActs ? null : pageTop({ eyebrow: 'Alma CRM · anagrafiche', heading: title('', LIST_TITLE[sub]), sub: lead, actions }),
+    switcher ? h('div.cv-row', switcher) : null,
     dupBanner('subject', sub === 'concorrenti' ? 'concorrente' : sub === 'partner' ? 'partner' : role),
     filterRow(state, () => { state.page = 0; load(); }, { key: true, again, extra }),
     list);
@@ -524,7 +543,7 @@ async function subjectsTab(box, tab, again) {
     if (state.certs.length) Object.assign(query, { cert: state.certs.join(','), cert_tutte: state.certAll ? '1' : undefined });
     const { subjects } = await get(`/api/crm/subjects${qs(query)}`);
     rows = subjects.filter(s => !state.key || s.key_account);
-    const noun = { clienti: 'clienti', fornitori: 'fornitori', partner: 'partner', concorrenti: 'concorrenti', tutte: 'anagrafiche' }[sub];
+    const noun = { clienti: 'clienti', fornitori: 'fornitori', partner: 'partner', concorrenti: 'concorrenti', tutte: azActs ? 'aziende' : 'anagrafiche' }[sub];
     lead.textContent = `${rows.length.toLocaleString('it-IT')} ${noun} · ${rows.filter(s => s.next_step).length.toLocaleString('it-IT')} con un prossimo passo${sub === 'clienti' ? ' · un lead diventa cliente da solo alla prima commessa in BOSS' : ''}`;
     if (!state.soaCat && state.soaValid) rows = rows.filter(r => (r.soa_effective || []).some(x => !x.expired));
     fill(list, subjectTable(rows, sub, state.q || state.key || state.cat || state.role || state.soaCat || state.soaValid, state, load));
@@ -551,6 +570,9 @@ async function roleListTab(box, tab, again) {
   let all = [];
   state.certs = []; state.certAll = false; // ALM2-135: filtro per certificazione (tavola C3)
   const certFilter = await certFilterButton(state, () => { state.page = 0; load(); }); // anche in Clienti (tavola C3)
+  azButtons(h('button.btn', { type: 'button', on: { click: () => exportCsv(all, sup ? 'Fornitori' : 'Clienti') } }, ic('download', 15), 'Esporta'), // ALM2-177
+    sup ? h('a.btn', { href: '#/crm/categorie' }, ic('list', 15), 'Categorie') : null,
+    h('button.btn.btn-primary', { type: 'button', on: { click: () => subjectForm({ preset: { roles: [role] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } }, ic('plus', 15), sup ? 'Nuovo fornitore' : 'Nuovo cliente'));
   fill(box, hero, dupBanner('subject', role), alerts, filterRow(state, () => { state.page = 0; load(); }, { key: true, again, extra: certFilter ? [certFilter] : [] }), content);
   const week = addDaysIso(7);
   const TILES = sup ? Object.keys(data.meta.supplierCategories).map(k => [k, CAT_SHORT[k] || data.meta.supplierCategories[k], s => (s.supplier_categories || []).includes(k)]) : CLIENT_GROUPS;
@@ -568,9 +590,9 @@ async function roleListTab(box, tab, again) {
     const withStep = all.filter(s => s.next_step_date && String(s.next_step_date).slice(0, 10) <= week).length;
     fill(hero, h('section.ld-hero',
       h('div.ld-hero-top',
-        h('div.cv-grow', h('div.ld-kicker', 'Anagrafiche'), h('h1.ld-h1', sup ? 'Fornitori' : 'Clienti'),
+        h('div.cv-grow', azActs ? null : [h('div.ld-kicker', 'Anagrafiche'), h('h1.ld-h1', sup ? 'Fornitori' : 'Clienti')],
           h('p.ld-sub', `${all.length.toLocaleString('it-IT')} ${noun} · ${withStep} con un prossimo passo questa settimana${sup ? '' : ' · un lead diventa cliente da solo alla prima commessa in BOSS'}`)),
-        h('div.ld-acts',
+        azActs ? null : h('div.ld-acts',
           h('button.ld-ghost', { type: 'button', on: { click: () => exportCsv(all, sup ? 'Fornitori' : 'Clienti') } }, ic('download', 13), 'Esporta'),
           sup ? h('a.ld-ghost', { href: '#/crm/categorie' }, ic('list', 13), 'Categorie') : null, // ALM2-134: categorie merceologiche da Target
           h('button.ld-ghost.pri', { type: 'button', on: { click: () => subjectForm({ preset: { roles: [role] }, onSaved: s => { location.hash = `#/crm/scheda/${s.id}`; } }) } }, ic('plus', 13), sup ? 'Nuovo fornitore' : 'Nuovo cliente'))),

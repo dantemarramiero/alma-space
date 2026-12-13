@@ -391,12 +391,12 @@ function ring(n, total) {
 }
 const LEVEL_DOTS = { forte: 4, media: 2, debole: 1 };
 
-export async function progettistiAnagrafica(box, { switcher } = {}) {
+export async function progettistiAnagrafica(box, { switcher, acts } = {}) { // acts: la testata «Le nostre aziende» (ALM2-177)
   fill(box, loading());
   const s = pqState;
   const qs = new URLSearchParams({ ...(s.q ? { q: s.q } : {}), ...(s.sa ? { sa: s.sa } : {}), ...(s.bu ? { bu: s.bu } : {}) });
   const r = await get(`/api/crm/progettisti/anagrafica?${qs}`);
-  const reload = () => progettistiAnagrafica(box, { switcher });
+  const reload = () => progettistiAnagrafica(box, { switcher, acts });
   const label = k => r.area_labels.find(a => a.key === k)?.label || k;
   const enteName = r.ente ? nice(r.ente.name) : '';
   const shortEnte = enteName.length > 30 ? `${enteName.slice(0, 28)}…` : enteName;
@@ -430,10 +430,12 @@ export async function progettistiAnagrafica(box, { switcher } = {}) {
   const areaSel = h('select.cg-sel', { 'aria-label': 'Area', class: s.bu ? 'on' : '' }, [['', 'Area: tutte'], ...r.area_labels.map(a => [a.key, a.label])].map(([v, l]) => h('option', { value: v, selected: v === s.bu }, l)));
   areaSel.addEventListener('change', () => { s.bu = areaSel.value; reload(); });
 
+  const newBtn = () => h('button.btn.btn-primary.pq-new', { type: 'button', on: { click: () => nuovoProgettista({ ente: r.ente, onSaved: x => { location.hash = `#/crm/scheda/${x.id}`; } }) } }, ic('plus', 16), 'Nuovo progettista');
+  if (acts) { const old = acts.querySelector('.pq-new'); if (old) old.replaceWith(newBtn()); else acts.append(newBtn()); } // in testata, una volta sola anche quando la vista si ricarica
   const hero = h('section.pq-hero.pg-hero',
-    h('div.pq-top', h('div.cv-grow', h('div.cg-kicker', ic('pencil-ruler', 12), 'Alma CRM · anagrafiche'), h('h1', 'I nostri ', h('b', 'progettisti')),
+    h('div.pq-top', h('div.cv-grow', acts ? null : [h('div.cg-kicker', ic('pencil-ruler', 12), 'Alma CRM · anagrafiche'), h('h1', 'I nostri ', h('b', 'progettisti'))],
       h('p', 'Chi progetta le opere che poi andiamo a costruire. Sono anche ', h('b', 'fornitori'), ' (Professionisti › Progettista).')),
-      h('button.btn.btn-primary.pq-new', { type: 'button', on: { click: () => nuovoProgettista({ ente: r.ente, onSaved: x => { location.hash = `#/crm/scheda/${x.id}`; } }) } }, ic('plus', 16), 'Nuovo progettista')),
+      acts ? null : newBtn()),
     switcher ? h('div.pq-sw', switcher) : null,
     search,
     h('div.cv-row', { style: { gap: '10px', flexWrap: 'wrap' } }, areaSel, h('span.cv-grow'),

@@ -1139,3 +1139,18 @@ td.ob-rd { font-weight: 500; }
 .cda-opp-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--cv-line-2); color: inherit; text-decoration: none; }
 .cda-opp-row:hover b { color: var(--cv-or-ink); }
 .cda-opps-f { padding-top: 10px; border-top: 1px solid var(--cv-line-2); }
+
+/* ── ALM2-177 · Aziende: titolo unico in cima e tipi di azienda come schede grandi (canvas A) ── */
+.cv-az-top { margin-bottom: 16px; }
+.cv-aztabs { display: grid; grid-template-columns: repeat(7, minmax(132px, 1fr)); gap: 10px; margin-bottom: 18px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.cv-aztabs::-webkit-scrollbar { display: none; }
+.cv-aztab { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 2px; min-height: 96px; padding: 14px 16px 12px; border-radius: 16px; background: var(--cv-soft); border: 1px solid var(--cv-soft); color: var(--cv-text-2); text-decoration: none; transition: background .15s, box-shadow .15s; }
+.cv-aztab:hover { background: var(--cv-card); border-color: var(--cv-line); }
+.cv-aztab:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.cv-aztab.on { background: var(--cv-card); border-color: var(--cv-line); box-shadow: var(--cv-shadow); color: var(--cv-ink); }
+.cv-aztab.on::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--cv-orange); }
+.cv-aztab-l { font-size: 14px; font-weight: 600; }
+.cv-aztab-n { font-size: 24px; font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cv-aztab-h { font-size: 12px; line-height: 1.3; color: var(--cv-muted); }
+.cv-az-count { margin-left: auto; font-size: 13px; color: var(--cv-muted); white-space: nowrap; }
+@media (max-width: 760px) { .cv-aztabs { grid-template-columns: repeat(7, 136px); } .cv-aztab { min-height: 84px; } .cv-az-count { margin-left: 0; white-space: normal; } }
