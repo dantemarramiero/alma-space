@@ -23,6 +23,11 @@
 .nt-actions { margin-left: auto; display: flex; gap: 12px; font-size: var(--ap-fs-xs); color: var(--muted); }
 .nt-actions .nt-del { color: var(--red); }
 .nt-title { font-weight: var(--ap-fw-medium); }
+.crm-notes-v2:has(.mention-menu) { overflow: visible; } /* l'elenco delle @ non resta tagliato dal bordo della card */
+.nt-ref { color: var(--orange-dark); font-weight: var(--ap-fw-medium); text-decoration: none; }
+.nt-ref:hover { text-decoration: underline; }
+.nt-cited { display: inline-flex; align-self: start; justify-self: start; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--orange-soft); color: var(--orange-dark); font-size: var(--ap-fs-xs); font-weight: var(--ap-fw-medium); }
+.nt-cited a { color: inherit; }
 .nt-body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .nt-foot { display: flex; align-items: center; gap: 6px; font-size: var(--ap-fs-xs); color: var(--mid); }
 .nt-foot .avatar { border: 0; }

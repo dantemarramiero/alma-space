@@ -48,6 +48,10 @@
 .post:has(.mention-menu) { overflow: visible; }
 .mention-item { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: var(--radius); cursor: pointer; }
 .mention-item.on, .mention-item:hover { background: var(--bg); }
+.mention-group { padding: 6px 8px 2px; font-size: 11px; font-weight: var(--ap-fw-medium); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.mention-group ~ .mention-group { border-top: 1px solid var(--rule); margin-top: 4px; padding-top: 8px; }
+.mention-crm { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--orange-soft); color: var(--orange-dark); }
+.mention-crm.person { border-radius: 999px; background: var(--bg); color: var(--mid); }
 .mention-item small { display: block; color: var(--muted); }
 
 /* anello delle storie (gradiente arancio Almacis) */

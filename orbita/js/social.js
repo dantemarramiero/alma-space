@@ -2,6 +2,8 @@
 // menu a comparsa e avatar con l'anello delle storie.
 import { h, clear, fill, avatar } from './ui.js';
 import { store, userByHandle } from './store.js';
+import { get } from './api.js';
+import { icon as lucide } from './icons.js';
 
 // ── icone (SVG costanti, mai testo dell'utente) ────────────────────────────
 const PATHS = {
@@ -50,9 +52,31 @@ export function richText(text) {
 
 // ── suggerimenti @menzione su un campo di testo ─────────────────────────────
 // Restituisce un contenitore con il campo dentro: scrivendo «@an» compare l'elenco dei colleghi.
-export function withMentions(field) {
+// ALM2-154: con { crm: Map } l'elenco ha anche «Dal CRM · aziende e contatti»; scegliendone uno si scrive «@Nome» e la
+// scheda finisce nella mappa (chiave «s12» / «c34»), che chi salva la nota manda al server come citazioni.
+const crmName = c => [c.first_name, c.last_name].filter(Boolean).join(' ').trim();
+export function withMentions(field, { crm = null } = {}) {
   const wrap = h('div.mention-wrap', field);
   let menu = null, items = [], active = 0;
+  let crmQ = null, crmFound = [], crmTimer = null;
+  const lookCrm = q => {
+    clearTimeout(crmTimer);
+    if (!crm || q === null || q.length < 2) { crmQ = null; crmFound = []; return; }
+    if (q === crmQ) return;
+    crmTimer = setTimeout(async () => {
+      const [s, c] = await Promise.all([
+        get(`/api/crm/subjects?q=${encodeURIComponent(q)}`, { quiet: true }).catch(() => ({ subjects: [] })),
+        get(`/api/crm/contacts?q=${encodeURIComponent(q)}`, { quiet: true }).catch(() => ({ contacts: [] })),
+      ]);
+      if (query() !== q) return;
+      crmQ = q;
+      crmFound = [
+        ...(s.subjects || []).slice(0, 4).map(x => ({ crm: true, type: 's', id: x.id, name: x.name, sub: ['azienda', x.city].filter(Boolean).join(' · ') })),
+        ...(c.contacts || []).slice(0, 4).map(x => ({ crm: true, type: 'c', id: x.id, name: crmName(x), sub: ['contatto', x.links?.[0]?.name].filter(Boolean).join(' · ') })),
+      ].filter(x => x.name);
+      draw();
+    }, 200);
+  };
   const close = () => { menu?.remove(); menu = null; };
 
   const query = () => {
@@ -63,7 +87,8 @@ export function withMentions(field) {
 
   const pick = u => {
     const pos = field.selectionStart;
-    const before = field.value.slice(0, pos).replace(/@([a-z0-9._-]*)$/i, `@${u.handle} `);
+    if (u.crm) crm.set(`${u.type}${u.id}`, { type: u.type, id: u.id, name: u.name });
+    const before = field.value.slice(0, pos).replace(/@([a-z0-9._-]*)$/i, `@${u.crm ? u.name : u.handle} `);
     field.value = before + field.value.slice(pos);
     field.setSelectionRange(before.length, before.length);
     field.dispatchEvent(new Event('input'));
@@ -74,17 +99,25 @@ export function withMentions(field) {
   const draw = () => {
     const q = query();
     if (q === null) return close();
-    items = store.users.filter(u => u.id !== store.me.id && (u.handle.includes(q) || u.name.toLowerCase().includes(q))).slice(0, 6);
+    const people = store.users.filter(u => u.id !== store.me.id && (u.handle.includes(q) || u.name.toLowerCase().includes(q))).slice(0, crm ? 4 : 6);
+    const found = crm && q === crmQ ? crmFound : [];
+    items = [...people, ...found];
     if (!items.length) return close();
     active = Math.min(active, items.length - 1);
     if (!menu) { menu = h('div.mention-menu'); wrap.append(menu); }
-    fill(menu, ...items.map((u, i) => h('div.mention-item', {
+    const row = (u, i) => h('div.mention-item', {
       class: i === active ? 'on' : '',
       on: { mousedown: e => { e.preventDefault(); pick(u); } },
-    }, avatar(u, 24), h('div', h('strong', u.name), h('small', `@${u.handle}`)))));
+    }, u.crm ? h('span.mention-crm', { class: u.type === 's' ? 'firm' : 'person', 'aria-hidden': 'true' }, lucide(u.type === 's' ? 'building' : 'user', { size: 14 })) : avatar(u, 24),
+    h('div', h('strong', u.name), h('small', u.crm ? u.sub : `@${u.handle}`)));
+    fill(menu,
+      crm && people.length ? h('div.mention-group', 'Colleghi · ricevono un avviso') : null,
+      ...people.map((u, i) => row(u, i)),
+      found.length ? h('div.mention-group', 'Dal CRM · aziende e contatti') : null,
+      ...found.map((u, i) => row(u, people.length + i)));
   };
 
-  field.addEventListener('input', () => { active = 0; draw(); });
+  field.addEventListener('input', () => { active = 0; lookCrm(query()); draw(); });
   field.addEventListener('blur', () => setTimeout(close, 100));
   field.addEventListener('keydown', e => {
     if (!menu) return;

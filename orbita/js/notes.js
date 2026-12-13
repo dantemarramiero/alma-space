@@ -30,6 +30,26 @@ function linkify(text) {
 }
 
 // Messaggio in basso con «Annulla» (l'eliminazione si può ripristinare).
+// ALM2-154: «@Nome» di un'azienda o di un contatto citati diventa il link alla sua scheda; il resto come sempre
+const refHref = r => (r.type === 's' ? `#/crm/scheda/${r.id}` : `#/crm/contatti/${r.id}`);
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function bodyWithRefs(text, refs) {
+  const list = (refs || []).filter(r => r.name).sort((a, b) => b.name.length - a.name.length);
+  if (!list.length) return linkify(text);
+  const re = new RegExp(`@(${list.map(r => escRe(r.name)).join('|')})`, 'g');
+  const out = [];
+  let last = 0;
+  for (const m of String(text || '').matchAll(re)) {
+    out.push(...linkify(text.slice(last, m.index)));
+    const r = list.find(x => x.name === m[1]);
+    out.push(h('a.nt-ref', { href: refHref(r), title: r.type === 's' ? 'Apri la scheda dell\'azienda' : 'Apri la scheda del contatto' }, r.name));
+    last = m.index + m[0].length;
+  }
+  out.push(...linkify(String(text || '').slice(last)));
+  return out;
+}
+const homeHref = n => (n.subject_id ? `#/crm/scheda/${n.subject_id}` : n.contact_id ? `#/crm/contatti/${n.contact_id}` : null);
+
 function undoToast(message, onUndo) {
   const root = document.getElementById('toasts');
   if (!root) return;
@@ -48,7 +68,7 @@ function undoToast(message, onUndo) {
 // showTicket: nel progetto, le note dei ticket portano il collegamento al ticket; onCount(n): per i contatori.
 // CRM: api/filesApi = indirizzi delle note del CRM, openMeetingFn = apre l'incontro del CRM, origins = filtro
 // «Solo della scheda / Dei contatti / Degli incontri» e la riga «tramite <contatto>» (n.via).
-export function notesPanel(box, { url, showTicket = false, onCount, title = 'Note', api: noteApi = '/api/notes', filesApi = '/api/note-files', openMeetingFn = null, origins = null } = {}) {
+export function notesPanel(box, { url, showTicket = false, onCount, title = 'Note', api: noteApi = '/api/notes', filesApi = '/api/note-files', openMeetingFn = null, origins = null, crmRefs = false } = {}) {
   let notes = [], editing = null, adding = false, filter = 'all', origin = 'all';
   const listBox = h('div.nt-list', loading());
   // testata compatta (Dante 20/11: «quanto sono brutte le note»): titolo e numero, cerca e «Nuova nota» sulla stessa riga;
@@ -65,9 +85,9 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
       on: { click: () => { filter = k; draw(); } } }, k !== 'all' ? h('i') : null, label, h('span', String(n)));
   }));
   search.addEventListener('input', draw);
-  const originSel = origins ? h('select.nt-origin', { 'aria-label': 'Da dove vengono' }, [['all', 'Da: tutte le provenienze'], ['own', origins], ['via', 'Dei contatti'], ['meeting', 'Degli incontri']].map(([k, label]) => h('option', { value: k }, label))) : null;
+  const originSel = origins ? h('select.nt-origin', { 'aria-label': 'Da dove vengono' }, [['all', 'Da: tutte le provenienze'], ['own', origins], ['via', 'Dei contatti'], ['meeting', 'Degli incontri'], ...(crmRefs ? [['cited', 'Dove è citata']] : [])].map(([k, label]) => h('option', { value: k }, label))) : null;
   originSel?.addEventListener('change', () => { origin = originSel.value; originSel.classList.toggle('on', origin !== 'all'); draw(); });
-  const originOf = n => (n.meeting_id ? 'meeting' : n.via ? 'via' : 'own');
+  const originOf = n => (n.cited ? 'cited' : n.meeting_id ? 'meeting' : n.via ? 'via' : 'own');
   const filters = h('div.nt-filters', kinds, originSel ? h('span.nt-grow') : null, originSel);
   box.append(h('div.nt-head', h('h3', title, count), h('div.nt-tools', h('label.nt-searchbox', icon('search', { size: 14 }), search), newBtn)), filters, listBox);
 
@@ -101,7 +121,7 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
 
   function card(n) {
     const author = userById(n.author_id);
-    const mine = canEdit(n);
+    const mine = canEdit(n) && !n.cited; // una nota citata si modifica dalla scheda dove è stata scritta
     const fileIn = h('input', { type: 'file', multiple: true, hidden: true, on: { change: async e => {
       const files = [...e.target.files];
       if (!files.length) return;
@@ -126,8 +146,10 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
           icon('calendar', { size: 13 }), ` Incontro · ${meetingWhen({ start_at: n.meeting_start, all_day: n.meeting_all_day }).split(' · ')[0]}`) : null,
         actions),
       n.title ? h('div.nt-title', n.title) : null,
-      n.body ? h('div.nt-body', linkify(n.body)) : null,
+      n.body ? h('div.nt-body', bodyWithRefs(n.body, n.refs)) : null,
       n.via ? h('div.nt-via', `tramite ${n.via}`) : null,
+      n.cited ? h('div.nt-cited', icon('link', { size: 13 }), h('span', 'Citata nella nota di ',
+        homeHref(n) ? h('a', { href: homeHref(n) }, n.home_name || 'un\'altra scheda') : (n.home_name || 'un incontro'))) : null,
       noteFileLinks(n, mine ? load : null, filesApi),
       h('div.nt-foot', author ? avatar(author, 20) : null, h('span', author?.name || 'Utente rimosso'),
         n.updated_at ? h('span.muted', ` · modificata il ${fmtDateTime(n.updated_at)}`) : null));
@@ -137,7 +159,9 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
     const kind = h('select.select', NOTE_KINDS.map(([k, label]) => h('option', { value: k, selected: (n?.kind || 'nota') === k }, label)));
     const date = h('input.input', { type: 'date', value: n?.note_date || today(), required: true });
     const titleIn = h('input.input', { placeholder: 'Titolo (facoltativo)', maxLength: 200, value: n?.title || '' });
-    const body = h('textarea.input', { rows: 4, placeholder: 'Scrivi la nota… usa @ per menzionare un collega', maxLength: 20000, autofocus: true });
+    const body = h('textarea.input', { rows: 4, maxLength: 20000, autofocus: true,
+      placeholder: crmRefs ? 'Scrivi la nota… con @ menzioni un collega o citi un\'azienda o un contatto del CRM' : 'Scrivi la nota… usa @ per menzionare un collega' });
+    const refs = new Map((n?.refs || []).map(r => [`${r.type}${r.id}`, r]));
     body.value = n?.body || '';
     const pin = h('input', { type: 'checkbox', checked: Boolean(n?.pinned) });
     const saveBtn = h('button.btn.btn-primary.btn-sm', { type: 'button', disabled: !body.value.trim() }, n ? 'Salva' : 'Salva nota');
@@ -147,13 +171,14 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
     saveBtn.addEventListener('click', async () => {
       saveBtn.disabled = true;
       const data = { kind: kind.value, note_date: date.value, title: titleIn.value.trim(), body: body.value.trim(), pinned: pin.checked };
+      if (crmRefs) data.refs = [...refs.values()].map(({ type, id }) => ({ type, id }));
       const ok = n ? await save(n, data) : await create(data);
       if (!ok) saveBtn.disabled = false;
     });
     body.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveBtn.click(); if (e.key === 'Escape' && !body.closest('.mention-wrap')?.querySelector('.mention-menu')) { e.stopPropagation(); cancel(); } }); // Esc con l'elenco delle @ aperto chiude solo l'elenco
     const el = h('article.nt-card.nt-editing',
       h('div.nt-edit-row', kind, date, titleIn),
-      withMentions(body),
+      withMentions(body, crmRefs ? { crm: refs } : undefined),
       h('div.nt-edit-foot',
         h('label.check', pin, 'Fissa in alto'),
         h('span.grow'),

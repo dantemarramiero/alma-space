@@ -393,7 +393,7 @@ export function notesTab(box, base, { onCount, isSubject } = {}) {
   const wrap = h('section.cv-card.pad.crm-notes-v2');
   fill(box, wrap);
   notesPanel(wrap, { url: `${base}/notes`, api: '/api/crm/notes', filesApi: '/api/crm/note-files', onCount,
-    openMeetingFn: (mid, reload) => openCrmMeeting(mid, reload), origins: isSubject ? 'Solo dell\'azienda' : null, title: 'Note' });
+    openMeetingFn: (mid, reload) => openCrmMeeting(mid, reload), origins: isSubject ? 'Solo dell\'azienda' : null, title: 'Note', crmRefs: true });
 }
 
 // ── progetti di Alma Project ─────────────────────────────────────────────────

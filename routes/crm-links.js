@@ -51,7 +51,14 @@ const NOTE_SELECT = `
   SELECT n.id, n.subject_id, n.contact_id, n.meeting_id, n.kind, n.title, n.body, n.note_date, n.pinned, n.author_id, n.created_at, n.updated_at,
          m.subject AS meeting_subject, ${ts('m.start_at')} AS meeting_start, m.all_day AS meeting_all_day,
          COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size, 'added_by', f.added_by) ORDER BY f.id)
-                     FROM crm_note_files f WHERE f.note_id = n.id), '[]') AS files
+                     FROM crm_note_files f WHERE f.note_id = n.id), '[]') AS files,
+         COALESCE((SELECT json_agg(json_build_object('type', CASE WHEN r.subject_id IS NOT NULL THEN 's' ELSE 'c' END, 'id', COALESCE(r.subject_id, r.contact_id),
+                                                     'name', COALESCE(rs.name, trim(concat_ws(' ', rc.first_name, rc.last_name)))) ORDER BY r.id)
+                     FROM crm_note_refs r LEFT JOIN crm_subjects rs ON rs.id = r.subject_id LEFT JOIN crm_contacts rc ON rc.id = r.contact_id
+                    WHERE r.note_id = n.id), '[]') AS refs,
+         CASE WHEN n.subject_id IS NOT NULL THEN (SELECT hs.name FROM crm_subjects hs WHERE hs.id = n.subject_id)
+              WHEN n.contact_id IS NOT NULL THEN (SELECT trim(concat_ws(' ', hc.first_name, hc.last_name)) FROM crm_contacts hc WHERE hc.id = n.contact_id)
+              ELSE m.subject END AS home_name
     FROM crm_notes n LEFT JOIN crm_meetings m ON m.id = n.meeting_id`;
 const MEETING_COLS = `m.id, m.ical_uid, m.subject, ${ts('m.start_at')} AS start_at, ${ts('m.end_at')} AS end_at, m.all_day, m.location,
   m.organizer_name, m.organizer_address, m.attendees, m.online_url, m.linked_by`;
@@ -421,23 +428,56 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
     const { rows: [n] } = await db.query(
       'INSERT INTO crm_notes (meeting_id, kind, title, body, note_date, pinned, author_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
       [m.id, f.kind || 'riunione', f.title || '', f.body || '', f.note_date, Boolean(f.pinned), req.user.id]);
+    await saveRefs(req, n.id, req.body?.refs, f);
     res.status(201).json(await afterSave(req, n.id));
   });
 
   // ── note ───────────────────────────────────────────────────────────────────────────────
   // di un'azienda: le sue, quelle dei contatti che ci lavoravano a quella data e quelle degli incontri che si vedono qui
   async function listNotes(t, id, viewer, limit = 1000) {
+    const col = t === 'subjects' ? 'subject_id' : 'contact_id';
+    // ALM2-154: anche le note che citano questa scheda con @, scritte altrove
+    const cited = `n.id IN (SELECT r.note_id FROM crm_note_refs r WHERE r.${col} = $1)`;
     const own = t === 'subjects'
-      ? `(n.subject_id = $1 OR n.contact_id IN (SELECT cl.contact_id FROM crm_contact_links cl WHERE cl.subject_id = $1
+      ? `(n.subject_id = $1 OR ${cited} OR n.contact_id IN (SELECT cl.contact_id FROM crm_contact_links cl WHERE cl.subject_id = $1
             AND (cl.date_from IS NULL OR cl.date_from <= n.note_date) AND (cl.date_to IS NULL OR cl.date_to >= n.note_date)))`
-      : 'n.contact_id = $1';
+      : `(n.contact_id = $1 OR ${cited})`;
     const meetingIds = (await listMeetings(t, id, viewer)).map(m => m.id);
     const { rows } = await db.query(
       `${NOTE_SELECT.replace('SELECT n.id,', `SELECT CASE WHEN n.contact_id IS NOT NULL AND ${t === 'subjects' ? 'true' : 'false'}
              THEN (SELECT trim(concat_ws(' ', c.title, c.first_name, c.last_name)) FROM crm_contacts c WHERE c.id = n.contact_id) END AS via, n.id,`)}
         WHERE n.deleted_at IS NULL AND (${own} OR n.meeting_id = ANY($2::int[]))
         ORDER BY n.pinned DESC, n.note_date DESC, n.id DESC LIMIT ${Number(limit)}`, [id, meetingIds]);
-    return rows;
+    // «Citata nella nota di …»: la nota non è di questa scheda, ma la cita (una nota fissata altrove qui non sta in cima)
+    const type = t === 'subjects' ? 's' : 'c';
+    for (const n of rows) {
+      n.cited = n[col] !== id && !n.via && !meetingIds.includes(n.meeting_id) && (n.refs || []).some(r => r.type === type && r.id === id);
+      if (n.cited) n.pinned = false;
+    }
+    return rows.sort((a, b) => Number(b.pinned) - Number(a.pinned)); // stabile: per il resto resta l'ordine della query
+  }
+  // ALM2-154: le schede citate con @ nella nota. refs = [{ type: 's'|'c', id }] dal client; senza refs (modifica) restano
+  // quelle di prima. Si tiene solo chi ha ancora «@Nome» nel testo, così togliere la citazione la toglie anche dall'altra scheda.
+  async function saveRefs(req, noteId, refs, f, before = null) {
+    const text = `${f.title ?? before?.title ?? ''}\n${f.body ?? before?.body ?? ''}`;
+    const wanted = Array.isArray(refs) ? refs.slice(0, 30) : (before?.refs || []);
+    const keep = [];
+    for (const r of wanted) {
+      const type = r?.type === 's' || r?.type === 'c' ? r.type : null;
+      const rid = Number(r?.id);
+      if (!type || !Number.isInteger(rid) || rid < 1 || keep.some(k => k.type === type && k.id === rid)) continue;
+      let name;
+      try {
+        if (type === 's') name = (await subjectById(req, rid)).name;
+        else { const c = await contactById(req, rid); name = [c.first_name, c.last_name].filter(Boolean).join(' ').trim(); }
+      } catch { continue; } // una scheda che non si vede non si cita
+      if (name && text.includes(`@${name}`)) keep.push({ type, id: rid });
+    }
+    if (!Array.isArray(refs) && keep.length === (before?.refs || []).length) return;
+    await db.query('DELETE FROM crm_note_refs WHERE note_id = $1', [noteId]);
+    for (const k of keep) {
+      await db.query(`INSERT INTO crm_note_refs (note_id, ${k.type === 's' ? 'subject_id' : 'contact_id'}) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [noteId, k.id]);
+    }
   }
   async function afterSave(req, noteId, before = null) {
     const n = (await db.query(`${NOTE_SELECT} WHERE n.id = $1`, [noteId])).rows[0];
@@ -467,6 +507,7 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
     const { rows: [n] } = await db.query(
       `INSERT INTO crm_notes (${col}, kind, title, body, note_date, pinned, author_id) VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_DATE), $6, $7) RETURNING id`,
       [id, f.kind || 'nota', f.title || '', f.body || '', f.note_date || null, Boolean(f.pinned), req.user.id]);
+    await saveRefs(req, n.id, req.body?.refs, f);
     res.status(201).json(await afterSave(req, n.id));
   });
   app.patch('/api/crm/notes/:id', async (req, res) => {
@@ -478,6 +519,7 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
     if (keys.length) {
       await db.query(`UPDATE crm_notes SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}${textChanged ? ', updated_at = now()' : ''} WHERE id = $1`, [n.id, ...keys.map(k => f[k])]);
     }
+    if (textChanged || Array.isArray(req.body?.refs)) await saveRefs(req, n.id, req.body?.refs, f, n);
     res.json(await afterSave(req, n.id, n));
   });
   app.delete('/api/crm/notes/:id', async (req, res) => {
