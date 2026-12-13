@@ -158,6 +158,14 @@ const moduleOf = section => (section === 'search' ? lastModule
   : section === 'energy' || section === 'strategy' || section === 'it' || section === 'crm' || section === 'hr' || section === 'impianti' || section === 'procurement' || section === 'hqse' ? section : 'planet');
 const MOD_KEY = 'alma.modulePages';
 const readPages = () => { try { return JSON.parse(sessionStorage.getItem(MOD_KEY)) || {}; } catch { return {}; } };
+const writePages = pages => { try { sessionStorage.setItem(MOD_KEY, JSON.stringify(pages)); } catch { /* niente */ } };
+const sectionOfHash = hash => (hash || '').replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
+// pagina da riaprire tornando su un modulo: solo se appartiene ancora a quel modulo (link spostati altrove, 13/12)
+// pagine che rimandano a un altro modulo (ALM2-164: CRM › Progetti in Alma Project; ALM2-179: Mansionario e Competenze in Alma HR)
+const MOVED_PAGE = /^#\/(crm\/progetti|strategy\/(mansionario|competenze))(\/|\?|$)/;
+const pageFor = (pages, key) => (pages[key] && !MOVED_PAGE.test(pages[key]) && moduleOf(sectionOfHash(pages[key])) === key ? pages[key] : null);
+// clic sul selettore dei moduli: il rimando «CRM dentro Energy/Impianti» non deve scattare
+let moduleSwitch = false;
 // ALM2-171: Impostazioni › Moduli. «off» = spento per tutti (anche amministratori), «adm» = solo amministratori
 const modState = key => store.me?.moduli?.[key] || 'on';
 const availableModules = () => MODULES.filter(m => m.can() && moduleVisible(m.key));
@@ -183,8 +191,7 @@ function setModuleMenu(open) {
 function drawModule(section) {
   const current = moduleOf(section);
   lastModule = current;
-  const pages = { ...readPages(), [current]: location.hash || '#/' };
-  try { sessionStorage.setItem(MOD_KEY, JSON.stringify(pages)); } catch { /* niente */ }
+  const pages = readPages(); // la pagina si ricorda a fine route(), solo se si è aperta davvero (niente rimandi)
   const mods = availableModules();
   const mod = MODULES.find(m => m.key === current);
   // menu laterale del modulo
@@ -197,7 +204,7 @@ function drawModule(section) {
   document.getElementById('ws-badge').replaceChildren(icon(mod.icon, { size: 18 }));
   document.getElementById('ws-menu').replaceChildren(...mods.map(m => {
     const a = document.createElement('a');
-    a.href = m.key === current ? m.home : (pages[m.key] || m.home);
+    a.href = m.key === current ? m.home : (pageFor(pages, m.key) || m.home);
     a.setAttribute('role', 'menuitem');
     a.className = m.key === current ? 'active' : '';
     const badge = document.createElement('span');
@@ -207,7 +214,7 @@ function drawModule(section) {
     check.className = 'ws-check';
     check.append(icon('check', { size: 16 }));
     a.append(badge, m.label, ...(modState(m.key) === 'adm' ? [h('span.ws-adm', 'solo admin')] : []), check);
-    a.addEventListener('click', () => setModuleMenu(false));
+    a.addEventListener('click', () => { moduleSwitch = true; setModuleMenu(false); });
     return a;
   }));
 }
@@ -232,20 +239,34 @@ function setupNavButtons() {
   left.append(crumb);
 }
 
+// ultima pagina di ogni modulo (per il selettore): si scrive solo se la pagina è rimasta nel modulo; se ha rimandato
+// altrove (location.replace verso un altro modulo o un'altra pagina) si cancella, così il selettore non ci riporta lì
+function rememberPage(mod, hash) {
+  const pages = readPages();
+  const now = location.hash || '#/';
+  if (moduleOf(sectionOfHash(now)) === mod) pages[mod] = now; // anche la scheda interna scelta con replaceState
+  else if (pages[mod] === hash) delete pages[mod];
+  else return;
+  writePages(pages);
+}
+
 async function route() {
   const [path, query = ''] = location.hash.replace(/^#/, '').split('?');
   const params = new URLSearchParams(query);
   const parts = path.split('/').filter(Boolean);
   const section = parts[0] || 'home';
+  const startHash = location.hash || '#/';
+  const fromSwitch = moduleSwitch;
+  moduleSwitch = false;
   // ALM2-89: da Alma Energy le schede e gli elenchi del CRM si aprono dentro Energy (stesse pagine, area fissa);
   // «?centrale=1» apre il CRM generale
   // ALM2-92: lo stesso per Alma Impianti
-  if (section === 'crm' && lastModule === 'impianti' && ENERGY_CRM.has(parts[1]) && !params.has('centrale')) {
+  if (section === 'crm' && !fromSwitch && lastModule === 'impianti' && ENERGY_CRM.has(parts[1]) && !params.has('centrale')) {
     const to = parts[1] === 'posta' ? ['impianti', 'posta', ...parts.slice(2)] : ['impianti', 'crm', ...parts.slice(1)];
     location.replace(`#/${to.join('/')}${query ? `?${query}` : ''}`);
     return;
   }
-  if (section === 'crm' && lastModule === 'energy' && ENERGY_CRM.has(parts[1]) && !params.has('centrale')) {
+  if (section === 'crm' && !fromSwitch && lastModule === 'energy' && ENERGY_CRM.has(parts[1]) && !params.has('centrale')) {
     const to = parts[1] === 'posta' ? ['energy', 'posta', ...parts.slice(2)] : ['energy', 'crm', ...parts.slice(1)];
     location.replace(`#/${to.join('/')}${query ? `?${query}` : ''}`);
     return;
@@ -487,6 +508,7 @@ async function route() {
     default:
       clear(view).append(h('div.card.empty', 'Pagina non trovata.'));
   }
+  if (section !== 'search') rememberPage(moduleOf(section), startHash); // la ricerca non è la pagina di un modulo
   if (seq !== routeSeq) return; // nel frattempo si è andati altrove
   viewRoot.focus({ preventScroll: true });
   trackRecent();
