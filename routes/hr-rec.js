@@ -53,6 +53,7 @@ function cvText(file) {
 // Corrispondenza al ruolo con il modello (OpenAI, come Alma) se c'è la chiave; altrimenti lettura per parole chiave.
 async function matchCv(file, role) {
   const { apiKey, openaiCall, textOf, MODELS } = require('../lib/assistente-openai');
+  const { trySimple } = require('../lib/ai-modelli');
   if (apiKey() && file && (file.mime === 'application/pdf' || cvText(file))) {
     const ask = `Sei il team HR di Almacis (costruzioni, impianti, reti gas). Confronta il CV con il ruolo «${H.roleTitle(role)}».
 Scopo del ruolo: ${role.description || ''}
@@ -63,8 +64,11 @@ Rispondi solo con JSON: {"pct": numero 0-100, "note": "3-4 righe in italiano: es
       ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: file.data.toString('base64') }, title: file.nome }, { type: 'text', text: ask }]
       : [{ type: 'text', text: `${ask}\n\nCV:\n${cvText(file).slice(0, 20000)}` }];
     try {
-      const r = await openaiCall({ model: MODELS.haiku, max_tokens: 400, system: 'Rispondi solo con JSON valido.', messages: [{ role: 'user', content }] });
-      const j = JSON.parse((textOf(r.content).match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      // attività semplice (ALM2-194): prima il modello semplice, una volta il veloce se il JSON non va
+      const { result: j } = await trySimple('hr: CV e ruolo', { simple: MODELS.simple, complex: MODELS.haiku }, async model => {
+        const r = await openaiCall({ model, max_tokens: 400, system: 'Rispondi solo con JSON valido.', messages: [{ role: 'user', content }] });
+        return JSON.parse((textOf(r.content).match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      }, o => Number.isFinite(Number(o && o.pct)));
       if (Number.isFinite(Number(j.pct))) return { pct: Math.max(0, Math.min(100, Math.round(Number(j.pct)))), note: `${String(j.note || '').slice(0, 1200)}\n(Alma propone, non decide: da verificare al colloquio.)` };
     } catch { /* si ripiega sulla lettura senza AI */ }
   }
@@ -75,6 +79,7 @@ Rispondi solo con JSON: {"pct": numero 0-100, "note": "3-4 righe in italiano: es
 // Senza chiave (o se la risposta non si legge): email, telefono e nome dal testo e corrispondenza per parole chiave.
 async function readCv(file, positions) {
   const { apiKey, openaiCall, textOf, MODELS } = require('../lib/assistente-openai');
+  const { trySimple } = require('../lib/ai-modelli');
   const text = cvText(file);
   const base = R.cvContacts(text);
   const heur = () => positions.map(p => ({ req_id: p.id, pct: p.role ? (R.cvHeuristic(text, p.role)?.pct ?? null) : null }));
@@ -90,8 +95,11 @@ Metti tutte le posizioni dell'elenco. Non dedurre età, genere o provenienza.`;
       ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: file.data.toString('base64') }, title: file.nome }, { type: 'text', text: ask }]
       : [{ type: 'text', text: `${ask}\n\nCV:\n${text.slice(0, 20000)}` }];
     try {
-      const r = await openaiCall({ model: MODELS.haiku, max_tokens: 600, system: 'Rispondi solo con JSON valido.', messages: [{ role: 'user', content }] });
-      data = JSON.parse((textOf(r.content).match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      // attività semplice (ALM2-194): prima il modello semplice, una volta il veloce se il JSON non va
+      ({ result: data } = await trySimple('hr: lettura CV', { simple: MODELS.simple, complex: MODELS.haiku }, async model => {
+        const r = await openaiCall({ model, max_tokens: 600, system: 'Rispondi solo con JSON valido.', messages: [{ role: 'user', content }] });
+        return JSON.parse((textOf(r.content).match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      }, o => Boolean(o && (o.nome || o.cognome || o.email))));
     } catch { data = null; /* si ripiega sulla lettura senza AI */ }
   }
   const s = (x, max) => String(x ?? '').trim().slice(0, max);

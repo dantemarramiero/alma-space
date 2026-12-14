@@ -105,17 +105,23 @@ function registerCrmScrivo(app, { db, auth, radarFetch, mailFake }) {
     const key = aiKey();
     if (key && text) {
       try {
+        // attività semplice (ALM2-194): prima il modello semplice, una volta il modello di prima se il JSON non va
+        const { simpleModel, trySimple } = require('../lib/ai-modelli');
+        const once = async model => {
         const r = await fetchImpl()('https://api.openai.com/v1/responses', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: process.env.OPENAI_BUSINESS_MODEL || 'gpt-4.1-mini', input: [
+          body: JSON.stringify({ model, max_output_tokens: 300, text: { format: { type: 'json_object' } }, input: [
             { role: 'system', content: 'Leggi la firma in fondo a questa email italiana. Rispondi SOLO con JSON {"title":"Ing., Arch., Geom., Dott., Avv. oppure vuoto","first_name":"","last_name":"","job":"ruolo","mobile":"","phone":"","company":"ragione sociale","city":""}. Lascia vuoto ciò che non c\'è: non inventare.' },
             { role: 'user', content: `Intestazione: ${p?.name || ''} <${email}>\n\n${S.ownPart(text).slice(-2500)}` }] }),
         });
+        if (!r.ok) throw new Error(`OpenAI ${r.status}`);
         const data = await r.json().catch(() => ({}));
         const raw = data.output_text || (data.output || []).flatMap(o => o.content || []).map(c => c.text || '').join('\n');
         const m = String(raw).match(/\{[\s\S]*\}/);
-        if (m) {
-          const ai = JSON.parse(m[0]);
+        return m ? JSON.parse(m[0]) : null;
+        };
+        const { result: ai } = await trySimple('crm: firma dell\'email', { simple: simpleModel(), complex: process.env.OPENAI_BUSINESS_MODEL || 'gpt-4.1-mini' }, once, o => Boolean(o && typeof o === 'object'));
+        if (ai) {
           const pick = k => String(ai?.[k] || '').trim().slice(0, k === 'company' ? 200 : 120);
           const merged = { ...fields };
           for (const k of ['title', 'first_name', 'last_name', 'job', 'mobile', 'phone', 'company', 'city']) if (pick(k)) merged[k] = pick(k);

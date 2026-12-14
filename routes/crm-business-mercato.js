@@ -110,16 +110,23 @@ function registerCrmBusinessMercato(app, { db, notifier, byId, editable, iid, ad
     if (key) {
       try {
         const list = SOA_CATEGORIES.map(([k, l]) => `${k} ${l}`).join('; ');
+        // attività semplice (ALM2-194): prima il modello semplice, una volta il modello di prima se il JSON non va
+        const { simpleModel, trySimple } = require('../lib/ai-modelli');
+        const once = async model => {
         const r = await fetchImpl()('https://api.openai.com/v1/responses', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: process.env.OPENAI_BUSINESS_MODEL || 'gpt-4.1-mini', input: [
+          body: JSON.stringify({ model, max_output_tokens: 500, text: { format: { type: 'json_object' } }, input: [
             { role: 'system', content: `Sei un esperto di qualificazione SOA per imprese edili italiane. Categorie: ${list}. Rispondi SOLO con JSON {"categorie":[{"code":"OG10","why":"motivo breve"}]}, massimo 5, solo codici dell'elenco.` },
             { role: 'user', content: `Iniziativa: ${text}` }] }),
         });
+        if (!r.ok) throw new Error(`OpenAI ${r.status}`);
         const data = await r.json().catch(() => ({}));
         const raw = data.output_text || (data.output || []).flatMap(o => o.content || []).map(c => c.text || '').join('\n');
         const m = String(raw).match(/\{[\s\S]*\}/);
-        const got = m ? (JSON.parse(m[0]).categorie || []) : [];
+        return m ? JSON.parse(m[0]) : null;
+        };
+        const { result } = await trySimple('crm: categorie SOA', { simple: simpleModel(), complex: process.env.OPENAI_BUSINESS_MODEL || 'gpt-4.1-mini' }, once, o => Boolean(o && Array.isArray(o.categorie)));
+        const got = (result && result.categorie) || [];
         const clean = got.map(x => ({ code: normCat(x?.code), why: String(x?.why || '').slice(0, 120) })).filter(x => SOA_CODES.includes(x.code)).slice(0, 5);
         if (clean.length) { out = clean; source = 'assistente'; }
       } catch { /* resta la proposta a regole */ }

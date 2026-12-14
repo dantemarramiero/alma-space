@@ -26,6 +26,7 @@ const BLOCCHI = require('../lib/assistente-blocchi');
 const DIFESA = require('../lib/assistente-difesa');
 const CONTESTO = require('../lib/assistente-contesto');
 const CLAUDE = require('../lib/assistente-openai');
+const { trySimple } = require('../lib/ai-modelli');
 const { createAlmaEmail } = require('../lib/assistente-email');
 const VOCE = require('../lib/assistente-voce');
 const GRAF = require('../lib/assistente-grafici');
@@ -557,8 +558,9 @@ function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess
           if (r && r.model) model = r.model;
           const u = (r && r.usage) || {};
           trace.router = { model: r && r.model, ms: Date.now() - t0 };
-          trace.router_cost = CLAUDE.costOf(u, CLAUDE.MODELS.haiku);
-          await logUsage(req.user.id, conv.id, CLAUDE.MODELS.haiku, u);
+          const rm = (r && r.router_model) || CLAUDE.MODELS.haiku;
+          trace.router_cost = CLAUDE.costOf(u, rm);
+          await logUsage(req.user.id, conv.id, rm, u);
         } catch (e) {
           trace.router = { error: String(e.message || e).slice(0, 200), ms: Date.now() - t0 };
           routerPausedUntil = Date.now() + ROUTER_PAUSE_MS;
@@ -718,9 +720,10 @@ function registerAssistente(app, { db, audit, auth, notifier, isAdmin, crmAccess
     let cards;
     if (almaFake && !assistantClient) cards = LETTURA.fakeCards(images.length);
     else {
-      const r = await LETTURA.readCards({ call, model: CLAUDE.MODELS.sonnet, images });
-      await logUsage(req.user.id, null, r.model, r.usage);
-      cards = r.cards;
+      // attività semplice (ALM2-194): prima il modello semplice, una volta il più preciso se non legge nessun biglietto
+      const read = async model => { const r = await LETTURA.readCards({ call, model, images }); await logUsage(req.user.id, null, r.model, r.usage); return r; };
+      const { result } = await trySimple('alma: biglietti da visita', { simple: CLAUDE.MODELS.simple, complex: CLAUDE.MODELS.sonnet }, read, r => Boolean(r && r.cards.length));
+      cards = result.cards;
     }
     const get = getter(req);
     const dove = String(req.body?.dove || '').slice(0, 200);
