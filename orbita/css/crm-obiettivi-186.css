@@ -46,3 +46,60 @@
   .ob-sec-act { padding-left: 20px; }
   .ob-sec-h .cv-small { display: none; }
 }
+
+/* ALM2-187 (canvas «Segna come obiettivo · finestra nuova», approvato da Dante il 14/12/2026) */
+.modal.ob-dlg { max-width: 540px; border-radius: 22px; padding: 0; overflow: hidden; }
+.ob-dlg .modal-head { align-items: flex-start; padding: 24px 26px 6px; border: 0; }
+.ob-dlg .modal-head .x { flex: none; width: 36px; height: 36px; border-radius: 11px; border: 0; background: #F4F2EF; color: var(--cv-text); font-size: 20px; line-height: 1; cursor: pointer; }
+.ob-dlg .modal-head .x:hover { background: var(--cv-soft); }
+.ob-dlg-h { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 14px; }
+.ob-dlg-hi { flex: none; width: 44px; height: 44px; border-radius: 13px; background: #FFF1E5; color: var(--cv-orange); display: grid; place-items: center; }
+.ob-dlg .modal-head .ob-dlg-h h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 300; color: var(--cv-ink); letter-spacing: -.01em; }
+.ob-dlg .modal-head .ob-dlg-h h2 b { font-weight: 700; }
+.ob-dlg-h p { margin: 2px 0 0; font-size: 13.5px; color: var(--cv-muted); }
+.ob-dlg .modal-body { padding: 18px 26px 22px; }
+.ob-dlg-body { display: flex; flex-direction: column; gap: 20px; }
+.ob-dlg-f { display: flex; flex-direction: column; gap: 8px; }
+.ob-dlg-l { display: flex; font-size: 13px; font-weight: 500; color: var(--cv-ink); }
+.ob-dlg-l em { margin-left: auto; font-style: normal; font-weight: 400; color: var(--cv-muted); }
+.ob-dlg-search { height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--cv-line-strong); background: var(--cv-card); color: var(--cv-muted); }
+.ob-dlg-search:focus-within { border-color: var(--cv-orange); box-shadow: 0 0 0 4px rgba(224,115,26,.14); }
+.ob-dlg-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; color: var(--cv-ink); padding: 0; height: auto; box-shadow: none; }
+.ob-dlg-hits:not(:empty) { margin-top: 8px; border: 1px solid var(--cv-line); border-radius: 14px; padding: 4px; display: flex; flex-direction: column; box-shadow: 0 10px 24px -14px rgba(28,24,20,.3); max-height: 260px; overflow-y: auto; }
+.ob-dlg-hit { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: 11px; background: transparent; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.ob-dlg-hit:hover, .ob-dlg-hit:focus-visible, .ob-dlg-hit:first-child { background: #F7F6F3; outline: none; }
+.ob-dlg-hit .cv-grow, .ob-dlg-chosen .cv-grow { display: flex; flex-direction: column; min-width: 0; }
+.ob-dlg-hit b, .ob-dlg-chosen b { font-weight: 500; color: var(--cv-ink); }
+.ob-dlg-hit .cv-grow span, .ob-dlg-chosen .cv-grow span { font-size: 12.5px; color: var(--cv-muted); }
+.ob-dlg-none { padding: 8px 10px; }
+.ob-dlg-tag { flex: none; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--cv-soft); color: var(--cv-text); }
+.ob-dlg-av { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--cv-ink); color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+.ob-dlg-av.soft { width: 34px; height: 34px; font-size: 12px; background: var(--cv-soft); color: var(--cv-text); }
+.ob-dlg-chosen { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--cv-orange); background: #FFF8F1; }
+.ob-dlg-chosen b { font-size: 15px; }
+.ob-dlg-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ob-dlg-kind { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--cv-line-strong); background: var(--cv-card); font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.ob-dlg-kind.on { border: 1.5px solid var(--cv-orange); background: #FFF8F1; }
+.ob-dlg-kind:focus-visible, .ob-dlg-seg button:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.ob-dlg-kh { display: flex; align-items: center; gap: 10px; width: 100%; }
+.ob-dlg-kh b { flex: 1; font-weight: 500; font-size: 14.5px; color: var(--cv-ink); }
+.ob-dlg-kh i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #CFCAC3; box-sizing: border-box; }
+.ob-dlg-kind.on .ob-dlg-kh i { border: 5px solid var(--cv-orange); background: #fff; }
+.ob-dlg-ki { flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--cv-soft); color: var(--cv-text); display: grid; place-items: center; }
+.ob-dlg-kind.on .ob-dlg-ki { background: var(--cv-orange); color: #fff; }
+.ob-dlg-ks { font-size: 12.5px; line-height: 17px; color: var(--cv-muted); }
+.ob-dlg-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: #EFECE8; }
+.ob-dlg-seg button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px; border: 0; border-radius: 11px; background: transparent; font: inherit; color: var(--cv-ink); cursor: pointer; }
+.ob-dlg-seg button b { font-size: 14.5px; font-weight: 500; }
+.ob-dlg-seg button span { font-size: 12px; color: var(--cv-muted); }
+.ob-dlg-seg button.on { background: var(--cv-card); box-shadow: 0 1px 3px rgba(28,24,20,.14); }
+.ob-dlg textarea { border: 1px solid var(--cv-line-strong); border-radius: 12px; padding: 12px 14px; font: inherit; font-size: 14.5px; line-height: 21px; resize: vertical; color: var(--cv-ink); }
+.ob-dlg textarea:focus { outline: 0; border-color: var(--cv-orange); box-shadow: 0 0 0 4px rgba(224,115,26,.14); }
+.ob-dlg-count { font-size: 12px; color: var(--cv-muted); text-align: right; margin-top: -2px; }
+.ob-dlg-note { margin: 0; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 19px; color: var(--cv-muted); }
+.ob-dlg-note svg { margin-top: 1px; }
+.ob-dlg-note b { color: var(--cv-ink); font-weight: 500; }
+.ob-dlg .modal-foot { padding: 16px 26px; border-top: 1px solid #F1EFEB; background: #FBFAF8; }
+.ob-dlg .modal-foot .btn { height: 44px; min-height: 44px; padding: 0 20px; font-size: 14.5px; }
+.ob-dlg .modal-foot .btn-primary:disabled { background: #F1D7C1; border-color: #F1D7C1; box-shadow: none; cursor: not-allowed; }
+@media (max-width: 560px) { .ob-dlg-kinds { grid-template-columns: 1fr; } .ob-dlg-seg button span { display: none; } }

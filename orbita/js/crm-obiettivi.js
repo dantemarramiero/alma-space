@@ -183,48 +183,85 @@ export async function obiettiviPage(container) {
 
 // ── C · Segna come obiettivo ────────────────────────────────────────────────────────────────────
 // subject: { id, name, roles } dalla scheda, oppure niente (si cerca l'azienda); kind preimpostato
+// ALM2-187 (canvas «Segna come obiettivo · finestra nuova», approvato da Dante il 14/12/2026): testata con icona, ricerca
+// grande con risultati a righe, «Che cos'è» a due riquadri, ritmo in un selettore a tre parti, niente riquadro grigio.
+const OB_RHYTHM = [['15', '15 giorni', 'ogni 2 settimane'], ['30', '30 giorni', 'una volta al mese'], ['60', '60 giorni', 'ogni 2 mesi']];
+const OB_KINDS = [['cliente', 'Cliente o lead', 'Ente o azienda che compra, o che vogliamo conquistare', 'building'], ['progettista', 'Progettista', 'Studio che progetta le opere: conoscerlo prima della gara', 'ruler']];
+const obIni = name => String(name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(w => w.length > 2 || /^\p{Lu}/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+const obRole = roles => ((roles || []).includes('progettista') ? 'Progettista' : (roles || []).includes('cliente') ? 'Cliente' : (roles || []).includes('lead') ? 'Lead' : (roles || [])[0] || '');
 export function objectiveDialog({ subject = null, kind = null } = {}, done) {
   let chosen = subject;
   let k = kind || (subject?.roles?.includes('progettista') ? 'progettista' : 'cliente');
-  const q = h('input', { type: 'search', placeholder: 'Cerca l\'azienda, l\'ente o lo studio', 'aria-label': 'Azienda', autocomplete: 'off', style: { width: '100%' } });
-  const found = h('div.ob-found');
+  let rhythm = '30';
+  const admin = Boolean(store.me?.is_admin);
+  const q = h('input', { type: 'search', placeholder: 'Scrivi il nome: almeno due lettere', 'aria-label': 'Azienda, ente o studio', autocomplete: 'off' });
+  const found = h('div.ob-dlg-hits');
   const picked = h('div');
-  const drawPicked = () => fill(picked, chosen
-    ? h('div.cv-row.cv-soft', { style: { justifyContent: 'space-between' } }, h('b', chosen.name), subject ? null : link('Cambia', { on: { click: () => { chosen = null; drawPicked(); } } }))
-    : h('div', q, found));
+  const okBtn = h('button.btn.btn-primary', { type: 'button' }, ic('target', 15), admin ? 'Segna come obiettivo' : 'Proponi come obiettivo');
+  const drawOk = () => { okBtn.disabled = !chosen; };
+  const drawPicked = () => {
+    fill(picked, chosen
+      ? h('div.ob-dlg-chosen', h('span.ob-dlg-av', obIni(chosen.name)),
+        h('span.cv-grow', h('b', chosen.name), h('span', [chosen.city, obRole(chosen.roles)].filter(Boolean).join(' · '))),
+        subject ? null : h('button.ob-link', { type: 'button', on: { click: () => { chosen = null; q.value = ''; fill(found, null); drawPicked(); setTimeout(() => q.focus(), 0); } } }, 'Cambia'))
+      : h('div', h('label.ob-dlg-search', ic('search', 18), q), found));
+    drawOk();
+  };
+  const pick = s => {
+    chosen = s;
+    if (!kind) { k = (s.roles || []).includes('progettista') ? 'progettista' : 'cliente'; drawKinds(); }
+    drawPicked();
+  };
   const search = debounce(async () => {
     const t = q.value.trim();
     if (t.length < 2) return fill(found, null);
     const res = await get(`/api/crm/subjects?q=${encodeURIComponent(t)}`);
     const list = (Array.isArray(res) ? res : res.subjects || res.rows || []).slice(0, 8);
-    fill(found, list.length ? list.map(s => h('button.ob-hit', { type: 'button', on: { click: () => { chosen = s; if (!kind) { k = (s.roles || []).includes('progettista') ? 'progettista' : 'cliente'; kindChips.set(k); } drawPicked(); drawPreview(); } } },
-      h('b', s.name), h('span.cv-muted', [s.city, (s.roles || []).join(', ')].filter(Boolean).join(' · ')))) : h('div.cv-small.cv-muted', 'Nessuna azienda con questo nome.'));
+    fill(found, list.length
+      ? list.map(s => h('button.ob-dlg-hit', { type: 'button', on: { click: () => pick(s) } }, h('span.ob-dlg-av.soft', obIni(s.name)),
+        h('span.cv-grow', h('b', s.name), s.city ? h('span', s.city) : null), obRole(s.roles) ? h('span.ob-dlg-tag', obRole(s.roles)) : null))
+      : h('div.cv-small.cv-muted.ob-dlg-none', 'Nessuna azienda con questo nome.'));
   }, 250);
   q.addEventListener('input', search);
-  const kindChips = choiceChips([['cliente', 'Cliente o lead'], ['progettista', 'Progettista']], k, { label: 'Che cos\'è', onChange: x => { k = x; } });
-  const rhythm = choiceChips([['15', '15 gg'], ['30', '30 gg'], ['60', '60 gg']], '30', { label: 'Ritmo di contatto', onChange: () => drawPreview() });
-  const why = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Due righe: cosa progetta o cosa compra, e perché adesso', 'aria-label': 'Perché puntiamo su di lui' });
-  const preview = h('div.cv-small');
-  const drawPreview = () => fill(preview, ['Se nessuno lo sente per ', h('b', `${rhythm.value} giorni`), ' compare nella Dashboard commerciale e nell\'avviso del lunedì.',
-    store.me?.is_admin ? ' Lo segni tu dalla direzione: è subito attivo.' : ' Va alla direzione per l\'approvazione.']);
-  drawPicked(); drawPreview();
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); found.querySelector('button')?.click(); } });
+
+  const kindsEl = h('div.ob-dlg-kinds', { role: 'radiogroup', 'aria-label': 'Che cos\'è' });
+  const drawKinds = () => fill(kindsEl, OB_KINDS.map(([key, label, sub, icon]) => h('button.ob-dlg-kind', { type: 'button', role: 'radio', 'aria-checked': String(k === key), class: k === key ? 'on' : '',
+    on: { click: () => { k = key; drawKinds(); } } }, h('span.ob-dlg-kh', h('span.ob-dlg-ki', ic(icon, 17)), h('b', label), h('i')), h('span.ob-dlg-ks', sub))));
+  const rhythmEl = h('div.ob-dlg-seg', { role: 'radiogroup', 'aria-label': 'Ritmo di contatto' });
+  const preview = h('span');
+  const drawRhythm = () => {
+    fill(rhythmEl, OB_RHYTHM.map(([v, label, sub]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(rhythm === v), class: rhythm === v ? 'on' : '',
+      on: { click: () => { rhythm = v; drawRhythm(); } } }, h('b', label), h('span', sub))));
+    fill(preview, ['Se nessuno lo sente per ', h('b', `${rhythm} giorni`), ' compare nella Dashboard commerciale e nell\'avviso del lunedì.',
+      admin ? ' Lo segni tu dalla direzione: è subito attivo.' : ' Va alla direzione per l\'approvazione.']);
+  };
+  const why = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Due righe: cosa progetta o cosa compra, e perché adesso', 'aria-label': 'Perché ci puntiamo' });
+  const count = h('span.ob-dlg-count', '0 / 600');
+  why.addEventListener('input', () => { count.textContent = `${why.value.length} / 600`; });
+  drawPicked(); drawKinds(); drawRhythm();
+
   const m = cvModal({
-    size: 'sm',
-    title: h('div', h('h2', 'Segna come obiettivo'), subject ? h('div.cv-subh', subject.name) : null),
-    body: h('div.en-form',
-      h('div.cv-fld', h('span', 'Azienda, ente o studio'), picked),
-      h('div.cv-fld', h('span', 'Che cos\'è'), kindChips.el),
-      h('div.cv-fld', h('span', 'Ritmo di contatto'), rhythm.el),
-      h('label.cv-fld', h('span', 'Perché puntiamo su di lui'), why),
-      h('div.cv-row.cv-soft', h('span.cv-ib', ic('clock', 16)), preview)),
-    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
-      h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
-        if (!chosen) return toast('Scegli l\'azienda');
-        await post('/api/crm/obiettivi', { subject_id: chosen.id, kind: k, rhythm_days: Number(rhythm.value), why: why.value.trim() });
-        toast(store.me?.is_admin ? 'Obiettivo attivo' : 'Proposto alla direzione');
-        m.close();
-        done?.();
-      } } }, store.me?.is_admin ? 'Segna come obiettivo' : 'Proponi come obiettivo')],
+    title: h('div.ob-dlg-h', h('span.ob-dlg-hi', ic('target', 22)),
+      h('div', h('h2', 'Segna come ', h('b', 'obiettivo')), h('p', subject ? subject.name : 'Un\'azienda su cui puntare, con un ritmo di contatto.'))),
+    body: h('div.ob-dlg-body',
+      h('div.ob-dlg-f', h('span.ob-dlg-l', 'Azienda, ente o studio'), picked),
+      h('div.ob-dlg-f', h('span.ob-dlg-l', 'Che cos\'è'), kindsEl),
+      h('div.ob-dlg-f', h('span.ob-dlg-l', 'Ogni quanto sentirlo'), rhythmEl),
+      h('label.ob-dlg-f', h('span.ob-dlg-l', 'Perché ci puntiamo', h('em', 'facoltativo')), why, count),
+      h('p.ob-dlg-note', ic('clock', 17), preview)),
+    actions: [h('button.btn.btn-ghost', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), okBtn],
+  });
+  m.box.classList.add('ob-dlg');
+  okBtn.addEventListener('click', async () => {
+    if (!chosen) return toast('Scegli l\'azienda');
+    okBtn.disabled = true;
+    try {
+      await post('/api/crm/obiettivi', { subject_id: chosen.id, kind: k, rhythm_days: Number(rhythm), why: why.value.trim() });
+    } catch (e) { okBtn.disabled = false; throw e; }
+    toast(admin ? 'Obiettivo attivo' : 'Proposto alla direzione');
+    m.close();
+    done?.();
   });
   if (!chosen) setTimeout(() => q.focus(), 50);
 }
