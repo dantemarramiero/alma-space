@@ -15,6 +15,7 @@ import { store } from './store.js';
 import { icon } from './icons.js';
 import { timelineCard, emailsTab, meetingsTab, notesTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
 import { callButton, armCall } from './crm-chiamate.js'; // ALM2-190
+import { buRow, buCell, saveSubjectBu, saveContactBu } from './crm-bu.js'; // ALM2-192: BU colorate
 import { newOpportunity, opportunitiesCard, schedaAgendaRows } from './crm-agenda.js'; // ALM2-164
 import { settingsTab, stepsCard, stepDialog } from './crm-commerciale.js';
 import { dashboardTab } from './crm-dashboard.js'; // ALM2-159: «La mia settimana» diventa «Dashboard commerciale»
@@ -343,7 +344,7 @@ function leadList(rows, state, reload) {
     return h('div.ld-row', { role: 'link', tabIndex: 0, on: { click: e => { if (!e.target.closest('a, button')) open(); }, keydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } } },
       h('div.ld-name', h('span.ld-logo', { style: { background: tint(s) } }, initialsOf(s.short_name || s.name)),
         h('div.cv-grow', h('div.ld-name-t', { 'data-sid': s.id }, h('a', { href: `#/crm/scheda/${s.id}` }, s.name), todoBang(s), s.missing_notes ? bang() : null),
-          h('small', dots([data.meta.kinds[s.kind], s.asa[0] ? asaLabel(s.asa[0]) : null, s.city || (s.created_quick ? 'creata al volo' : null)]) || '—'))),
+          h('small', dots([data.meta.kinds[s.kind], s.city || (s.created_quick ? 'creata al volo' : null)]) || '—'), buCell(s.asa, asaLabel, { max: 1 }))), // ALM2-192
       h('div.ld-c', h('span.ld-stage', { class: STAGE_TONE[s.lead_stage] || '' }, stageLabel(s.lead_stage))),
       h('div.ld-c.ld-val', s.potential_value ? short(Number(s.potential_value)) : '—'),
       h('div.ld-c', warm),
@@ -471,7 +472,7 @@ function closeLeadsDialog(ids, reload) {
       } } }, 'Chiudi i lead')],
   });
 }
-const asaCell = asa => h('div.cv-row', { style: { gap: '4px' } }, asa.slice(0, 2).map(a => pill(asaLabel(a), 'line')), asa.length > 2 ? pill(`+${asa.length - 2}`, '', { title: asa.slice(2).map(asaLabel).join(', ') }) : null);
+const asaCell = asa => buCell(asa, asaLabel) || h('span.cv-muted', '—'); // ALM2-192: colori delle BU
 const ownerCell = s => (s.owner_name ? h('div.cv-row', { style: { gap: '8px' } }, av(s.owner_name, 'bl'), h('div', { style: { minWidth: 0 } }, h('div.cv-small.cv-t5.cv-ell', s.owner_name), s.function_name ? h('div.cv-small.cv-muted.cv-ell', s.function_name) : null)) : h('span.cv-small.cv-muted', '—'));
 
 // Cambio di fase; «Non interessato» chiede motivo e quando riprovare. Restituisce true se cambiata.
@@ -641,7 +642,7 @@ async function roleListTab(box, tab, again) {
         col3 = h('div.ld-c.ld-val', s.contacts ? `${s.contacts} ${s.contacts === 1 ? 'persona' : 'persone'}` : h('span.cv-muted', 'Nessuno'));
       } else {
         const certs = certPills(s.certs, { max: 2 }); // ALM2-135
-        col2 = h('div.ld-c', h('div.ld-tags', s.asa.length ? [h('span.ld-stage', asaLabel(s.asa[0])), s.asa.length > 1 ? h('span.ld-stage', { title: s.asa.slice(1).map(asaLabel).join(', ') }, `+${s.asa.length - 1}`) : null] : h('span.cv-muted', '—')),
+        col2 = h('div.ld-c', h('div.ld-tags', buCell(s.asa, asaLabel) || h('span.cv-muted', '—')), // ALM2-192
           certs ? h('div.ld-certs', certs) : null);
         const warm =h('div.ld-warm', h('i', h('span', { style: { width: '0%' } })), h('small', '…'));
         warmCells.set(s.id, warm);
@@ -650,7 +651,8 @@ async function roleListTab(box, tab, again) {
       return h('div.ld-row', { role: 'link', tabIndex: 0, on: { click: e => { if (!e.target.closest('a, button')) open(); }, keydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } } },
         h('div.ld-name', h('span.ld-logo', { style: { background: tintOf(s.name) } }, initialsOf(s.short_name || s.name)),
           h('div.cv-grow', h('div.ld-name-t', { 'data-sid': s.id }, h('a', { href: `#/crm/scheda/${s.id}`, title: `Apri la scheda di ${s.name}` }, s.name), s.key_account ? h('span.ld-star', { title: 'Key account' }, ic('star', 12)) : null, todoBang(s), s.missing_notes ? bang() : null),
-            h('small', dots([data.meta.kinds[s.kind], s.city, s.status !== 'attivo' && data.meta.status[s.status]]) || '—'))),
+            h('small', dots([data.meta.kinds[s.kind], s.city, s.status !== 'attivo' && data.meta.status[s.status]]) || '—'),
+            sup ? null : h('div.bu-m', buCell(s.asa, asaLabel)))), // ALM2-192: sullo schermo stretto
         col2, col3,
         h('div.ld-c.ld-owner', s.owner_name ? [av(s.owner_name, 'or'), h('span', s.owner_name)] : h('span.cv-muted', '—')),
         h('div.ld-c.ld-next', s.next_step ? [h('span', s.next_step), h('small', { class: late(s.next_step_date) ? 'late' : '' }, s.next_step_date ? (late(s.next_step_date) ? `in ritardo · ${day(s.next_step_date)}` : `entro ${day(s.next_step_date)}`) : '')]
@@ -800,8 +802,7 @@ async function subjectPage(container, id, tabKey) {
       h('div.cv-head-main',
         h('span.cv-mono', { 'aria-hidden': 'true' }, initialsOf(s.short_name || s.name)),
         h('div.cv-grow',
-          h('div.cv-row.cv-wrap', { style: { gap: '8px 10px' } }, h('h1.cv-head-name', s.name), todoBang(s), rolePill(s), s.asa.slice(0, 3).map(a => pill(asaLabel(a), 'line')),
-            s.asa.length > 3 ? pill(`+${s.asa.length - 3}`, '', { title: s.asa.slice(3).map(asaLabel).join(', ') }) : null,
+          h('div.cv-row.cv-wrap', { style: { gap: '8px 10px' } }, h('h1.cv-head-name', s.name), todoBang(s), rolePill(s),
             objectivePill(s, () => refresh()), certPills(s.certs), s.status !== 'attivo' ? pill(data.meta.status[s.status], 'rd') : null),
           h('div.cv-head-meta',
             h('span', s.owner_name ? av(s.owner_name, 'bl') : null, `Owner ${s.owner_name || '—'}${s.function_name ? ` · ${s.function_name}` : ''}`),
@@ -818,6 +819,7 @@ async function subjectPage(container, id, tabKey) {
           h('button.btn.btn-primary', { type: 'button', on: { click: newStep }, 'aria-label': 'Dai un compito' }, ic('plus', 15), h('span.cv-hide-m', 'Dai un compito'), h('span.cv-only-m', 'Compito')),
           menu),
         completenessRing(s)),
+      buRow({ all: data.asa, own: s.asa, save: saveSubjectBu(s.id), min: 1 }), // ALM2-192
       s.roles.includes('lead') ? [h('div.cv-hr'), stageBar(s, () => refresh())] : null,
       h('div.cv-hr'),
       stepsCard(s, () => refresh(), { onNew: newStep, onAll: () => go('compiti') })),
@@ -1612,8 +1614,10 @@ async function contactsTab(box, again) {
         return h('div.ld-row', { role: 'link', tabIndex: 0, class: bad ? 'bad' : '', on: { click: e => { if (!e.target.closest('a, button')) open(); }, keydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } } },
           h('div.ld-name', h('span.ld-logo.round', { style: { background: bad ? 'var(--cv-check)' : tint(name) } }, initialsOf(name)),
             h('div.cv-grow', h('div.ld-name-t', h('a', { href: `#/crm/contatti/${c.id}`, title: `Apri l'anagrafica di ${name}` }, name), c.status === 'non_raggiungibile' ? h('span.ld-stage', 'non raggiungibile') : null),
-              h('small', bad ? 'Dati da sistemare' : (work?.job || 'Ruolo non indicato'), !bad && work ? h('span.ld-co-m', ` · ${work.name}`) : null))),
-          h('div.ld-c.ld-co', work ? h('a', { href: `#/crm/scheda/${work.subject_id}`, title: `Apri la scheda di ${work.name}` }, ic('building', 13), h('span', work.name)) : h('span.cv-muted', 'Senza azienda')),
+              h('small', bad ? 'Dati da sistemare' : (work?.job || 'Ruolo non indicato'), !bad && work ? h('span.ld-co-m', ` · ${work.name}`) : null),
+              h('div.bu-m', buCell(c.asa || [], asaLabel, { inherited: work?.asa || [], from: work?.name })))), // ALM2-192: sullo schermo stretto
+          h('div.ld-c.ld-co', work ? h('a', { href: `#/crm/scheda/${work.subject_id}`, title: `Apri la scheda di ${work.name}` }, ic('building', 13), h('span', work.name)) : h('span.cv-muted', 'Senza azienda'),
+            buCell(c.asa || [], asaLabel, { inherited: work?.asa || [], from: work?.name })), // ALM2-192
           h('div.ld-c', role ? h('span.ld-stage', { class: ROLE_TONE[role] || '' }, data.meta.roles[role] || role) : h('span.cv-muted', '—')),
           h('div.ld-c.ld-next', c.email ? h('span', c.email) : h('span.cv-muted', 'Nessuna email'), h('small', c.mobile || c.phone || 'nessun telefono')),
           h('div.ld-c.ld-owner', c.owner_name ? [av(c.owner_name, 'or'), h('span', c.owner_name)] : h('span.cv-muted', '—')),
@@ -1687,7 +1691,8 @@ async function contactPage(container, id, tabKey) {
         callButton({ people: callPeople, from: personName(c), onSaved: () => go('note') }), // ALM2-190
         h('button.btn.btn-primary', { type: 'button', on: { click: () => go('note') } }, ic('file-text', 15), 'Nuova nota'),
         menu),
-      contactRing(c, primary))),
+      contactRing(c, primary)),
+      buRow({ all: data.asa, own: c.asa || [], inherited: [...new Set(c.links.filter(l => !l.date_to).flatMap(l => l.asa || []))], from: primary?.name || '', save: saveContactBu(c.id) })), // ALM2-192
     cvTabs(tabs, tab, go),
     body));
   if (tab === 'compiti') {

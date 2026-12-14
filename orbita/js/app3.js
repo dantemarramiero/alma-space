@@ -13,7 +13,8 @@ import { fotoButton, siteStories } from './cantieri.js';
 import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
 import { getMic, releaseMic } from './microfono.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
-import { armCall } from './crm-chiamate.js'; // ALM2-190: dopo «Chiama», al rientro «Com'è andata?»
+import { armCall } from './crm-chiamate.js';
+import { buCell, buName } from './crm-bu.js'; // ALM2-192: BU colorate sotto il nome // ALM2-190: dopo «Chiama», al rientro «Com'è andata?»
 
 const ic = (name, size = 20) => icon(name, { size });
 const todayISO = () => toISODate(new Date());
@@ -528,7 +529,8 @@ export async function contactPage(view, id) {
       h('span.a3-ini.xl', { class: r?.[1] || 'gy' }, initialsOf(contactName(c))),
       h('div.a3-who-t', h('h1', contactName(c)),
         link ? h('span.a3-muted', link.job ? `${link.job} · ` : '', h('a', { href: `#/crm/scheda/${link.subject_id}` }, link.name)) : h('span.a3-muted', 'Senza azienda'),
-        r ? h('span.a3-tag', { class: r[1] }, `${r[0]}${c.owner_name ? ` · di ${firstName({ id: c.owner_id, name: c.owner_name })}` : ''}`) : null)),
+        r ? h('span.a3-tag', { class: r[1] }, `${r[0]}${c.owner_name ? ` · di ${firstName({ id: c.owner_id, name: c.owner_name })}` : ''}`) : null,
+        buCell(c.asa || [], buName, { inherited: link?.asa || [], from: link?.name, max: 3 }))),
     h('nav.a3-quick', { 'aria-label': 'Contatta' },
       quick('Chiama', 'phone', 'gr', phone ? { href: `tel:${digits}`, on: { click: () => armCall([{ type: 'c', id: c.id, name: contactName(c) }, ...(link ? [{ type: 's', id: link.subject_id, name: link.name }] : [])]) } } : {}),
       quick('WhatsApp', 'message', 'gr', wa ? { href: wa, target: '_blank', rel: 'noopener' } : {}),

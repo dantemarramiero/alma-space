@@ -648,7 +648,7 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
     if (!contactIds.length) return [];
     const params = [contactIds];
     const see = seeSql(req, 's', params);
-    return (await db.query(`SELECT l.contact_id, l.subject_id, s.name, s.roles, l.job, l.is_primary, l.date_from, l.date_to
+    return (await db.query(`SELECT l.contact_id, l.subject_id, s.name, s.roles, s.asa, l.job, l.is_primary, l.date_from, l.date_to
                               FROM crm_contact_links l JOIN crm_subjects s ON s.id = l.subject_id
                              WHERE l.contact_id = ANY($1::int[]) AND ${see} ORDER BY l.date_to IS NOT NULL, l.is_primary DESC, lower(s.name)`, params)).rows;
   };
@@ -668,7 +668,9 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
     if (req.query.asa) {
       params.push(String(req.query.asa).split(',').filter(Boolean));
       // ALM2-89: per l'area Energy contano anche le persone di Alma Energy ancora senza azienda
-      where.push(`(EXISTS (SELECT 1 FROM crm_contact_links l JOIN crm_subjects s ON s.id = l.subject_id WHERE l.contact_id = c.id AND s.asa && $${params.length}::text[])
+      // ALM2-192: conta anche la BU propria della persona
+      where.push(`(c.asa && $${params.length}::text[]
+                   OR EXISTS (SELECT 1 FROM crm_contact_links l JOIN crm_subjects s ON s.id = l.subject_id WHERE l.contact_id = c.id AND s.asa && $${params.length}::text[])
                    OR ('energy' = ANY($${params.length}::text[]) AND EXISTS (SELECT 1 FROM energy_people p WHERE p.contact_id = c.id)))`);
     }
     if (req.query.owner) {
@@ -676,7 +678,7 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
       where.push(`c.owner_id = $${params.length}`);
     }
     const { rows } = await db.query(
-      `SELECT c.id, c.title, c.first_name, c.last_name, c.email, c.mobile, c.phone, c.status, c.owner_id, u.name AS owner_name
+      `SELECT c.id, c.title, c.first_name, c.last_name, c.email, c.mobile, c.phone, c.status, c.owner_id, c.asa, u.name AS owner_name
          FROM crm_contacts c LEFT JOIN users u ON u.id = c.owner_id
         WHERE ${where.join(' AND ')} ORDER BY lower(c.last_name), lower(c.first_name) LIMIT 10000`, params);
     const links = await linksOf(req, rows.map(r => r.id));
@@ -732,6 +734,8 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
     const id = v.int(req.params.id, 'id', { min: 1 });
     await contactById(req, id);
     const f = contactFields(req.body, { partial: true });
+    // ALM2-192: BU in più che la persona segue, oltre a quelle della sua azienda (anche nessuna)
+    if (req.body?.asa !== undefined) f.asa = Array.isArray(req.body.asa) && !req.body.asa.length ? [] : list(req.body.asa, 'ASA', (await allAsa()).map(a => a.key));
     const links = await cleanLinks(req, req.body.links);
     if (links && !links.length && !req.crm.admin) {
       // senza collegamenti visibili il contatto sparirebbe per chi lo modifica, se non ne ha in altre ASA

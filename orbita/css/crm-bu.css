@@ -1,0 +1,35 @@
+/* ALM2-192 · BU colorate su aziende e persone (canvas GCukKDn65cB6nys18Zjgxs, approvato da Dante il 14/12/2026).
+   Colore della BU dal Radar (--bu), fondo tenue; tratteggiata = arriva dall'azienda. */
+.bu-tag { --bu: #7A7A7A; display: inline-flex; align-items: center; gap: 7px; height: 30px; box-sizing: border-box; padding: 0 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bu) 12%, #fff); color: color-mix(in srgb, var(--bu) 78%, #000); font-size: 13px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+.bu-tag i { width: 8px; height: 8px; border-radius: 50%; background: var(--bu); flex: none; }
+.bu-tag.inh { background: var(--card, #fff); border: 1px dashed var(--bu); }
+.bu-tag.sm { height: 22px; padding: 0 9px; gap: 6px; font-size: 12px; }
+.bu-tag.sm i { width: 7px; height: 7px; }
+.bu-tags { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.bu-more { padding: 1px 8px; border-radius: 999px; background: var(--bg); color: var(--mid); font-size: 12px; }
+
+.bu-row { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.bu-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bu-label { font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--mid); margin-right: 4px; }
+.bu-from, .bu-none { font-size: 12.5px; color: var(--mid); }
+.bu-sep { width: 1px; height: 20px; background: var(--rule); margin: 0 2px; }
+.bu-add { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px dashed var(--rule-strong); background: var(--card); color: var(--mid); font: inherit; font-size: 13px; cursor: pointer; }
+.bu-add:hover { border-color: var(--orange); color: var(--ink); }
+.bu-pick { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--bg); border: 1px solid var(--rule); }
+.bu-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink); }
+.bu-done { border: 0; background: none; padding: 4px 2px; color: var(--orange-dark); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.bu-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bu-chip { --bu: #7A7A7A; display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rule);
+  background: var(--card); color: var(--mid); font: inherit; font-size: 13px; cursor: pointer; }
+.bu-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--bu); opacity: .55; }
+.bu-chip[aria-pressed="true"] { border-color: var(--bu); background: color-mix(in srgb, var(--bu) 12%, #fff); color: color-mix(in srgb, var(--bu) 78%, #000); font-weight: 500; }
+.bu-chip[aria-pressed="true"] svg { color: var(--bu); }
+.bu-chip:hover { border-color: var(--bu); }
+
+/* nelle liste: sotto il nome dell'azienda nella lista Persone */
+.ld-co .bu-tags { margin-top: 4px; }
+@media (max-width: 760px) { .bu-chip { min-height: 44px; } .bu-add { height: 36px; } }
+.bu-m { display: none; }
+.bu-m:empty { display: none !important; }
+@media (max-width: 1100px) { .bu-m { display: block; margin-top: 5px; } }
