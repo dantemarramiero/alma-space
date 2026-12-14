@@ -316,7 +316,15 @@ export async function crmProjectPage(container, id) {
   const accent = gara ? '#FF8A26' : '#FFB066';
   const tabs = [['panoramica', 'Panoramica'], ['compiti', 'Compiti'], ['relazioni', 'Relazioni'], ['incontri', 'Incontri'], ['calendario', 'Calendario'],
     ['note', 'Note'], ['gantt', 'Gantt'], ['rendiconto', 'Rendiconto'], ['documenti', 'Documenti'], ['email', 'Email'], ['membri', 'Membri']];
-  const canEdit = p => p.my_role && p.my_role !== 'viewer';
+  const canEdit = p => Boolean(p?.my_role && p.my_role !== 'viewer');
+  // ALM2-189: «Passa a un'altra BU» (il server controlla chi può) e «Proponi il piano» solo su richiesta
+  const passaBtn = (p, again) => (canEdit(p) && info.source?.type ? h('button.pv-ghost', { type: 'button', on: { click: async () => (await import('./crm-passa-bu.js')).passaBuDialog({ id, name: p.name }, again) } }, ic('arrow-right-left', 13), 'Passa a un\'altra BU') : null);
+  const planBox = (p, changed) => {
+    if (!canEdit(p) || info.source?.type !== 'signal' || info.tasks_total > 1) return null;
+    const box = h('div');
+    import('./crm-passa-bu.js').then(mod => box.replaceWith(mod.planOffer(id, changed)));
+    return box;
+  };
 
   const reloadAll = reload => async () => { info = await get(`/api/crm/progetti/${id}`); if (deal) deal = (await loadDeal(id)) || deal; reload(); };
   const hero = args => (deal ? heroDeal(args) : heroBase(args));
@@ -332,6 +340,7 @@ export async function crmProjectPage(container, id) {
       h('a.pv-ghost', { href: `/api/crm/progetti/${id}/rendiconto?formato=csv`, download: '' }, ic('download', 13), 'Rendiconto'),
       h('button.pv-ghost', { type: 'button', on: { click: () => shareDialog({ kind: 'projects', id }) } }, ic('share-2', 13), 'Condividi'), // ALM2-87
       canManage ? h('button.pv-ghost', { type: 'button', on: { click: () => editProject(p, again) } }, ic('pencil', 13), 'Modifica') : null,
+      passaBtn(p, again),
       canManage ? h('button.pv-ghost', { type: 'button', on: { click: removeIt } }, ic('trash', 13), 'Elimina') : null, // ALM2-90
       member ? h('button.pv-ghost.pri', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: p.id, assignee_ids: [store.me.id] }, onSaved: again }) } }, ic('plus', 13), 'Nuovo compito') : null];
     return dealHero({ info, deal, p, member, stepper, actions, reload: again, id });
@@ -371,6 +380,7 @@ export async function crmProjectPage(container, id) {
             h('a.pv-ghost', { href: `/api/crm/progetti/${id}/rendiconto?formato=csv`, download: '' }, ic('download', 13), 'Rendiconto'),
             h('button.pv-ghost', { type: 'button', on: { click: () => shareDialog({ kind: 'projects', id }) } }, ic('share-2', 13), 'Condividi'), // ALM2-87
             canManage ? h('button.pv-ghost', { type: 'button', on: { click: () => editProject(p, reload) } }, ic('pencil', 13), 'Modifica') : null,
+            passaBtn(p, reloadAll(reload)),
             canManage ? h('button.pv-ghost', { type: 'button', on: { click: removeIt } }, ic('trash', 13), 'Elimina') : null, // ALM2-90
             member ? h('button.pv-ghost.pri', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: p.id, assignee_ids: [store.me.id] }, onSaved: () => { refreshInfo().then(reload); } }) } }, ic('plus', 13), 'Nuovo compito') : null))),
       stepper,
@@ -388,19 +398,19 @@ export async function crmProjectPage(container, id) {
     const linkBtn = (label, k) => h('button.pv-lnk', { type: 'button', on: { click: () => show(k) } }, label);
     box.append(h('div.pv-over',
       card('calendar', 'Questa settimana', weekStrip(tickets, meetings, p, 0, { compact: true }), linkBtn('Apri il calendario', 'calendario')),
-      card('check', 'Compiti', taskBoard(tickets, p, changed, { max: 3 }), canEdit(p) ? h('button.pv-lnk', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: p.id, assignee_ids: [store.me.id] }, onSaved: changed }) } }, '+ compito') : linkBtn('Tutti', 'compiti')),
+      card('check', 'Compiti', h('div', taskBoard(tickets, p, changed, { max: 3 }), planBox(p, changed)), canEdit(p) ? h('button.pv-lnk', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: p.id, assignee_ids: [store.me.id] }, onSaved: changed }) } }, '+ compito') : linkBtn('Tutti', 'compiti')),
       h('div.pv-over2',
         card('users', 'Incontri', meetingList(meetings.slice().sort((a, b) => String(b.start_at).localeCompare(String(a.start_at))).slice(0, 4), p, () => show('panoramica')), linkBtn('Tutti', 'incontri')),
         card('file-text', 'Note', noteList(notes.slice(0, 3)), linkBtn(canEdit(p) ? '+ nota' : 'Tutte', 'note')))));
   };
 
   const extraTabs = [
-    ['compiti', 'Compiti', async (box, reload) => {
+    ['compiti', 'Compiti', async (box, reload, p) => {
       // dopo una modifica si ridisegna tutta la scheda, così anche i numeri della testata sono aggiornati
       const changed = async () => { await refreshInfo(); reload(); };
       const draw = async () => fill(box, h('div.pv-tabhead', h('div', h('h3', 'Compiti'), h('p', 'Trascina un compito per cambiarne lo stato. Chi viene assegnato riceve l\'avviso.')),
         h('button.btn.btn-primary', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: id, assignee_ids: [store.me.id] }, onSaved: changed }) } }, ic('plus', 15), 'Nuovo compito')),
-        taskBoard(await get(`/api/tickets?project=${id}`), { id }, changed, { drag: true }));
+        planBox(p, changed), taskBoard(await get(`/api/tickets?project=${id}`), { id }, changed, { drag: true }));
       fill(box, loading()); await draw();
     }],
     ['relazioni', 'Relazioni', async box => {

@@ -42,7 +42,9 @@ test('Radar da trattare: per BU, oltre i 7 giorni, il più vecchio, prese in car
   await db.query("UPDATE crm_signals SET created_at = now() - interval '9 days' WHERE id = $1", [b.id]);
   // presa in carico da 10 giorni e senza progetto
   assert.equal((await E('POST', `/api/crm/radar/signals/${c.id}/interessa`, {})).status, 200);
-  await db.query("UPDATE crm_signals SET decided_at = now() - interval '10 days' WHERE id = $1", [c.id]);
+  // dal 14/12 (ALM2-189) «Mi interessa» crea subito il progetto: qui una presa in carico di prima, ancora senza progetto
+  await db.query('DELETE FROM projects WHERE id = (SELECT project_id FROM crm_signals WHERE id = $1)', [c.id]);
+  await db.query("UPDATE crm_signals SET project_id = NULL, decided_at = now() - interval '10 days' WHERE id = $1", [c.id]);
   // scaduta senza decisione: il giro notturno la toglie, si conta a parte
   await signal(F, 'Dogana', { deadline: plus(-2) });
   await D('GET', '/api/crm/radar/board');

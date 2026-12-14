@@ -88,7 +88,7 @@ test('chi conosciamo: forza dagli incontri, chi di noi, punteggio «Rapporto» d
   assert.ok((await E('GET', '/api/crm/relazioni')).body.warm.some(x => x.id === g.body.id));
 });
 
-test('primo passo pronto: Rossi, chiamato da chi lo conosce, email dell\'AI; Interessa e approva → piano accettato', async () => {
+test('primo passo pronto: Rossi, chiamato da chi lo conosce, email dell\'AI; «Mi interessa» → primo passo come compito del progetto (ALM2-189)', async () => {
   const { body: list } = await E('GET', '/api/crm/radar/signals?view=tutti');
   const g = list.signals.find(x => x.subject_id === subjectId);
   const pp = await E('GET', `/api/crm/radar/signals/${g.id}/primo-passo`);
@@ -109,15 +109,14 @@ test('primo passo pronto: Rossi, chiamato da chi lo conosce, email dell\'AI; Int
   const tpl = await E('GET', `/api/crm/radar/signals/${g.id}/primo-passo?fresh=1`);
   assert.equal(tpl.body.move.ai, false);
   assert.match(tpl.body.move.body, /^Gentile ing\. Mario Rossi,/);
-  // Interessa e approva, con l'email ritoccata
-  const i = await E('POST', `/api/crm/radar/signals/${g.id}/interessa`, { approve: true, first_move: { ...tpl.body.move, body: 'Testo mio' } });
-  assert.equal(i.status, 200);
-  assert.equal(i.body.plan.status, 'accettato');
-  const { rows: steps } = await db.query('SELECT title, contact_id, owner_id, channel, draft FROM crm_steps WHERE plan_id = $1 ORDER BY sort', [i.body.plan.id]);
-  assert.equal(steps[0].title, 'Chiama ing. Mario Rossi (RUP)');
-  assert.equal(steps[0].contact_id, contactId);
-  assert.equal(steps[0].channel, 'telefonata');
-  assert.match(steps[0].draft, /Testo mio/);
+  // «Mi interessa» con l'email ritoccata (ALM2-189): il primo passo è l'unico compito del progetto, con la bozza
+  const i = await E('POST', `/api/crm/radar/signals/${g.id}/interessa`, { first_move: { ...tpl.body.move, body: 'Testo mio' } });
+  assert.equal(i.status, 200, JSON.stringify(i.body));
+  const { rows: tks } = await db.query('SELECT title, description FROM tickets WHERE project_id = $1', [i.body.project_id]);
+  assert.equal(tks.length, 1);
+  assert.equal(tks[0].title, 'Chiama ing. Mario Rossi (RUP)');
+  assert.match(tks[0].description, /Testo mio/);
+  assert.ok(contactId);
 });
 
 test('esiti: registra, numeri, vincitore che diventa concorrente, da registrare', async () => {
@@ -144,8 +143,11 @@ test('esiti: registra, numeri, vincitore che diventa concorrente, da registrare'
   // non si cancella l'esito di un altro
   assert.equal((await as(await login('altro@almacis.it'))('DELETE', `/api/crm/esiti/${won.body.id}`)).status, 403);
   assert.equal((await E('PUT', `/api/crm/esiti/${lost.body.id}`, { bidders: 9 })).body.bidders, 9);
-  // piano chiuso come opportunità senza esito → da registrare
-  const { rows: [plan] } = await db.query(`SELECT id FROM crm_plans WHERE subject_id = $1 LIMIT 1`, [subjectId]);
+  // piano chiuso come opportunità senza esito → da registrare (piani vecchi: dal 14/12 i segnali non fanno più piani, ALM2-189)
+  const manual = await E('POST', `/api/crm/subjects/${subjectId}/plans`, { playbook_id: 'cliente' });
+  assert.equal(manual.status, 201);
+  await db.query('UPDATE crm_plans SET signal_id = (SELECT id FROM crm_signals WHERE subject_id = $2 ORDER BY id LIMIT 1) WHERE id = $1', [manual.body.id, subjectId]);
+  const plan = { id: manual.body.id };
   await db.query(`UPDATE crm_plans SET status = 'chiuso', outcome = 'opportunita', closed_at = now() WHERE id = $1`, [plan.id]);
   const todo = await E('GET', '/api/crm/esiti/da-registrare?mine=1');
   assert.ok(todo.body.items.some(x => x.plan_id === plan.id));

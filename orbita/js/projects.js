@@ -363,7 +363,7 @@ export async function projectDetail(container, id, opts = {}) {
     const box = h('div.pj-pane');
     clear(content).append(box);
     const ex = extra.find(([x]) => x === k);
-    if (ex) ex[2](box, reload);
+    if (ex) ex[2](box, reload, p);
     else if (k === 'panoramica') (opts.overview ? opts.overview(box, { p, show, reload }) : overview(box));
     else if (k === 'gantt') {
       if (isMobile()) ganttPhone(box, { project: p.id });

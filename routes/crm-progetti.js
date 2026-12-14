@@ -9,6 +9,7 @@ const { HttpError, v } = require('../lib/http');
 const { loadSettings, managerOf } = require('../lib/crm-commerciale');
 const { relationsFor, pathsOf } = require('../lib/crm-relazioni');
 const { addDays } = require('../lib/workdays');
+const { markSent } = require('../lib/settings');
 const PROC = require('../lib/crm-procedura'); // ALM2-147: numeri della riunione commerciale
 
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -31,12 +32,12 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
   const nameOf = (users, id) => users.find(u => u.id === id)?.name || '';
 
   // ── proposta della sala di lancio ─────────────────────────────────────────────────────────────
-  async function signalProposal(req, id, users, settings) {
+  async function signalProposal(req, id, users, settings, opts = {}) {
     const { rows: [g] } = await db.query(
       `SELECT g.*, s.name AS subject_name, a.label AS bu_label FROM crm_signals g LEFT JOIN crm_subjects s ON s.id = g.subject_id
          LEFT JOIN crm_asa a ON a.key = g.bu WHERE g.id = $1`, [id]);
     if (!g) throw new HttpError(404, 'Opportunità non trovata');
-    if (g.project_id) return { already: g.project_id };
+    if (g.project_id && !opts.ignoreProject) return { already: g.project_id };
     const today = todayRome();
     const me = req.user.id;
     const buManager = managerOf(settings.profiles[g.bu], users)?.id || null;
@@ -184,8 +185,7 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
   });
 
   // ── «Lancia il progetto» ───────────────────────────────────────────────────────────────────────
-  app.post('/api/crm/lancio', async (req, res) => {
-    const b = req.body || {};
+  async function launch(req, b) {
     const users = await people();
     const known = new Set(users.map(u => u.id));
     const signalId = b.signal_id ? v.int(b.signal_id, 'opportunità', { min: 1 }) : null;
@@ -276,7 +276,153 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
     });
     // progetto nato da una email: la conversazione entra nel progetto (ALM2-55)
     if (signalId && posta) result.mail = await posta.afterLaunch(signalId, result.project_id, req.user.id).catch(err => ({ copied: 0, error: err.message }));
-    res.status(201).json(result);
+    return result;
+  }
+  app.post('/api/crm/lancio', async (req, res) => { res.status(201).json(await launch(req, req.body || {})); });
+
+  // ── ALM2-189 (canvas approvato da Dante il 14/12/2026): «Mi interessa» = progetto, nessun altro passo ─────────────
+  // Il progetto nasce con la squadra proposta da Alma, il valore del segnale (probabilità vuota) e un solo compito:
+  // il «primo passo pronto» del Radar. Niente piano automatico: lo propone Alma solo con «Proponi il piano».
+  async function firstTask(pid, { move, fallback, ownerId, userId }) {
+    const verb = { telefonata: 'Chiama', incontro: 'Incontra' }[move?.channel] || 'Scrivi a';
+    const title = move?.contact ? `${verb} ${move.contact}${move.job ? ` (${move.job})` : ''}` : fallback?.title || '';
+    if (!title.trim()) return null;
+    const who = Number(move?.owner_id) || Number(fallback?.owner_id) || ownerId;
+    const due = (/^\d{4}-\d{2}-\d{2}$/.test(String(move?.due_date || '')) ? String(move.due_date) : null) || fallback?.due_date || addDays(todayRome(), 3);
+    const draft = move?.body ? `${move.subject ? `Oggetto: ${move.subject}\n\n` : ''}${move.body}` : '';
+    const desc = `Primo passo dal Radar.${draft ? `\n\nBozza pronta:\n${draft}` : ''}`.slice(0, 5000);
+    const { rows: [{ pos }] } = await db.query('SELECT COALESCE(MAX(position), 0) AS pos FROM tickets');
+    const { rows: [tk] } = await db.query(`INSERT INTO tickets (project_id, title, description, status, due_date, position, created_by)
+                                          VALUES ($1, $2, $3, 'todo', $4, $5, $6) RETURNING id`, [pid, title.replace(/\s+/g, ' ').trim().slice(0, 200), desc, due, Number(pos) + 1, userId]);
+    await db.query('INSERT INTO ticket_assignees (ticket_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [tk.id, who]);
+    if (who !== ownerId) await db.query('INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [pid, who, userId]);
+    return { id: tk.id, assignee_id: who };
+  }
+  async function launchFromSignal(req, signalId, { move = null } = {}) {
+    const [users, settings] = await Promise.all([people(), loadSettings(db)]);
+    const r = await signalProposal(req, signalId, users, settings);
+    if (r.already) return { project_id: r.already, already: true };
+    const ownerId = req.user.id;
+    const memberIds = r.team.filter(t => t.on && t.user_id !== ownerId).map(t => t.user_id);
+    const out = await launch(req, { signal_id: signalId, owner_id: ownerId, member_ids: memberIds, phases: [], name: r.name, goal: { ...r.goal, probability: 0 } });
+    const task = await firstTask(out.project_id, { move, fallback: r.phases?.[0]?.tasks?.[0] || null, ownerId, userId: req.user.id });
+    await db.query(`INSERT INTO notes (project_id, kind, title, body, author_id) VALUES ($1, 'decisione', '', $2, $3)`,
+      [out.project_id, `Ha detto «Mi interessa» nel Radar: progetto creato${task ? ', con il primo passo come compito' : ''}.`, req.user.id]);
+    if (task && notifier && task.assignee_id !== req.user.id) {
+      await notifier.notify({ userIds: [task.assignee_id], actorId: req.user.id, kind: 'crm', body: `ti ha dato il primo passo di «${String(r.name).slice(0, 140)}»`, link: `/crm/progetto/${out.project_id}` }).catch(() => {});
+    }
+    return { ...out, first_task_id: task?.id || null };
+  }
+  // una volta sola (ALM2-189): i segnali già in «Interessa» senza progetto diventano progetti, responsabile chi aveva deciso
+  async function convertOld() {
+    if (!(await markSent(db, 'alm2-189:interessa-in-progetti'))) return { skipped: true };
+    const { rows } = await db.query(`SELECT g.id, g.decided_by, g.bu, g.first_move FROM crm_signals g
+      WHERE g.status = 'interessa' AND g.project_id IS NULL AND NOT g.to_gare ORDER BY g.id`);
+    const [users, settings] = await Promise.all([people(), loadSettings(db)]);
+    const out = { converted: 0, failed: [] };
+    for (const g of rows) {
+      const ownerId = users.some(u => u.id === g.decided_by) ? g.decided_by : managerOf(settings.profiles[g.bu], users)?.id;
+      if (!ownerId) { out.failed.push({ id: g.id, error: 'nessun responsabile' }); continue; }
+      try { await launchFromSignal({ user: { id: ownerId } }, g.id, { move: g.first_move || null }); out.converted++; } catch (err) { out.failed.push({ id: g.id, error: err.message }); }
+    }
+    if (rows.length) console.log(`[crm] ALM2-189: ${out.converted} segnali in «Interessa» diventati progetti${out.failed.length ? `, ${out.failed.length} no` : ''}`);
+    return out;
+  }
+  app.locals.crmLaunch = { fromSignal: launchFromSignal, convertOld };
+  if (!process.env.NODE_TEST_CONTEXT) setTimeout(() => convertOld().catch(err => console.warn('[crm] ALM2-189 conversione', err.message)), 15000).unref?.();
+
+  // «Proponi il piano» (ALM2-189): solo su richiesta. Alma propone fasi e compiti dal segnale; diventano compiti quelli scelti.
+  async function projectSignal(id) {
+    const { rows: [g] } = await db.query('SELECT id FROM crm_signals WHERE project_id = $1 ORDER BY id LIMIT 1', [id]);
+    if (!g) throw new HttpError(400, 'Il piano si propone solo per i progetti nati dal Radar');
+    return g.id;
+  }
+  app.get('/api/crm/progetti/:id/piano-proposto', async (req, res) => {
+    const id = v.int(req.params.id, 'progetto', { min: 1 });
+    await crmProject(req, id);
+    const [users, settings] = await Promise.all([people(), loadSettings(db)]);
+    const r = await signalProposal(req, await projectSignal(id), users, settings, { ignoreProject: true });
+    // i compiti che il progetto ha già (es. il primo passo) non si ripropongono
+    const { rows: have } = await db.query('SELECT lower(title) AS t FROM tickets WHERE project_id = $1', [id]);
+    const had = new Set(have.map(x => x.t));
+    const phases = (r.phases || []).map(ph => ({ ...ph, tasks: ph.tasks.filter(t => !had.has(String(t.title).toLowerCase())) })).filter(ph => ph.tasks.length);
+    res.json({ phases, users: users.filter(u => u.active !== false).map(u => ({ id: u.id, name: u.name })) });
+  });
+  app.post('/api/crm/progetti/:id/piano', async (req, res) => {
+    const id = v.int(req.params.id, 'progetto', { min: 1 });
+    await crmProject(req, id);
+    const { rows: [p] } = await db.query('SELECT owner_id FROM projects WHERE id = $1', [id]);
+    const { rows: [m] } = await db.query('SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2', [id, req.user.id]);
+    if (!req.crm?.admin && p.owner_id !== req.user.id && !m) throw new HttpError(403, 'Il piano lo aggiunge chi lavora al progetto');
+    const users = await people();
+    const known = new Set(users.map(u => u.id));
+    const phases = (Array.isArray(req.body?.phases) ? req.body.phases : []).slice(0, 8);
+    let n = 0;
+    await db.tx(async q => {
+      for (const [pi, ph] of phases.entries()) {
+        for (const t of (Array.isArray(ph?.tasks) ? ph.tasks : []).slice(0, 30)) {
+          const title = String(t?.title || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+          if (!title) continue;
+          const who = known.has(Number(t.owner_id)) ? Number(t.owner_id) : p.owner_id;
+          const due = /^\d{4}-\d{2}-\d{2}$/.test(String(t.due_date || '')) ? String(t.due_date) : null;
+          const { rows: [{ pos }] } = await q.query('SELECT COALESCE(MAX(position), 0) AS pos FROM tickets');
+          const { rows: [tk] } = await q.query(`INSERT INTO tickets (project_id, title, description, status, due_date, position, created_by, crm_phase)
+            VALUES ($1, $2, $3, 'todo', $4, $5, $6, $7) RETURNING id`, [id, title, String(ph.title || '').slice(0, 120) ? `Fase: ${String(ph.title).slice(0, 120)}` : '', due, Number(pos) + 1, req.user.id, pi]);
+          await q.query('INSERT INTO ticket_assignees (ticket_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [tk.id, who]);
+          if (who !== p.owner_id) await q.query('INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, who, req.user.id]);
+          n++;
+        }
+      }
+      if (!n) throw new HttpError(400, 'Scegli almeno un compito');
+    });
+    res.status(201).json({ created: n });
+  });
+
+  // «Passa a un'altra BU» (ALM2-189, tavola D): stesso progetto, cambiano BU e responsabile; chi lo seguiva resta in squadra
+  app.get('/api/crm/progetti/:id/bu', async (req, res) => {
+    const id = v.int(req.params.id, 'progetto', { min: 1 });
+    await crmProject(req, id);
+    const [settings, users, { rows: asa }] = await Promise.all([loadSettings(db), people(), db.query('SELECT key, label FROM crm_asa ORDER BY sort, label')]);
+    const { rows: [p] } = await db.query(`SELECT p.owner_id, ${PROJECT_BU} AS bu FROM projects p WHERE p.id = $1`, [id]);
+    res.json({ bu: p.bu, owner_id: p.owner_id, owner_name: nameOf(users, p.owner_id),
+      can_move: p.owner_id === req.user.id || await canDecide(req, p.bu, settings, users),
+      options: asa.filter(a => settings.profiles[a.key]).map(a => { const m = managerOf(settings.profiles[a.key], users); return { key: a.key, label: a.label, manager_id: m?.id || null, manager_name: m?.name || '' }; }),
+      users: users.filter(u => u.active !== false).map(u => ({ id: u.id, name: u.name })) });
+  });
+  app.post('/api/crm/progetti/:id/bu', async (req, res) => {
+    const id = v.int(req.params.id, 'progetto', { min: 1 });
+    await crmProject(req, id);
+    const b = req.body || {};
+    const [settings, users] = await Promise.all([loadSettings(db), people()]);
+    const { rows: [p] } = await db.query(`SELECT p.name, p.owner_id, ${PROJECT_BU} AS bu FROM projects p WHERE p.id = $1`, [id]);
+    if (p.owner_id !== req.user.id && !(await canDecide(req, p.bu, settings, users))) throw new HttpError(403, 'La sposta il responsabile del progetto, quello della BU o la direzione');
+    const bu = String(b.bu || '');
+    const { rows: [asa] } = await db.query('SELECT key, label FROM crm_asa WHERE key = $1', [bu]);
+    if (!asa) throw new HttpError(400, 'Scegli la BU');
+    if (bu === p.bu) throw new HttpError(409, 'Il progetto è già di questa BU');
+    const known = new Set(users.map(u => u.id));
+    const ownerId = known.has(Number(b.owner_id)) ? Number(b.owner_id) : managerOf(settings.profiles[bu], users)?.id || p.owner_id;
+    const keepOld = b.keep_old !== false;
+    const note = String(b.note || '').trim().slice(0, 1000);
+    const { rows: [from] } = await db.query('SELECT label FROM crm_asa WHERE key = $1', [p.bu || '']);
+    const fromLabel = from?.label || p.bu || 'nessuna BU';
+    await db.tx(async q => {
+      await q.query('UPDATE crm_signals SET bu = $2 WHERE project_id = $1', [id, bu]);
+      await q.query('UPDATE crm_initiatives SET asa = $2 WHERE project_id = $1', [id, bu]);
+      await q.query('UPDATE projects SET owner_id = $2, updated_at = now() WHERE id = $1', [id, ownerId]);
+      await q.query('DELETE FROM project_members WHERE project_id = $1 AND user_id = $2', [id, ownerId]); // il responsabile non è anche membro
+      if (p.owner_id !== ownerId && keepOld) await q.query('INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, p.owner_id, req.user.id]);
+      // le aziende collegate aggiungono la BU nuova tra le loro (le altre restano)
+      await q.query(`UPDATE crm_subjects s SET asa = array_append(s.asa, $2) FROM crm_project_links l
+                      WHERE l.project_id = $1 AND l.subject_id = s.id AND NOT ($2 = ANY(s.asa))`, [id, bu]);
+      const who = users.find(u => u.id === req.user.id)?.name || '';
+      await q.query(`INSERT INTO notes (project_id, kind, title, body, author_id) VALUES ($1, 'decisione', $2, $3, $4)`,
+        [id, `Passato da ${fromLabel} a ${asa.label}`, `Passato da ${fromLabel} a ${asa.label}${who ? ` da ${who}` : ''}. Responsabile: ${nameOf(users, ownerId)}.${note ? `\nPerché: ${note}` : ''}`, req.user.id]);
+    });
+    if (notifier && ownerId !== req.user.id) {
+      await notifier.notify({ userIds: [ownerId], actorId: req.user.id, kind: 'crm', body: `ti ha passato «${String(p.name).slice(0, 140)}» (da ${fromLabel} a ${asa.label})`, link: `/crm/progetto/${id}` }).catch(() => {});
+    }
+    res.json({ ok: true, bu, bu_label: asa.label, owner_id: ownerId });
   });
 
   // ── dati di un progetto del CRM (testata della scheda, carte di «I miei progetti», rendiconto) ─────────

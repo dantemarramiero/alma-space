@@ -53,12 +53,13 @@ export function discardDialog(sig, reasons, onDone) {
       } } }, 'Scarta')],
   });
 }
-export async function interessa(sig, onDone, { move = null, approve = false } = {}) {
-  const out = await post(`/api/crm/radar/signals/${sig.id}/interessa`, { ...(move ? { first_move: move } : {}), approve });
+// «Mi interessa» (ALM2-189, canvas approvato da Dante il 14/12/2026): il progetto nasce subito, con il primo passo come
+// unico compito; si apre la scheda del progetto. Niente piano: lo propone Alma solo con «Proponi il piano» nel progetto.
+export async function interessa(sig, onDone, { move = null } = {}) {
+  const out = await post(`/api/crm/radar/signals/${sig.id}/interessa`, move ? { first_move: move } : {});
   onDone?.();
-  if (approve) { toast('Piano partito: il primo passo è nei tuoi prossimi passi'); return; }
-  toast('Interessa: ecco il piano d\'azione proposto');
-  openPlan(out.plan.id, onDone);
+  toast(`Progetto creato${sig.subject_id ? '' : ` · ${sig.entity || 'l\'ente'} è entrato nel CRM`}${out.first_task_id ? ' · il primo passo è il primo compito' : ''}`);
+  if (out.project_id) location.hash = `#/crm/progetto/${out.project_id}`;
 }
 // Il segnale nel riquadro a destra: punteggio grande, titolo, fonte; tre fatti; il punteggio spiegato; chi conosciamo.
 // Le frecce passano al segnale prima e dopo dell'elenco da cui si è aperto.
@@ -122,18 +123,18 @@ export async function openSignal(id, onDone, data, list = [], opts = {}) {
       garaProgettisti(g.id), // chi l'ha progettata (ALM2-70)
       known,
       (() => { const wrap = h('div', { style: { display: 'grid', gap: '14px' } }); const lb = () => linksBox({ signal: g.id }, { title: 'Collegati a questa opportunità' }); let cur = lb(); wrap.append(touchBox({ signal: g.id }, { onChange: () => { const n = lb(); cur.replaceWith(n); cur = n; } }), cur); return wrap; })(),
-      decided ? h('div.cv-soft.cv-small', `Deciso: ${({ interessa: 'Interessa', scartato: `scartato (${g.discard_reason})`, boss: 'portato su BOSS', gara_scartata: `gara scartata (${g.discard_reason})` })[g.status]} · ${dots([g.decided_by_name, day(g.decided_at)])}`) : null),
+      decided ? h('div.cv-soft.cv-small', `Deciso: ${({ interessa: 'Mi interessa', scartato: `scartato (${g.discard_reason})`, boss: 'portato su BOSS', gara_scartata: `gara scartata (${g.discard_reason})` })[g.status]} · ${dots([g.decided_by_name, day(g.decided_at)])}`) : null),
     left: decided ? [] : pendingAsk && !g.can_decide ? [] : g.to_gare ? [h('button.btn', { type: 'button', on: { click: () => discardDialog(g, g.discardReasons, done) } }, ic('x', 15), 'Scarta')]
       : [h('button.btn', { type: 'button', on: { click: () => discardDialog(g, g.discardReasons, done) } }, ic('x', 15), 'Scarta'), buSel],
     actions: decided ? [['interessa', 'boss'].includes(g.status) ? h('button.btn', { type: 'button', on: { click: () => { m.close(); registraEsito({ signal_id: g.id }, onDone); } } }, ic('trophy', 15), 'Registra esito') : null,
       g.project_id ? h('a.btn', { href: `#/crm/progetto/${g.project_id}`, on: { click: () => m.close() } }, ic('folder', 15), 'Apri il progetto')
-        : g.status === 'interessa' ? h('a.btn.btn-primary', { href: `#/crm/lancio/s/${g.id}`, on: { click: () => m.close() } }, ic('rocket', 15), 'Porta avanti') : null,
+        : g.status === 'interessa' ? h('a.btn.btn-primary', { href: `#/crm/lancio/s/${g.id}`, on: { click: () => m.close() } }, ic('folder', 15), 'Crea il progetto') : null,
       h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Chiudi')]
       : pendingAsk && !g.can_decide ? [h('button.btn', { type: 'button', on: { click: () => decide(g, 'scarta', reopen) } }, 'Scartala'),
         h('button.btn.btn-primary', { type: 'button', on: { click: () => decide(g, 'tieni', reopen) } }, ic('check', 15), 'Tienila')]
       : g.to_gare ? [h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await post(`/api/crm/radar/signals/${g.id}/gare`, { action: 'boss' }); toast('Da portare su BOSS'); done(); } } }, 'Porta su BOSS')]
-        : [h('button.btn', { type: 'button', on: { click: () => { const move = fm?.value(); m.close(); interessa(g, onDone, { move }); } } }, fm?.el ? 'Solo interessa' : [ic('check', 15), 'Interessa']),
-          h('button.btn.btn-primary', { type: 'button', 'data-approve': '', hidden: true, on: { click: () => { const move = fm?.value(); m.close(); interessa(g, onDone, { move, approve: true }); } } }, ic('check', 15), 'Interessa e approva')],
+        : [h('span.cv-small.cv-muted.rk-mi-hint', '«Mi interessa» = progetto, subito'),
+          h('button.btn.btn-primary', { type: 'button', on: { click: () => { const move = fm?.value(); m.close(); interessa(g, onDone, { move }); } } }, ic('check', 15), 'Mi interessa')],
   });
   // dal messaggio Teams o dall'email: la scelta è già fatta, un passo solo (tavola S3)
   if (pendingAsk && ['tieni', 'scarta'].includes(opts.decide)) setTimeout(() => decide(g, opts.decide, reopen), 150);
@@ -146,12 +147,8 @@ export async function openSignal(id, onDone, data, list = [], opts = {}) {
     if (!pp) { fill(known); return; }
     fm = !decided && pp.move ? firstMoveBox(pp.move, { onRewrite: () => { fill(known, h('div.loading', h('span.spinner'))); drawKnown(true); } }) : null;
     fill(known, probabilityBox(pp.probability), pathsBox(pp.paths, { entity: g.entity }),
-      !g.subject_id && !pp.paths.length ? h('p.cv-small.cv-muted', { style: { margin: '-10px 0 0' } }, `«${g.entity || 'Questo ente'}» non è ancora nel CRM: con «Interessa» diventa un lead.`) : null,
+      !g.subject_id && !pp.paths.length ? h('p.cv-small.cv-muted', { style: { margin: '-10px 0 0' } }, `«${g.entity || 'Questo ente'}» non è ancora nel CRM: con «Mi interessa» diventa un lead.`) : null,
       fm?.el || null);
-    const approve = m.box.querySelector('[data-approve]');
-    if (approve) approve.hidden = !fm?.el;
-    const only = approve?.previousElementSibling;
-    if (only) fill(only, ...(fm?.el ? ['Solo interessa'] : [ic('check', 15), 'Interessa']));
   };
   drawKnown(false);
 }
@@ -236,7 +233,7 @@ export function signalRow(sig, { highlight = 70, reasons, onChange, data, list =
         weak ? [h('i', '·'), weak] : bu ? [h('i', '·'), pill(bu, 'line')] : null, dateFlag(sig), sig.asks_total ? [h('i', '·'), asksPill(sig)] : null)),
     sig.status === 'nuovo' && !sig.to_gare ? h('div.cv-acts',
       h('button.btn.btn-sm.btn-ghost', { type: 'button', on: { click: () => discardDialog({ ...sig, to_gare: false }, reasons, onChange) } }, 'Scarta'),
-      h('button.btn.btn-sm', { type: 'button', on: { click: () => interessa(sig, onChange) } }, ic('check', 14), weak ? 'Interessa lo stesso' : 'Interessa')) : null);
+      h('button.btn.btn-sm', { type: 'button', on: { click: () => interessa(sig, onChange) } }, ic('check', 14), weak ? 'Mi interessa lo stesso' : 'Mi interessa')) : null);
 }
 
 // Segnala un'opportunità: rifatta con screenshot, allegati e «Chi deve decidere» (ALM2-94) in radar-segnala.js
@@ -391,7 +388,7 @@ export async function plansTab(box, s, refresh) {
           h('div.cv-small.cv-muted', p.status === 'proposto' ? `${p.steps.length} passi proposti${p.playbook_id ? ` dal playbook «${p.playbook_id}»` : ''}`
             : p.status === 'accettato' ? dots([`${done} di ${p.live.length} passi`, next && `prossimo: «${next.title}» entro ${day(next.due_date)}`]) : dots([OUTCOMES[p.outcome], p.outcome_note])),
           h('div', h('button.btn.btn-sm', { type: 'button', on: { click: () => openPlan(p.id, refresh) } }, p.status === 'proposto' ? 'Rivedi e accetta' : 'Apri il piano')));
-      }) : h('section.cv-card', emptyState('list', 'Nessun piano. Nasce da «Interessa» su un segnale del radar, oppure da un playbook qui sopra.'))),
+      }) : h('section.cv-card', emptyState('list', 'Nessun piano. Si fa da un playbook qui sopra (dal Radar, «Mi interessa» crea direttamente il progetto).'))),
     h('div.cv-stack', card({ title: 'Segnali del radar', count: signals.length },
       signals.length ? signals.map(g => h('div.cv-sig.sm', scoreRing(g.score, { size: 'sm' }),
         h('button.cv-sig-main', { type: 'button', on: { click: () => openSignal(g.id, refresh, null, signals) } }, h('div.cv-sig-t.cv-clamp', g.title),
@@ -491,7 +488,7 @@ export async function belowTab(box, data) {
 
 // «Radar» (canvas v17 del 22/11/2026, rifatto con ALM2-161 il 13/12/2026): in alto le BU come riquadri colorati, poi
 // ricerca, «Filtri» (finestra a destra) e «I miei filtri»; la lavagna a quattro colonne neutre verso la gara.
-// Sul telefono le BU come pillole, le fasi come quattro pulsanti e le carte con «Scarta» / «Porta avanti».
+// Sul telefono le BU come pillole, le fasi come quattro pulsanti e le carte con «Scarta» / «Mi interessa».
 // Da qui anche «Opere finanziate» (OpenCUP, per BU) e «Le fonti del Radar» (nella finestra Filtri).
 const COLS = [['programmata', 'Programmata', 'calendar', '#8A8A8A'], ['finanziata', 'Finanziata', 'coins', '#FF8A26'], ['approvato', 'Progetto approvato', 'check', '#1B7A45'], ['arrivo', 'Gara in arrivo', 'flag', '#E5484D']];
 const AMOUNTS = [['', 'Importo: tutti'], ['100000', 'Importo: da 100 mila €'], ['1000000', 'Importo: da 1 M€'], ['2000000', 'Importo: oltre 2 M€'], ['5000000', 'Importo: da 5 M€']];
@@ -775,6 +772,10 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
   const srcTag = g => { const k = srcOf(g); return h('span.rk-src2', SRC[k]?.[0] || 'A mano'); };
   const buChip = g => (imp && g.sector ? h('span.rk-buc', { style: { '--bu': sectorOf(g.sector)[2] } }, h('i'), sectorOf(g.sector)[1])
     : g.bu ? h('span.rk-buc', { style: { '--bu': buColor(g.bu), '--bu-t': buTint(g.bu) } }, h('i'), g.bu_label || asaName(g.bu)) : h('span.rk-buc.none', 'Senza BU'));
+  // ALM2-189: «Mi interessa» dalla carta crea subito il progetto (il primo passo pronto lo prepara il server)
+  const goEl = (g, cls = 'a.rk-go') => (g.status === 'nuovo' && !g.to_gare
+    ? h(cls.replace(/^a/, 'button'), { type: 'button', on: { click: () => interessa(g, again) } }, cls === 'a.rk-go' ? 'Mi interessa →' : 'Mi interessa')
+    : h(cls, { href: `#/crm/lancio/s/${g.id}` }, cls === 'a.rk-go' ? 'Apri →' : 'Apri'));
   const statusEl = g => {
     const off = g.status === 'scartato' || g.status === 'gara_scartata';
     return g.project_id ? h('a.rk-run', { href: `#/crm/progetto/${g.project_id}`, title: 'Apri il progetto' }, `● in corso${g.project_owner ? ` · ${g.project_owner.split(' ')[0]}` : ''}`)
@@ -791,11 +792,11 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
     h('div.rk-card-top', h('span.rk-ent-ic', { style: { background: g.bu ? buColor(g.bu) : '#8A8A8A' }, 'aria-hidden': 'true' }, entInitials(ent)),
       h('div.rk-card-tt', h('h4', g.title), h('div.rk-ent', ent)), scoreDial(g.score)),
     h('div.rk-meta', { 'data-sid': g.subject_id || '' }, h('b.rk-val', g.amount ? eur(g.amount) : '—'), buChip(g), g.region ? h('span.rk-reg', g.region) : null, h('span.cv-grow'), due(g)),
-    h('div.rk-card-ft', warmEl(g), h('span.cv-grow'), statusEl(g) || h('a.rk-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti →')));
+    h('div.rk-card-ft', warmEl(g), h('span.cv-grow'), statusEl(g) || goEl(g)));
   };
   const steps = (i, cls = '') => h('span.rk-steps', { class: cls, 'aria-hidden': 'true' }, [0, 1, 2, 3].map(j => h('i', { class: j <= i ? 'on' : '' })));
 
-  // ── telefono (tavola D): fasi come quattro pulsanti, poi le carte con «Scarta» e «Porta avanti» ──
+  // ── telefono (tavola D): fasi come quattro pulsanti, poi le carte con «Scarta» e «Mi interessa» ──
   const phoneCard = (g, list) => {
     const i = COLS.findIndex(([k]) => k === g.column);
     const late = isLate(g);
@@ -808,7 +809,7 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
       st2 ? h('div.rk-pc-st', st2)
         : g.status === 'nuovo' ? h('div.rk-pc-act',
           h('button.btn', { type: 'button', on: { click: () => discardDialog(g, r.discardReasons || [], again) } }, 'Scarta'),
-          h('a.btn.rk-pc-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti')) : h('div.rk-pc-act', h('a.btn.rk-pc-go', { href: `#/crm/lancio/s/${g.id}` }, 'Porta avanti')));
+          goEl(g, 'a.btn.rk-pc-go')) : h('div.rk-pc-act', goEl(g, 'a.btn.rk-pc-go')));
   };
   const phases = h('div.rk-phases');
   const drawPhases = () => {

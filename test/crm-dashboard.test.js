@@ -42,6 +42,9 @@ test('Radar: prese, scartate e da decidere del mese per la BU del responsabile; 
   const c = await signal(F, 'Cellino');
   await signal(F, 'Dogana');
   assert.equal((await E('POST', `/api/crm/radar/signals/${a.id}/interessa`, {})).status, 200);
+  // dal 14/12 (ALM2-189) «Mi interessa» crea subito il progetto: qui una presa in carico di prima, ancora senza progetto
+  await db.query('DELETE FROM projects WHERE id = (SELECT project_id FROM crm_signals WHERE id = $1)', [a.id]);
+  await db.query('UPDATE crm_signals SET project_id = NULL WHERE id = $1', [a.id]);
   assert.equal((await E('POST', `/api/crm/radar/signals/${b.id}/scarta`, { reason: 'fuori_zona' })).status, 200);
   await db.query("UPDATE crm_signals SET created_at = now() - interval '9 days' WHERE id = $1", [c.id]);
 
