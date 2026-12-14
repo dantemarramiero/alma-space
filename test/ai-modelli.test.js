@@ -50,3 +50,11 @@ test('l\'estrazione dalla posta chiede prima Luna e ripiega sul modello della Po
   assert.equal(out.ai, true);
   assert.equal(out.fields.title, 'Data center Chieti');
 });
+
+test('Luna con il ragionamento spento (sennò con i tetti bassi la risposta esce vuota), i gpt-4.x senza il parametro', () => {
+  assert.deepEqual(AM.responsesExtra('gpt-6-luna'), { reasoning: { effort: 'none' } });
+  assert.deepEqual(AM.chatExtra('gpt-6-luna'), { reasoning_effort: 'none' });
+  assert.deepEqual(AM.responsesExtra('gpt-4.1-mini'), {});
+  assert.deepEqual(AM.chatExtra('gpt-4.1'), {});
+  assert.equal(require('../lib/assistente-openai').routerParams('ciao', null, 'gpt-6-luna').reasoning_effort, 'none');
+});

@@ -110,7 +110,7 @@ function registerCrmScrivo(app, { db, auth, radarFetch, mailFake }) {
         const once = async model => {
         const r = await fetchImpl()('https://api.openai.com/v1/responses', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, max_output_tokens: 300, text: { format: { type: 'json_object' } }, input: [
+          body: JSON.stringify({ model, max_output_tokens: 300, ...require('../lib/ai-modelli').responsesExtra(model), text: { format: { type: 'json_object' } }, input: [
             { role: 'system', content: 'Leggi la firma in fondo a questa email italiana. Rispondi SOLO con JSON {"title":"Ing., Arch., Geom., Dott., Avv. oppure vuoto","first_name":"","last_name":"","job":"ruolo","mobile":"","phone":"","company":"ragione sociale","city":""}. Lascia vuoto ciò che non c\'è: non inventare.' },
             { role: 'user', content: `Intestazione: ${p?.name || ''} <${email}>\n\n${S.ownPart(text).slice(-2500)}` }] }),
         });

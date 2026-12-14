@@ -115,7 +115,7 @@ function registerCrmBusinessMercato(app, { db, notifier, byId, editable, iid, ad
         const once = async model => {
         const r = await fetchImpl()('https://api.openai.com/v1/responses', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, max_output_tokens: 500, text: { format: { type: 'json_object' } }, input: [
+          body: JSON.stringify({ model, max_output_tokens: 500, ...require('../lib/ai-modelli').responsesExtra(model), text: { format: { type: 'json_object' } }, input: [
             { role: 'system', content: `Sei un esperto di qualificazione SOA per imprese edili italiane. Categorie: ${list}. Rispondi SOLO con JSON {"categorie":[{"code":"OG10","why":"motivo breve"}]}, massimo 5, solo codici dell'elenco.` },
             { role: 'user', content: `Iniziativa: ${text}` }] }),
         });
