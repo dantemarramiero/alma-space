@@ -68,7 +68,9 @@ function undoToast(message, onUndo) {
 // showTicket: nel progetto, le note dei ticket portano il collegamento al ticket; onCount(n): per i contatori.
 // CRM: api/filesApi = indirizzi delle note del CRM, openMeetingFn = apre l'incontro del CRM, origins = filtro
 // «Solo della scheda / Dei contatti / Degli incontri» e la riga «tramite <contatto>» (n.via).
-export function notesPanel(box, { url, showTicket = false, onCount, title = 'Note', api: noteApi = '/api/notes', filesApi = '/api/note-files', openMeetingFn = null, origins = null, crmRefs = false } = {}) {
+// ALM2-190: callPeople() = con chi si apre «Registra chiamata» (le persone e le aziende di questa scheda), callProjects()
+// = i progetti già collegati; here = { type: 's'|'c'|'p', id } della scheda, che non si ripete in «Anche su».
+export function notesPanel(box, { url, showTicket = false, onCount, title = 'Note', api: noteApi = '/api/notes', filesApi = '/api/note-files', openMeetingFn = null, origins = null, crmRefs = false, callPeople = null, callProjects = null, callFrom = '', here = null } = {}) {
   let notes = [], editing = null, adding = false, filter = 'all', origin = 'all';
   const listBox = h('div.nt-list', loading());
   // testata compatta (Dante 20/11: «quanto sono brutte le note»): titolo e numero, cerca e «Nuova nota» sulla stessa riga;
@@ -89,7 +91,13 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
   originSel?.addEventListener('change', () => { origin = originSel.value; originSel.classList.toggle('on', origin !== 'all'); draw(); });
   const originOf = n => (n.cited ? 'cited' : n.meeting_id ? 'meeting' : n.via ? 'via' : 'own');
   const filters = h('div.nt-filters', kinds, originSel ? h('span.nt-grow') : null, originSel);
-  box.append(h('div.nt-head', h('h3', title, count), h('div.nt-tools', h('label.nt-searchbox', icon('search', { size: 14 }), search), newBtn)), filters, listBox);
+  const callBtn = callPeople ? h('button.btn.btn-sm.ch-btn', { type: 'button', on: { click: () => openCall() } }, icon('phone', { size: 14 }), 'Registra chiamata') : null;
+  async function openCall(note = null) {
+    const { callDialog } = await import('./crm-chiamate.js');
+    callDialog(note ? { note, onSaved: () => load() } : { people: callPeople(), projects: callProjects?.() || [], from: callFrom, onSaved: () => load() });
+  }
+  box.append(h('div.nt-head', h('h3', title, count), h('div.nt-tools', h('label.nt-searchbox', icon('search', { size: 14 }), search), callBtn, newBtn)), filters, listBox);
+  window.addEventListener('alma:chiamata', () => { if (box.isConnected) load(); });
 
   async function load() {
     try { notes = await get(url); } catch { return fill(listBox, h('p.muted', 'Note non disponibili.')); }
@@ -119,7 +127,41 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
     fill(listBox, items);
   }
 
+  // ALM2-190: una chiamata ha ora, durata, chi ha chiamato e «Anche su» (le altre schede); si modifica dalla sua finestra
+  function callCard(n) {
+    const author = userById(n.author_id);
+    const mine = canEdit(n);
+    const other = n.via || n.home_name || 'la persona';
+    const who = n.call_direction === 'in' ? `${other} ha chiamato ${author?.name || 'un collega'}` : `${author?.name || 'Un collega'} ha chiamato`;
+    const isHere = (type, id) => here && here.type === type && here.id === id;
+    const also = [
+      (n.contact_id || n.subject_id) && !isHere(n.contact_id ? 'c' : 's', n.contact_id || n.subject_id) && !n.via
+        ? { href: n.contact_id ? `#/crm/contatti/${n.contact_id}` : `#/crm/scheda/${n.subject_id}`, name: n.home_name, cls: '' } : null,
+      ...(n.refs || []).filter(r => !isHere(r.type, r.id)).map(r => ({ href: refHref(r), name: r.name, cls: '' })),
+      ...(n.projects || []).filter(p => !isHere('p', p.id)).map(p => ({ href: `#/projects/${p.id}`, name: p.name, cls: 'proj' })),
+    ].filter(x => x?.name);
+    const id = n.crm_id || n.id;
+    const actions = mine ? h('div.nt-actions',
+      h('button.link-btn', { type: 'button', on: { click: () => openCall({ ...n, id }) } }, 'Modifica'),
+      n.crm_call ? null : h('button.link-btn', { type: 'button', on: { click: () => save(n, { pinned: !n.pinned }) } }, n.pinned ? 'Sgancia' : 'Fissa'),
+      h('button.link-btn.nt-del', { type: 'button', on: { click: () => remove(n) } }, 'Elimina')) : null;
+    return h('article.nt-card.nt-call', { class: n.pinned ? 'pinned' : '' },
+      h('div.nt-top',
+        h('span.nt-kind.k-telefonata', 'Telefonata'),
+        h('span.nt-date', `${fmtDate(n.note_date, { year: true })}${n.call_time ? ` · ${n.call_time}` : ''}`),
+        h('span.nt-call-who', icon(n.call_direction === 'in' ? 'arrow-down-left' : 'arrow-up-right', { size: 13 }), `${who}${n.call_minutes != null ? ` · ${n.call_minutes} min` : ''}`),
+        n.pinned ? h('span.nt-pin', icon('pin', { size: 14, title: 'Fissata in alto' })) : null,
+        actions),
+      h('div.nt-body', linkify(n.body)),
+      n.via ? h('div.nt-via', `tramite ${n.via}`) : null,
+      also.length ? h('div.nt-also', h('span.muted', 'Anche su'), also.map(a => h('a.nt-also-chip', { href: a.href, class: a.cls }, a.name))) : null,
+      n.crm_call ? null : noteFileLinks(n, mine ? load : null, filesApi),
+      h('div.nt-foot', author ? avatar(author, 20) : null, h('span', author?.name || 'Utente rimosso'),
+        n.updated_at ? h('span.muted', ` · modificata il ${fmtDateTime(n.updated_at)}`) : null));
+  }
+
   function card(n) {
+    if (n.call_direction) return callCard(n);
     const author = userById(n.author_id);
     const mine = canEdit(n) && !n.cited; // una nota citata si modifica dalla scheda dove è stata scritta
     const fileIn = h('input', { type: 'file', multiple: true, hidden: true, on: { change: async e => {
@@ -214,11 +256,15 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
   }
 
   async function remove(n) {
-    try { await del(`${noteApi}/${n.id}`); } catch { return; }
+    // una chiamata del CRM mostrata in un progetto si elimina con gli indirizzi del CRM
+    const api = n.crm_call ? '/api/crm/notes' : noteApi;
+    const id = n.crm_id || n.id;
+    try { await del(`${api}/${id}`); } catch { return; }
     notes = notes.filter(x => x.id !== n.id);
     draw();
-    undoToast('Nota eliminata', async () => {
-      const back = await post(`${noteApi}/${n.id}/restore`);
+    undoToast(n.call_direction ? 'Chiamata eliminata' : 'Nota eliminata', async () => {
+      const back = await post(`${api}/${id}/restore`);
+      if (n.crm_call) return load();
       notes.push(back);
       sortNotes();
       draw();

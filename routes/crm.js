@@ -162,7 +162,7 @@ function contactFields(b, { partial }) {
   });
 }
 
-function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync, adminEmails = [], radarFetch, anacFetch, fiereHook = {} }) {
+function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync, adminEmails = [], radarFetch, anacFetch, fiereHook = {}, access }) {
   app.use('/api/crm', (req, _res, next) => {
     crmAccess.canUse(req).then(ok => next(ok ? undefined : new HttpError(403, 'Accesso richiesto')), next);
   });
@@ -754,7 +754,7 @@ function registerCrm(app, { db, auth, gov, notifier, alerts, crmAccess, crmSync,
   });
 
   // ── email, incontri, note e progetti (routes/crm-links.js) ─────────────────────────────────
-  registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectById, contactById, seeSql, contactSeeSql });
+  registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectById, contactById, seeSql, contactSeeSql, access });
   registerCrmImport(app, { db }); // primo caricamento da Zoho (direzione)
   registerCrmWeb(app, { db, subjectById, contactById, subjectFields, allAsa, radarFetch, seeSql, vatConflict }); // «Cerca su internet» nell'anagrafica
   registerCrmCompiti(app, { db, gov, notifier, subjectById, contactById, radarFetch }); // ALM2-71: Condividi e Persone da aggiungere

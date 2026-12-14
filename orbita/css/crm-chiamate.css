@@ -1,0 +1,65 @@
+/* ALM2-190 · chiamate su aziende, persone e progetti (canvas EDW2ETkmHk3npPKPXyXkgg, approvato da Dante il 14/12/2026). */
+.ch-modal { max-width: 788px; }
+.ch-head { display: flex; align-items: center; gap: 14px; }
+.ch-head h2 { margin: 2px 0 0; font-size: 22px; font-weight: var(--ap-fw-regular); color: var(--ink); }
+.ch-head h2 b { font-weight: var(--ap-fw-bold); }
+.ch-head-ic { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); }
+.ch-eyebrow, .ch-label { font-size: 12px; font-weight: var(--ap-fw-medium); letter-spacing: .06em; text-transform: uppercase; color: var(--mid); }
+.ch-eyebrow { font-size: 11px; letter-spacing: .08em; }
+.ch-body { display: flex; flex-direction: column; gap: 16px; }
+.ch-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; }
+.ch-hint { font-size: var(--ap-fs-xs); color: var(--mid); }
+.ch-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ch-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 6px 0 10px; border-radius: var(--radius-pill); background: var(--bg); border: 1px solid var(--rule); color: var(--ink); font-size: var(--ap-fs-sm); }
+.ch-chip.proj { background: var(--orange-soft); border-color: transparent; color: var(--orange-dark); font-weight: var(--ap-fw-medium); }
+.ch-chip-ic { display: inline-flex; color: var(--mid); }
+.ch-x { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: inherit; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+.ch-x:hover { background: var(--card); }
+.ch-add, .ch-proj { min-height: 34px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px dashed var(--rule-strong); background: var(--card); color: var(--mid); font: inherit; font-size: 13px; cursor: pointer; }
+select.ch-proj { width: auto; max-width: 280px; }
+.ch-add:hover, .ch-proj:hover { border-color: var(--orange); }
+.ch-find { max-width: 420px; }
+.ch-found { position: absolute; z-index: 5; top: 100%; left: 0; width: min(420px, 100%); margin-top: 4px; padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--rule); box-shadow: 0 16px 32px -16px rgba(28,24,20,.3); display: flex; flex-direction: column; }
+.ch-found[hidden] { display: none; }
+.ch-found-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
+.ch-found-row:hover, .ch-found-row:focus-visible { background: var(--bg); outline: none; }
+.ch-found-row span { display: flex; flex-direction: column; }
+.ch-found-row small { color: var(--mid); font-size: var(--ap-fs-xs); }
+.ch-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.ch-when { display: flex; gap: 6px; }
+.ch-when .input { min-width: 0; }
+.ch-when .ch-time { width: 104px; flex: none; }
+.ch-seg { display: flex; gap: 4px; }
+.ch-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 1; min-height: 40px; border-radius: 12px; border: 1px solid var(--rule-strong); background: var(--card); color: var(--mid); font: inherit; font-size: 13px; cursor: pointer; }
+.ch-seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.ch-seg .ch-min { flex: 1.4; min-width: 0; text-align: center; }
+.ch-dir { padding: 3px; gap: 3px; border-radius: 12px; background: var(--bg); }
+.ch-dir button { border: 0; min-height: 34px; border-radius: 9px; background: transparent; }
+.ch-dir button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: var(--ap-fw-medium); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.ch-note-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ch-req { color: var(--red); }
+.ch-note { resize: vertical; min-height: 104px; }
+.ch-warn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--red); }
+.ch-warn[hidden] { display: none; }
+.ch-bang { width: 18px; height: 18px; border-radius: 50%; background: var(--red); color: #fff; font-size: 12px; font-weight: var(--ap-fw-bold); display: grid; place-items: center; }
+.ch-step { display: flex; gap: 8px; }
+.ch-step .input:first-child { flex: 1; }
+.ch-step .ch-due { width: 160px; flex: none; }
+.ch-where { font-size: 13px; color: var(--mid); align-self: center; }
+.ch-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* la chiamata nelle Note */
+.nt-call-who { display: inline-flex; align-items: center; gap: 4px; color: var(--mid); font-size: var(--ap-fs-xs); }
+.nt-also { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.nt-also-chip { padding: 2px 10px; border-radius: var(--radius-pill); background: var(--bg); border: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.nt-also-chip.proj { background: var(--orange-soft); border-color: transparent; color: var(--orange-dark); }
+.nt-also-chip:hover { border-color: var(--orange); }
+
+@media (max-width: 760px) {
+  .ch-grid { grid-template-columns: 1fr; }
+  .ch-step { flex-direction: column; }
+  .ch-step .ch-due { width: auto; }
+  .ch-note-head .fb-dictate { min-height: 44px; }
+  .ch-where { display: none; }
+  .ch-when .ch-time { width: 120px; }
+}

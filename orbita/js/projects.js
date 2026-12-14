@@ -372,7 +372,8 @@ export async function projectDetail(container, id, opts = {}) {
     else if (k === 'documenti') projectDocuments(box, p.id, { canManage: canManage(p), onFolderChanged: reload });
     else if (k === 'email') projectEmails(box, p);
     else if (k === 'incontri') projectMeetings(box, p, { onCount: setMeetingsCount });
-    else if (k === 'note') notesPanel(box, { url: `/api/projects/${p.id}/notes`, showTicket: true, onCount: setNotesCount });
+    else if (k === 'note') notesPanel(box, { url: `/api/projects/${p.id}/notes`, showTicket: true, onCount: setNotesCount,
+      callPeople: () => [], callProjects: () => [{ id: p.id, name: p.name }], callFrom: p.name, here: { type: 'p', id: p.id } }); // ALM2-190
     else if (k === 'membri') members(box);
   }
 

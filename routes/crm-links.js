@@ -49,6 +49,9 @@ const VIA = `CASE WHEN L.contact_id IS NOT NULL THEN (SELECT trim(concat_ws(' ',
 
 const NOTE_SELECT = `
   SELECT n.id, n.subject_id, n.contact_id, n.meeting_id, n.kind, n.title, n.body, n.note_date, n.pinned, n.author_id, n.created_at, n.updated_at,
+         n.call_time, n.call_minutes, n.call_direction,
+         COALESCE((SELECT json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY p.name)
+                     FROM crm_note_projects np JOIN projects p ON p.id = np.project_id WHERE np.note_id = n.id), '[]') AS projects,
          m.subject AS meeting_subject, ${ts('m.start_at')} AS meeting_start, m.all_day AS meeting_all_day,
          COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size, 'added_by', f.added_by) ORDER BY f.id)
                      FROM crm_note_files f WHERE f.note_id = n.id), '[]') AS files,
@@ -76,7 +79,7 @@ function readNote(body, { partial, allowEmpty = false }) {
   return Object.fromEntries(Object.entries(out).filter(([, val]) => val !== undefined));
 }
 
-function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectById, contactById, seeSql, contactSeeSql }) {
+function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectById, contactById, seeSql, contactSeeSql, access }) {
   const TARGETS = ['subjects', 'contacts'];
   // la scheda (azienda o contatto) da :target/:id, controllando che si veda
   async function target(req, { write = false } = {}) {
@@ -468,6 +471,7 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
   // ALM2-154: le schede citate con @ nella nota. refs = [{ type: 's'|'c', id }] dal client; senza refs (modifica) restano
   // quelle di prima. Si tiene solo chi ha ancora «@Nome» nel testo, così togliere la citazione la toglie anche dall'altra scheda.
   async function saveRefs(req, noteId, refs, f, before = null) {
+    if (before?.call_direction) return; // ALM2-190: le schede di una chiamata le sceglie la sua finestra, non le @ nel testo
     const text = `${f.title ?? before?.title ?? ''}\n${f.body ?? before?.body ?? ''}`;
     const wanted = Array.isArray(refs) ? refs.slice(0, 30) : (before?.refs || []);
     const keep = [];
@@ -519,6 +523,81 @@ function registerCrmLinks(app, { db, auth, notifier, alerts, crmSync, subjectByI
     await saveRefs(req, n.id, req.body?.refs, f);
     res.status(201).json(await afterSave(req, n.id));
   });
+  // ── chiamate (ALM2-190, canvas EDW2ETkmHk3npPKPXyXkgg) ──────────────────────────────────────
+  // Una chiamata è una nota «telefonata» con ora, durata e chi ha chiamato. Sta sulla prima persona (o sull'azienda, se
+  // non c'è una persona) e da lì ricade sulle aziende dove lavora, come ogni nota; le altre persone e aziende scelte sono
+  // in crm_note_refs, i progetti di Alma Project in crm_note_projects. La nota è obbligatoria.
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const idList = (x, max = 10) => [...new Set((Array.isArray(x) ? x : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, max);
+  async function readCall(req) {
+    const b = req.body || {};
+    const body = v.text(b.body, 'nota', { max: 20000 }) || '';
+    if (!body.trim()) throw new HttpError(400, 'Scrivi com\'è andata: senza nota la chiamata non si salva');
+    const noteDate = v.date(b.date, 'data');
+    if (!noteDate) throw new HttpError(400, 'La data della chiamata è obbligatoria');
+    const time = b.time == null || b.time === '' ? null : String(b.time);
+    if (time && !HHMM.test(time)) throw new HttpError(400, 'Ora della chiamata non valida');
+    const minutes = b.minutes == null || b.minutes === '' ? null : v.int(b.minutes, 'durata', { min: 0, max: 600 });
+    const direction = v.oneOf(b.direction, 'chi ha chiamato', ['out', 'in']) || 'out';
+    const contacts = idList(b.contact_ids), subjects = idList(b.subject_ids), projects = idList(b.project_ids);
+    if (!contacts.length && !subjects.length) throw new HttpError(400, 'Scegli con chi hai parlato: una persona o un\'azienda del CRM');
+    for (const id of contacts) await contactById(req, id);
+    for (const [i, id] of subjects.entries()) await subjectById(req, id, { forWrite: !contacts.length && i === 0 });
+    // basta vedere il progetto (anche in sola lettura) per collegarci una chiamata
+    const asReader = Object.assign(Object.create(req), { method: 'GET' });
+    for (const id of projects) await access.assertProject(asReader, id);
+    const home = contacts.length ? { col: 'contact_id', id: contacts[0] } : { col: 'subject_id', id: subjects[0] };
+    return { body: body.trim(), noteDate, time, minutes, direction, contacts, subjects, projects, home };
+  }
+  async function saveCallLinks(noteId, c) {
+    await db.query('DELETE FROM crm_note_refs WHERE note_id = $1', [noteId]);
+    await db.query('DELETE FROM crm_note_projects WHERE note_id = $1', [noteId]);
+    for (const id of c.contacts) if (!(c.home.col === 'contact_id' && c.home.id === id)) await db.query('INSERT INTO crm_note_refs (note_id, contact_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [noteId, id]);
+    for (const id of c.subjects) if (!(c.home.col === 'subject_id' && c.home.id === id)) await db.query('INSERT INTO crm_note_refs (note_id, subject_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [noteId, id]);
+    for (const id of c.projects) await db.query('INSERT INTO crm_note_projects (note_id, project_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [noteId, id]);
+  }
+  app.post('/api/crm/calls', async (req, res) => {
+    const c = await readCall(req);
+    const { rows: [n] } = await db.query(
+      `INSERT INTO crm_notes (${c.home.col}, kind, title, body, note_date, author_id, call_time, call_minutes, call_direction)
+       VALUES ($1, 'telefonata', '', $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [c.home.id, c.body, c.noteDate, req.user.id, c.time, c.minutes, c.direction]);
+    await saveCallLinks(n.id, c);
+    // prossimo passo facoltativo: un compito per chi registra, sull'azienda (scelta o quella dove lavora la persona)
+    const step = req.body?.step;
+    let stepId = null;
+    if (step && String(step.title || '').trim()) {
+      const title = v.text(step.title, 'prossimo passo', { max: 300 });
+      const due = v.date(step.due_date, 'entro il') || new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+      let subjectId = c.subjects[0] || null;
+      if (!subjectId && c.contacts.length) {
+        const { rows: [l] } = await db.query(
+          `SELECT subject_id FROM crm_contact_links WHERE contact_id = $1 AND (date_to IS NULL OR date_to >= CURRENT_DATE)
+            ORDER BY is_primary DESC, id LIMIT 1`, [c.contacts[0]]);
+        subjectId = l?.subject_id || null;
+      }
+      if (subjectId) {
+        const { rows: [st] } = await db.query(
+          `INSERT INTO crm_steps (subject_id, contact_id, title, channel, due_date, owner_id, created_by)
+           VALUES ($1, $2, $3, 'telefonata', $4, $5, $5) RETURNING id`, [subjectId, c.contacts[0] || null, title, due, req.user.id]);
+        stepId = st.id;
+      }
+    }
+    res.status(201).json({ ...(await afterSave(req, n.id)), step_id: stepId });
+  });
+  app.put('/api/crm/calls/:id', async (req, res) => {
+    const before = await getNote(req, v.int(req.params.id, 'chiamata', { min: 1 }));
+    if (!before.call_direction) throw new HttpError(400, 'Questa nota non è una chiamata');
+    if (!canEditNote(req, before)) throw new HttpError(403, 'La modifica chi l\'ha registrata o la direzione');
+    const c = await readCall(req);
+    await db.query(
+      `UPDATE crm_notes SET subject_id = $2, contact_id = $3, body = $4, note_date = $5, call_time = $6, call_minutes = $7, call_direction = $8,
+              updated_at = now() WHERE id = $1`,
+      [before.id, c.home.col === 'subject_id' ? c.home.id : null, c.home.col === 'contact_id' ? c.home.id : null, c.body, c.noteDate, c.time, c.minutes, c.direction]);
+    await saveCallLinks(before.id, c);
+    res.json(await afterSave(req, before.id, before));
+  });
+
   app.patch('/api/crm/notes/:id', async (req, res) => {
     const n = await getNote(req, v.int(req.params.id, 'nota', { min: 1 }));
     if (!canEditNote(req, n)) throw new HttpError(403, 'La modifica chi l\'ha scritta o la direzione');

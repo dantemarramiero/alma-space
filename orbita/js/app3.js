@@ -13,6 +13,7 @@ import { fotoButton, siteStories } from './cantieri.js';
 import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
 import { getMic, releaseMic } from './microfono.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
+import { armCall } from './crm-chiamate.js'; // ALM2-190: dopo «Chiama», al rientro «Com'è andata?»
 
 const ic = (name, size = 20) => icon(name, { size });
 const todayISO = () => toISODate(new Date());
@@ -498,6 +499,7 @@ export async function contactPage(view, id) {
   const link = c.links?.[0] || null;
   const r = roleOf(link?.roles);
   const reload = () => contactPage(view, id);
+  window.addEventListener('alma:chiamata', () => { if (view.isConnected && location.hash.includes(`/contatti/${id}`)) reload(); }, { once: true });
   const phone = c.mobile || c.phone || '';
   const digits = phone.replace(/[^\d+]/g, '').replace(/^00/, '+');
   const wa = c.mobile ? `https://wa.me/${digits.replace(/^\+/, '').replace(/^(?=3)/, '39')}` : null;
@@ -528,7 +530,7 @@ export async function contactPage(view, id) {
         link ? h('span.a3-muted', link.job ? `${link.job} · ` : '', h('a', { href: `#/crm/scheda/${link.subject_id}` }, link.name)) : h('span.a3-muted', 'Senza azienda'),
         r ? h('span.a3-tag', { class: r[1] }, `${r[0]}${c.owner_name ? ` · di ${firstName({ id: c.owner_id, name: c.owner_name })}` : ''}`) : null)),
     h('nav.a3-quick', { 'aria-label': 'Contatta' },
-      quick('Chiama', 'phone', 'gr', phone ? { href: `tel:${digits}` } : {}),
+      quick('Chiama', 'phone', 'gr', phone ? { href: `tel:${digits}`, on: { click: () => armCall([{ type: 'c', id: c.id, name: contactName(c) }, ...(link ? [{ type: 's', id: link.subject_id, name: link.name }] : [])]) } } : {}),
       quick('WhatsApp', 'message', 'gr', wa ? { href: wa, target: '_blank', rel: 'noopener' } : {}),
       quick('Email', 'mail', 'bl', c.email ? { href: `mailto:${c.email}` } : {}),
       quick('In rubrica', 'user-plus', 'wh', { on: { click: vcard } })),

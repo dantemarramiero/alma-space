@@ -631,7 +631,8 @@ async function workTab(ctx) {
       on: ctx.i.canDecide ? () => gateDialog(ctx.i, g, 'prosegui', ctx.tasks, ctx.refresh) : null }));
     calendarTab(box, proj.id, { extra: gates });
   } else if (tab === 'email') { box.append(mailSuggestions(ctx)); projectEmails(box, proj); }
-  else if (tab === 'note') notesPanel(box, { url: `/api/projects/${proj.id}/notes`, showTicket: true });
+  else if (tab === 'note') notesPanel(box, { url: `/api/projects/${proj.id}/notes`, showTicket: true,
+    callPeople: () => [], callProjects: () => [{ id: proj.id, name: proj.name }], callFrom: proj.name, here: { type: 'p', id: proj.id } }); // ALM2-190
   else if (tab === 'documenti') projectDocuments(box, proj.id, { canManage, onFolderChanged: ctx.refresh });
   else if (tab === 'gantt') ganttView(box, new URLSearchParams({ project: String(proj.id) }), { embedded: true });
 }

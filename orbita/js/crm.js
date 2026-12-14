@@ -14,6 +14,7 @@ import { get, post, patch, del, qs } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
 import { timelineCard, emailsTab, meetingsTab, notesTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
+import { callButton, armCall } from './crm-chiamate.js'; // ALM2-190
 import { newOpportunity, opportunitiesCard, schedaAgendaRows } from './crm-agenda.js'; // ALM2-164
 import { settingsTab, stepsCard, stepDialog } from './crm-commerciale.js';
 import { dashboardTab } from './crm-dashboard.js'; // ALM2-159: «La mia settimana» diventa «Dashboard commerciale»
@@ -807,11 +808,12 @@ async function subjectPage(container, id, tabKey) {
             s.vat ? h('span', `P.IVA ${s.vat}`) : null, place ? h('span', ic('map-pin', 13), place) : null,
             data.meta.kinds[s.kind] ? h('span', data.meta.kinds[s.kind]) : null)),
         h('div.cv-head-acts',
-          phone ? h('a.btn', { href: `tel:${phone}` }, ic('phone', 15), 'Chiama') : h('button.btn', { type: 'button', disabled: true, title: 'Nessun telefono: aggiungilo nei dati o ai contatti' }, ic('phone', 15), 'Chiama'),
+          phone ? h('a.btn', { href: `tel:${phone}`, on: { click: () => armCall([{ type: 's', id: s.id, name: s.name }]) } }, ic('phone', 15), 'Chiama') : h('button.btn', { type: 'button', disabled: true, title: 'Nessun telefono: aggiungilo nei dati o ai contatti' }, ic('phone', 15), 'Chiama'),
           mail ? h('a.btn', { href: `mailto:${mail}` }, ic('mail', 15), 'Email') : h('button.btn', { type: 'button', disabled: true, title: 'Nessuna email' }, ic('mail', 15), 'Email'),
           s.website ? h('a.btn.cv-hide-m', { href: /^https?:/i.test(s.website) ? s.website : `https://${s.website}`, target: '_blank', rel: 'noopener' }, ic('globe', 15), 'Sito') : null,
           h('button.btn.an-websearch', { type: 'button', on: { click: () => webSearchDialog(s, () => refresh()) } }, ic('sparkles', 15), h('span.cv-hide-m', 'Cerca su internet'), h('span.cv-only-m', 'Internet')),
           h('button.btn.cm-share.cv-hide-m', { type: 'button', on: { click: share } }, ic('share-2', 15), 'Condividi'),
+          callButton({ people: [{ type: 's', id: s.id, name: s.name }], from: s.name, onSaved: () => go('note') }), // ALM2-190
           h('button.btn', { type: 'button', on: { click: () => newOpportunity(s, { data, onDone: refresh }) } }, ic('plus', 15), h('span.cv-hide-m', 'Nuova opportunità'), h('span.cv-only-m', 'Opportunità')), // ALM2-164
           h('button.btn.btn-primary', { type: 'button', on: { click: newStep }, 'aria-label': 'Dai un compito' }, ic('plus', 15), h('span.cv-hide-m', 'Dai un compito'), h('span.cv-only-m', 'Compito')),
           menu),
@@ -829,7 +831,7 @@ async function subjectPage(container, id, tabKey) {
   else if (tab === 'contatti') subjectContacts(body, s, () => refresh(), addContact);
   else if (tab === 'email') emailsTab(body, base, { canWrite });
   else if (tab === 'incontri') meetingsTab(body, base, { canWrite, people: invite, label: 'quest\'azienda', name: s.short_name || s.name });
-  else if (tab === 'note') notesTab(body, base, { isSubject: true });
+  else if (tab === 'note') notesTab(body, base, { isSubject: true, call: { people: () => [{ type: 's', id: s.id, name: s.name }], from: s.name, here: { type: 's', id: s.id } } });
   else if (tab === 'progetti') projectsTab(body, base, { canWrite, newName: s.short_name || s.name });
   else if (tab === 'piani') await plansTab(body, s, () => refresh());
   else fill(body, placeholderTab(tab, s));
@@ -1657,6 +1659,8 @@ async function contactPage(container, id, tabKey) {
   const go = k => { history.replaceState(null, '', `#/crm/contatti/${id}/${k}`); refresh(k); };
   const body = h('div.cv-stack');
   const primary = c.links.find(l => l.is_primary && !l.date_to) || c.links.find(l => !l.date_to);
+  // ALM2-190: la chiamata parte con la persona e l'azienda dove lavora (si può togliere)
+  const callPeople = () => [{ type: 'c', id: c.id, name: personName(c) }, ...(primary ? [{ type: 's', id: primary.subject_id, name: primary.name }] : [])];
   const menu = moreMenu([['Condividi con un collega', () => shareDialog({ target: 'contacts', id: c.id, name: personName(c), summary: dots(['Contatto', primary?.job, primary?.name]) })],
     primary ? ['Dai un compito', () => stepDialog({ subjectId: primary.subject_id, subjectName: primary.name, contacts: [c], contactId: c.id, defaultOwner: c.owner_id, onSaved: () => go('compiti') })] : null,
     ['Modifica', () => contactForm({ contact: c, onSaved: () => refresh() })],
@@ -1674,12 +1678,13 @@ async function contactPage(container, id, tabKey) {
         primary ? pill(`anche su ${primary.name}`, 'bl', { title: 'Quello che colleghi qui ricade sull\'azienda dove lavora' }) : null),
       h('div.cv-head-meta', h('span', dots([primary?.job, primary?.name]) || 'Contatto senza azienda'), c.owner_name ? h('span', av(c.owner_name, 'bl'), `Owner ${c.owner_name}`) : null)),
       h('div.cv-head-acts',
-        c.mobile || c.phone ? h('a.btn', { href: `tel:${c.mobile || c.phone}` }, ic('phone', 15), 'Chiama') : null,
+        c.mobile || c.phone ? h('a.btn', { href: `tel:${c.mobile || c.phone}`, on: { click: () => armCall(callPeople()) } }, ic('phone', 15), 'Chiama') : null,
         c.email ? h('a.btn', { href: `mailto:${c.email}` }, ic('mail', 15), 'Email') : null,
         // LinkedIn (Dante 20/11): solo il link al profilo pubblico, scelto dalla persona; il profilo si guarda su LinkedIn
         c.linkedin ? h('a.btn', { href: /^https?:/i.test(c.linkedin) ? c.linkedin : `https://${c.linkedin}`, target: '_blank', rel: 'noopener' }, ic('linkedin', 15), h('span.cv-hide-m', 'Apri su LinkedIn'))
           : h('button.btn.an-websearch', { type: 'button', on: { click: () => linkedinDialog(c, () => refresh()) } }, ic('sparkles', 15), h('span.cv-hide-m', 'Trova su LinkedIn')),
         h('button.btn.cm-share.cv-hide-m', { type: 'button', on: { click: () => shareDialog({ target: 'contacts', id: c.id, name: personName(c), initials: initialsOf(personName(c) || '?'), summary: dots(['Contatto', primary?.job, primary?.name]) }) } }, ic('share-2', 15), 'Condividi'),
+        callButton({ people: callPeople, from: personName(c), onSaved: () => go('note') }), // ALM2-190
         h('button.btn.btn-primary', { type: 'button', on: { click: () => go('note') } }, ic('file-text', 15), 'Nuova nota'),
         menu),
       contactRing(c, primary))),
@@ -1691,7 +1696,7 @@ async function contactPage(container, id, tabKey) {
   }
   if (tab === 'email') return emailsTab(body, base, {});
   if (tab === 'incontri') return meetingsTab(body, base, { people: [{ name: personName(c), email: c.email, preset: true }], label: 'questo contatto', name: personName(c) });
-  if (tab === 'note') return notesTab(body, base, {});
+  if (tab === 'note') return notesTab(body, base, { call: { people: callPeople, from: personName(c), here: { type: 'c', id: c.id } } });
   if (tab === 'progetti') return projectsTab(body, base, { newName: personName(c) });
   fill(body, contactSections(c, primary, refresh), h('div.cv-cols.w420',
     h('div.cv-stack', await timelineCard(base, { onOpenTab: go })),

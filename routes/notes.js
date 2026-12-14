@@ -180,7 +180,21 @@ function registerNotes(app, { db, access, notifier, alerts, gov }) {
         WHERE n.deleted_at IS NULL
           AND (n.project_id = $1 OR (t.project_id = $1 AND ${filter}))
         ${ORDER}`, access.isAdmin(req) ? [id] : [id, req.user.id]);
-    res.json(rows);
+    // ALM2-190: le chiamate del CRM collegate al progetto (si modificano dalla loro finestra, con gli indirizzi del CRM)
+    const { rows: calls } = await db.query(
+      `SELECT 'crm-' || n.id AS id, n.id AS crm_id, true AS crm_call, n.kind, n.title, n.body, n.note_date, false AS pinned, n.author_id,
+              n.created_at, n.updated_at, n.subject_id, n.contact_id, n.call_time, n.call_minutes, n.call_direction, '[]'::json AS files,
+              CASE WHEN n.subject_id IS NOT NULL THEN (SELECT s.name FROM crm_subjects s WHERE s.id = n.subject_id)
+                   ELSE (SELECT trim(concat_ws(' ', c.first_name, c.last_name)) FROM crm_contacts c WHERE c.id = n.contact_id) END AS home_name,
+              COALESCE((SELECT json_agg(json_build_object('type', CASE WHEN r.subject_id IS NOT NULL THEN 's' ELSE 'c' END, 'id', COALESCE(r.subject_id, r.contact_id),
+                                                          'name', COALESCE(rs.name, trim(concat_ws(' ', rc.first_name, rc.last_name)))) ORDER BY r.id)
+                          FROM crm_note_refs r LEFT JOIN crm_subjects rs ON rs.id = r.subject_id LEFT JOIN crm_contacts rc ON rc.id = r.contact_id
+                         WHERE r.note_id = n.id), '[]') AS refs,
+              COALESCE((SELECT json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY p.name)
+                          FROM crm_note_projects x JOIN projects p ON p.id = x.project_id WHERE x.note_id = n.id), '[]') AS projects
+         FROM crm_notes n JOIN crm_note_projects np ON np.note_id = n.id
+        WHERE np.project_id = $1 AND n.deleted_at IS NULL`, [id]);
+    res.json([...rows, ...calls].sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || String(b.note_date).localeCompare(String(a.note_date))));
   });
 
   app.post('/api/projects/:id/notes', async (req, res) => {
