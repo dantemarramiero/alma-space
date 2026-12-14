@@ -70,7 +70,9 @@ function undoToast(message, onUndo) {
 // «Solo della scheda / Dei contatti / Degli incontri» e la riga «tramite <contatto>» (n.via).
 // ALM2-190: callPeople() = con chi si apre «Registra chiamata» (le persone e le aziende di questa scheda), callProjects()
 // = i progetti già collegati; here = { type: 's'|'c'|'p', id } della scheda, che non si ripete in «Anche su».
-export function notesPanel(box, { url, showTicket = false, onCount, title = 'Note', api: noteApi = '/api/notes', filesApi = '/api/note-files', openMeetingFn = null, origins = null, crmRefs = false, callPeople = null, callProjects = null, callFrom = '', here = null } = {}) {
+// ALM2-193: only = 'calls' → tab Chiamate (solo le chiamate, «Registra chiamata» in alto a destra);
+// only = 'notes' → tab Note senza le chiamate, che hanno il loro tab accanto a Incontri.
+export function notesPanel(box, { only = null, url, showTicket = false, onCount, title = 'Note', api: noteApi = '/api/notes', filesApi = '/api/note-files', openMeetingFn = null, origins = null, crmRefs = false, callPeople = null, callProjects = null, callFrom = '', here = null } = {}) {
   let notes = [], editing = null, adding = false, filter = 'all', origin = 'all';
   const listBox = h('div.nt-list', loading());
   // testata compatta (Dante 20/11: «quanto sono brutte le note»): titolo e numero, cerca e «Nuova nota» sulla stessa riga;
@@ -91,16 +93,22 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
   originSel?.addEventListener('change', () => { origin = originSel.value; originSel.classList.toggle('on', origin !== 'all'); draw(); });
   const originOf = n => (n.cited ? 'cited' : n.meeting_id ? 'meeting' : n.via ? 'via' : 'own');
   const filters = h('div.nt-filters', kinds, originSel ? h('span.nt-grow') : null, originSel);
-  const callBtn = callPeople ? h('button.btn.btn-sm.ch-btn', { type: 'button', on: { click: () => openCall() } }, icon('phone', { size: 14 }), 'Registra chiamata') : null;
+  const callsOnly = only === 'calls';
+  const callBtn = callPeople && only !== 'notes' ? h(callsOnly ? 'button.btn.btn-primary.btn-sm' : 'button.btn.btn-sm.ch-btn', { type: 'button', on: { click: () => openCall() } }, icon(callsOnly ? 'plus' : 'phone', { size: 14 }), 'Registra chiamata') : null;
+  const sub = callsOnly ? h('div.nt-sub.muted') : null;
   async function openCall(note = null) {
     const { callDialog } = await import('./crm-chiamate.js');
     callDialog(note ? { note, onSaved: () => load() } : { people: callPeople(), projects: callProjects?.() || [], from: callFrom, onSaved: () => load() });
   }
-  box.append(h('div.nt-head', h('h3', title, count), h('div.nt-tools', h('label.nt-searchbox', icon('search', { size: 14 }), search), callBtn, newBtn)), filters, listBox);
+  if (callsOnly) search.placeholder = 'Cerca nelle chiamate…';
+  box.append(h('div.nt-head', h('div', h('h3', title, count), sub), h('div.nt-tools', h('label.nt-searchbox', icon('search', { size: 14 }), search), callBtn, callsOnly ? null : newBtn)), ...(callsOnly ? [] : [filters]), listBox);
   window.addEventListener('alma:chiamata', () => { if (box.isConnected) load(); });
 
   async function load() {
-    try { notes = await get(url); } catch { return fill(listBox, h('p.muted', 'Note non disponibili.')); }
+    try { notes = await get(url); } catch { return fill(listBox, h('p.muted', callsOnly ? 'Chiamate non disponibili.' : 'Note non disponibili.')); }
+    if (only) notes = notes.filter(n => Boolean(n.call_direction) === callsOnly);
+    const when = n => `${String(n.note_date).slice(0, 10)} ${n.call_time || ''}`;
+    if (callsOnly) notes.sort((a, b) => when(b).localeCompare(when(a))); // dalla più recente
     draw();
   }
 
@@ -108,6 +116,7 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
     count.textContent = notes.length ? String(notes.length) : '';
     onCount?.(notes.length);
     newBtn.hidden = adding;
+    if (sub) sub.textContent = notes.length ? `${notes.length === 1 ? '1 chiamata' : `${notes.length} chiamate`} · l'ultima ${fmtDate(notes[0].note_date)}` : '';
     filters.hidden = !notes.length;
     box.querySelector('.nt-searchbox').hidden = !notes.length;
     drawKinds();
@@ -117,7 +126,12 @@ export function notesPanel(box, { url, showTicket = false, onCount, title = 'Not
     const items = [];
     if (adding) items.push(editor(null));
     for (const n of shown) items.push(editing === n.id ? editor(n) : card(n));
-    if (!items.length) {
+    if (!items.length && callsOnly) {
+      items.push(notes.length ? h('p.muted.nt-none', 'Nessuna chiamata corrisponde.')
+        : h('div.nt-empty', h('span.nt-empty-ic', icon('phone', { size: 20 })), h('strong', 'Ancora nessuna chiamata'),
+          h('span.muted', `Dopo aver telefonato, «Registra chiamata» la mette qui e sulle schede collegate.`),
+          callPeople ? h('button.btn.btn-sm', { type: 'button', on: { click: () => openCall() } }, icon('plus', { size: 14 }), 'Registra chiamata') : null));
+    } else if (!items.length) {
       items.push(notes.length
         ? h('p.muted.nt-none', 'Nessuna nota corrisponde.')
         : h('div.nt-empty', h('span.nt-empty-ic', icon('file-text', { size: 20 })), h('strong', 'Ancora nessuna nota'),

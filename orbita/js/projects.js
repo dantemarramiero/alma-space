@@ -220,6 +220,7 @@ const TABS = [
   ['documenti', 'Documenti'],
   ['email', 'Email'],
   ['incontri', 'Incontri'],
+  ['chiamate', 'Chiamate'], // ALM2-193
   ['note', 'Note'],
   ['membri', 'Membri'],
 ];
@@ -338,12 +339,18 @@ export async function projectDetail(container, id, opts = {}) {
   get(`/api/projects/${p.id}/meetings`, { quiet: true }).then(list => setMeetingsCount(list?.length || 0,
     (list || []).filter(m => String(m.start_at).slice(0, 10) <= today() && !m.note_count).length)).catch(() => {});
   // lo stesso per le note (del progetto e dei suoi ticket); si aggiorna quando se ne aggiungono o tolgono
-  function setNotesCount(n) {
-    const tabBtn = nav.querySelector('[data-k="note"]');
+  // dichiarate come funzioni: show() le usa prima di arrivare qui
+  function setTabCount(k, n) {
+    const tabBtn = nav.querySelector(`[data-k="${k}"]`);
     tabBtn?.querySelector('.pj-count')?.remove();
     if (n) tabBtn?.append(h('span.pj-count', String(n)));
   }
-  get(`/api/projects/${p.id}/notes`, { quiet: true }).then(list => setNotesCount(list?.length || 0)).catch(() => {});
+  function setNotesCount(n) { setTabCount('note', n); }
+  function setCallsCount(n) { setTabCount('chiamate', n); } // ALM2-193: le chiamate hanno il loro tab
+  get(`/api/projects/${p.id}/notes`, { quiet: true }).then(list => {
+    setNotesCount((list || []).filter(n => !n.call_direction).length);
+    setCallsCount((list || []).filter(n => n.call_direction).length);
+  }).catch(() => {});
 
   function counter(k) {
     const n = k === 'ticket' ? open : k === 'membri' ? p.member_count + 1 : null;
@@ -372,7 +379,9 @@ export async function projectDetail(container, id, opts = {}) {
     else if (k === 'documenti') projectDocuments(box, p.id, { canManage: canManage(p), onFolderChanged: reload });
     else if (k === 'email') projectEmails(box, p);
     else if (k === 'incontri') projectMeetings(box, p, { onCount: setMeetingsCount });
-    else if (k === 'note') notesPanel(box, { url: `/api/projects/${p.id}/notes`, showTicket: true, onCount: setNotesCount,
+    else if (k === 'chiamate') notesPanel(box, { only: 'calls', title: 'Chiamate', url: `/api/projects/${p.id}/notes`, onCount: setCallsCount,
+      callPeople: () => [], callProjects: () => [{ id: p.id, name: p.name }], callFrom: p.name, here: { type: 'p', id: p.id } }); // ALM2-193
+    else if (k === 'note') notesPanel(box, { only: 'notes', url: `/api/projects/${p.id}/notes`, showTicket: true, onCount: setNotesCount,
       callPeople: () => [], callProjects: () => [{ id: p.id, name: p.name }], callFrom: p.name, here: { type: 'p', id: p.id } }); // ALM2-190
     else if (k === 'membri') members(box);
   }

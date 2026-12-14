@@ -416,13 +416,16 @@ export async function openCrmMeeting(id, onChange) {
 }
 
 // ── note (come negli A3) ─────────────────────────────────────────────────────
-export function notesTab(box, base, { onCount, isSubject, call = null } = {}) {
+export function notesTab(box, base, { onCount, isSubject, call = null, only = 'notes' } = {}) {
   const wrap = h('section.cv-card.pad.crm-notes-v2');
   fill(box, wrap);
-  notesPanel(wrap, { url: `${base}/notes`, api: '/api/crm/notes', filesApi: '/api/crm/note-files', onCount,
-    openMeetingFn: (mid, reload) => openCrmMeeting(mid, reload), origins: isSubject ? 'Solo dell\'azienda' : null, title: 'Note', crmRefs: true,
+  notesPanel(wrap, { only, url: `${base}/notes`, api: '/api/crm/notes', filesApi: '/api/crm/note-files', onCount,
+    openMeetingFn: (mid, reload) => openCrmMeeting(mid, reload), origins: isSubject && only !== 'calls' ? 'Solo dell\'azienda' : null, title: only === 'calls' ? 'Chiamate' : 'Note', crmRefs: true,
     callPeople: call?.people || null, callFrom: call?.from || '', here: call?.here || null }); // ALM2-190
 }
+
+// ALM2-193: tab Chiamate accanto a Incontri (le chiamate escono dal tab Note)
+export const callsTab = (box, base, opts = {}) => notesTab(box, base, { ...opts, only: 'calls' });
 
 // ── progetti di Alma Project ─────────────────────────────────────────────────
 export function projectsTab(box, base, { canWrite = true, onCount, newName = '' } = {}) {

@@ -314,7 +314,7 @@ export async function crmProjectPage(container, id) {
   const base = `#/crm/progetto/${id}`;
   const gara = info.kind === 'gara';
   const accent = gara ? '#FF8A26' : '#FFB066';
-  const tabs = [['panoramica', 'Panoramica'], ['compiti', 'Compiti'], ['relazioni', 'Relazioni'], ['incontri', 'Incontri'], ['calendario', 'Calendario'],
+  const tabs = [['panoramica', 'Panoramica'], ['compiti', 'Compiti'], ['relazioni', 'Relazioni'], ['incontri', 'Incontri'], ['chiamate', 'Chiamate'], ['calendario', 'Calendario'],
     ['note', 'Note'], ['gantt', 'Gantt'], ['rendiconto', 'Rendiconto'], ['documenti', 'Documenti'], ['email', 'Email'], ['membri', 'Membri']];
   const canEdit = p => Boolean(p?.my_role && p.my_role !== 'viewer');
   // ALM2-189: «Passa a un'altra BU» (il server controlla chi può) e «Proponi il piano» solo su richiesta

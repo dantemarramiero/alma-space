@@ -13,7 +13,7 @@ import { h, fill, modal, confirmDialog, toast, fmtDate, loading, debounce } from
 import { get, post, patch, del, qs } from './api.js';
 import { store } from './store.js';
 import { icon } from './icons.js';
-import { timelineCard, emailsTab, meetingsTab, notesTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
+import { timelineCard, emailsTab, meetingsTab, notesTab, callsTab, projectsTab, openCrmMeeting, bang } from './crm-tabs.js';
 import { callButton, armCall } from './crm-chiamate.js'; // ALM2-190
 import { buRow, buCell, saveSubjectBu, saveContactBu } from './crm-bu.js'; // ALM2-192: BU colorate
 import { newOpportunity, opportunitiesCard, schedaAgendaRows } from './crm-agenda.js'; // ALM2-164
@@ -743,7 +743,7 @@ function exportCsv(rows, name) {
 async function counts(base, { plans = false } = {}) {
   const [e, m, n, p, pl] = await Promise.all([get(`${base}/emails`), get(`${base}/meetings`), get(`${base}/notes`), get(`${base}/projects`),
     plans ? get(`${base}/plans`) : Promise.resolve({ plans: [] })].map(x => x.catch(() => [])));
-  return { email: e.length, incontri: m.length, missing: m.filter(x => x.missing_notes).length, note: n.length, progetti: p.length, piani: pl?.plans?.length || 0 };
+  return { email: e.length, incontri: m.length, missing: m.filter(x => x.missing_notes).length, note: n.filter(x => !x.call_direction).length, chiamate: n.filter(x => x.call_direction).length, progetti: p.length, piani: pl?.plans?.length || 0 };
 }
 // persone attive dell'azienda, una volta sola anche se collegate due volte (design v2: «contatti doppi uniti»)
 const activePeople = s => [...new Map(s.contacts.filter(x => !x.date_to).map(x => [x.id, x])).values()];
@@ -767,7 +767,7 @@ async function subjectPage(container, id, tabKey) {
   markShareOpened('subjects', id);
   const lateSteps = steps.open.some(x => String(x.due_date).slice(0, 10) < new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }));
   const tabs = [['panoramica', 'Panoramica'], ['compiti', 'Compiti', steps.open.length, lateSteps], ['piani', 'Piano d’azione', c.piani], ['contatti', 'Contatti', people.length], ['email', 'Email', c.email], ['incontri', 'Incontri', c.incontri, c.missing],
-    ['note', 'Note', c.note], ['progetti', 'Progetti', c.progetti],
+    ['chiamate', 'Chiamate', c.chiamate], ['note', 'Note', c.note], ['progetti', 'Progetti', c.progetti],
     ...(s.roles.includes('cliente') ? [['opportunita', 'Opportunità e gare'], ['commesse', 'Commesse']] : s.roles.includes('lead') ? [['opportunita', 'Opportunità']] : []),
     ...(s.roles.includes('fornitore') ? [['qualifica', 'Qualifica e documenti'], ['ordini', 'Ordini e subappalti']] : []),
     ...(s.roles.includes('partner') || s.roles.includes('concorrente') ? [['gare', 'Gare insieme e contro']] : [])];
@@ -814,7 +814,7 @@ async function subjectPage(container, id, tabKey) {
           s.website ? h('a.btn.cv-hide-m', { href: /^https?:/i.test(s.website) ? s.website : `https://${s.website}`, target: '_blank', rel: 'noopener' }, ic('globe', 15), 'Sito') : null,
           h('button.btn.an-websearch', { type: 'button', on: { click: () => webSearchDialog(s, () => refresh()) } }, ic('sparkles', 15), h('span.cv-hide-m', 'Cerca su internet'), h('span.cv-only-m', 'Internet')),
           h('button.btn.cm-share.cv-hide-m', { type: 'button', on: { click: share } }, ic('share-2', 15), 'Condividi'),
-          callButton({ people: [{ type: 's', id: s.id, name: s.name }], from: s.name, onSaved: () => go('note') }), // ALM2-190
+          callButton({ people: [{ type: 's', id: s.id, name: s.name }], from: s.name, onSaved: () => go('chiamate') }), // ALM2-190/193
           h('button.btn', { type: 'button', on: { click: () => newOpportunity(s, { data, onDone: refresh }) } }, ic('plus', 15), h('span.cv-hide-m', 'Nuova opportunità'), h('span.cv-only-m', 'Opportunità')), // ALM2-164
           h('button.btn.btn-primary', { type: 'button', on: { click: newStep }, 'aria-label': 'Dai un compito' }, ic('plus', 15), h('span.cv-hide-m', 'Dai un compito'), h('span.cv-only-m', 'Compito')),
           menu),
@@ -833,6 +833,7 @@ async function subjectPage(container, id, tabKey) {
   else if (tab === 'contatti') subjectContacts(body, s, () => refresh(), addContact);
   else if (tab === 'email') emailsTab(body, base, { canWrite });
   else if (tab === 'incontri') meetingsTab(body, base, { canWrite, people: invite, label: 'quest\'azienda', name: s.short_name || s.name });
+  else if (tab === 'chiamate') callsTab(body, base, { isSubject: true, call: { people: () => [{ type: 's', id: s.id, name: s.name }], from: s.name, here: { type: 's', id: s.id } } });
   else if (tab === 'note') notesTab(body, base, { isSubject: true, call: { people: () => [{ type: 's', id: s.id, name: s.name }], from: s.name, here: { type: 's', id: s.id } } });
   else if (tab === 'progetti') projectsTab(body, base, { canWrite, newName: s.short_name || s.name });
   else if (tab === 'piani') await plansTab(body, s, () => refresh());
@@ -1657,7 +1658,7 @@ async function contactPage(container, id, tabKey) {
   const base = `/api/crm/contacts/${id}`;
   const [n, steps] = await Promise.all([counts(base), get(`${base}/steps`).catch(() => ({ open: [] }))]);
   markShareOpened('contacts', id);
-  const tabs = [['panoramica', 'Panoramica'], ['compiti', 'Compiti', steps.open.length], ['email', 'Email', n.email], ['incontri', 'Incontri', n.incontri, n.missing], ['note', 'Note', n.note], ['progetti', 'Progetti', n.progetti]];
+  const tabs = [['panoramica', 'Panoramica'], ['compiti', 'Compiti', steps.open.length], ['email', 'Email', n.email], ['incontri', 'Incontri', n.incontri, n.missing], ['chiamate', 'Chiamate', n.chiamate], ['note', 'Note', n.note], ['progetti', 'Progetti', n.progetti]];
   const tab = tabs.some(([k]) => k === tabKey) ? tabKey : 'panoramica';
   const refresh = (k = tab) => contactPage(container, id, k);
   const go = k => { history.replaceState(null, '', `#/crm/contatti/${id}/${k}`); refresh(k); };
@@ -1688,7 +1689,7 @@ async function contactPage(container, id, tabKey) {
         c.linkedin ? h('a.btn', { href: /^https?:/i.test(c.linkedin) ? c.linkedin : `https://${c.linkedin}`, target: '_blank', rel: 'noopener' }, ic('linkedin', 15), h('span.cv-hide-m', 'Apri su LinkedIn'))
           : h('button.btn.an-websearch', { type: 'button', on: { click: () => linkedinDialog(c, () => refresh()) } }, ic('sparkles', 15), h('span.cv-hide-m', 'Trova su LinkedIn')),
         h('button.btn.cm-share.cv-hide-m', { type: 'button', on: { click: () => shareDialog({ target: 'contacts', id: c.id, name: personName(c), initials: initialsOf(personName(c) || '?'), summary: dots(['Contatto', primary?.job, primary?.name]) }) } }, ic('share-2', 15), 'Condividi'),
-        callButton({ people: callPeople, from: personName(c), onSaved: () => go('note') }), // ALM2-190
+        callButton({ people: callPeople, from: personName(c), onSaved: () => go('chiamate') }), // ALM2-190/193
         h('button.btn.btn-primary', { type: 'button', on: { click: () => go('note') } }, ic('file-text', 15), 'Nuova nota'),
         menu),
       contactRing(c, primary)),
@@ -1701,6 +1702,7 @@ async function contactPage(container, id, tabKey) {
   }
   if (tab === 'email') return emailsTab(body, base, {});
   if (tab === 'incontri') return meetingsTab(body, base, { people: [{ name: personName(c), email: c.email, preset: true }], label: 'questo contatto', name: personName(c) });
+  if (tab === 'chiamate') return callsTab(body, base, { call: { people: callPeople, from: personName(c), here: { type: 'c', id: c.id } } });
   if (tab === 'note') return notesTab(body, base, { call: { people: callPeople, from: personName(c), here: { type: 'c', id: c.id } } });
   if (tab === 'progetti') return projectsTab(body, base, { newName: personName(c) });
   fill(body, contactSections(c, primary, refresh), h('div.cv-cols.w420',
