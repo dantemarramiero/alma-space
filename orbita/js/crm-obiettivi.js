@@ -41,7 +41,7 @@ function businessRows(list) {
     }))));
 }
 function radarRows(list, again) {
-  if (!list.length) return h('div.cv-rdt-empty', emptyState('radar', 'Nessuna opportunità scelta dal Radar. Quando su un segnale dici «Interessa», compare qui.'));
+  if (!list.length) return h('div.cv-rdt-empty', emptyState('radar', 'Nessuna opportunità scelta dal Radar. Quando su un segnale dici «Mi interessa», compare qui.'));
   return h('div.cv-tblwrap', h('table.cv-tbl.ob-tbl',
     h('thead', h('tr', h('th', 'Opportunità'), h('th', 'Fase verso la gara'), h('th', 'Valore'), h('th', 'Prossimo passo'), h('th', 'Stato'))),
     h('tbody', list.map(g => {
@@ -135,7 +135,7 @@ export async function obiettiviPage(container) {
       desc: 'Le aree d\'affari in cui stiamo provando a entrare.',
       action: ['+ Nuova iniziativa', () => { location.hash = '#/crm/business/nuova'; }], more: ['Tutte le iniziative', '#/crm/business'], body: () => businessRows(nbOpen) },
     { key: 'radar', label: 'Opportunità dal Radar', icon: 'radar', n: rad.list.length, hot: rad.late ? (rad.late === 1 ? '1 passo scaduto' : `${rad.late} passi scaduti`) : '', calm: rad.list.length ? 'passi in regola' : 'nessuna ancora',
-      desc: 'Le occasioni che abbiamo scelto dal Radar («Interessa»): le seguiamo fino alla gara con il loro piano.',
+      desc: 'Le occasioni che abbiamo scelto dal Radar («Mi interessa»): ognuna è già un progetto, la seguiamo fino alla gara.',
       action: ['Apri il Radar', () => { location.hash = '#/crm/radar'; }], body: () => radarRows(rad.list, again) },
   ];
   const closed = obClosed();

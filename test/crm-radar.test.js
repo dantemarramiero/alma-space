@@ -1,10 +1,10 @@
-// Radar commerciale: segnali con punteggio, Interessa → piano d'azione, Scarta, export di Infordat all'ufficio gare.
+// Radar commerciale: segnali con punteggio, «Mi interessa» → progetto subito (ALM2-189), Passa a un'altra BU, Scarta, export di Infordat all'ufficio gare.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp, readConfig } = require('../server');
 const { createDb } = require('../lib/db');
 
-let server, base, db, D, E, F;
+let server, base, db, D, E, F, app;
 const aiCalls = [];
 // OpenAI finto: due notizie (una senza link, da scartare) e il costo dai token
 async function fakeOpenAI(url, opts) {
@@ -37,6 +37,7 @@ const meId = async who => { const b = (await who('GET', '/api/me')).body; return
 before(async () => {
   db = await createDb({});
   const out = await createApp(readConfig({ DEV_LOGIN: '1', PORT: '0', ADMIN_EMAILS: ADMIN }), { db, crmFetchEvents: async () => [], radarFetch: fakeOpenAI });
+  app = out.app;
   server = out.app.listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -53,7 +54,7 @@ before(async () => {
 });
 after(async () => { server?.close(); await db?.close(); });
 
-test('segnalazione con punteggio, Interessa → piano d\'azione dal playbook, Accetta → prossimi passi, chiusura', async () => {
+test('segnalazione con punteggio, «Mi interessa» → progetto subito con un solo compito, niente piano (ALM2-189)', async () => {
   const g = await E('POST', '/api/crm/radar/signals', { title: 'Nuovo capannone logistico a San Salvo', entity: 'Logistica Sud', kind: 'investimento', amount: '5.000.000', deadline: plus(60), url: 'https://example.com/notizia' });
   assert.equal(g.status, 201);
   assert.equal(g.body.bu, 'edilizia'); // BU scelta dal profilo
@@ -66,30 +67,32 @@ test('segnalazione con punteggio, Interessa → piano d\'azione dal playbook, Ac
   assert.ok((await E('GET', '/api/crm/radar/signals')).body.signals.some(x => x.id === g.body.id));
   assert.equal((await F('POST', `/api/crm/radar/signals/${g.body.id}/interessa`, {})).status, 403); // decide il responsabile della BU
   const i = await E('POST', `/api/crm/radar/signals/${g.body.id}/interessa`, {});
-  assert.equal(i.status, 200);
+  assert.equal(i.status, 200, JSON.stringify(i.body));
   assert.equal(i.body.subject_id, g.body.subject_id);
-  const plan = i.body.plan;
-  assert.equal(plan.status, 'proposto');
-  assert.equal(plan.playbook_id, 'investimento');
-  assert.equal(plan.steps.length, 5); // 4 passi del playbook + la verifica
-  assert.match(plan.steps.at(-1).title, /^Verifica:/);
-  assert.equal(plan.steps[0].due_date, plus(2));
+  assert.equal(i.body.plan, undefined); // niente piano automatico
+  const pid = i.body.project_id;
+  assert.ok(pid);
   assert.equal((await E('POST', `/api/crm/radar/signals/${g.body.id}/scarta`, { reason: 'Altro' })).status, 409); // già deciso
-  assert.ok((await E('GET', '/api/crm/radar/plans')).body.plans.some(x => x.id === plan.id)); // da accettare
-  const steps = plan.steps.map((s, k) => (k === 0 ? { ...s, title: 'Chiamare l\'ing. Bianchi' } : s));
-  const acc = await E('POST', `/api/crm/plans/${plan.id}/accept`, { steps });
-  assert.equal(acc.status, 200);
-  assert.equal(acc.body.status, 'accettato');
-  const open = (await E('GET', `/api/crm/subjects/${g.body.subject_id}/steps`)).body.open;
-  assert.ok(open.some(s => s.title === 'Chiamare l\'ing. Bianchi' && s.plan_id === plan.id));
-  assert.equal((await E('GET', `/api/crm/subjects/${g.body.subject_id}`)).body.next_step, 'Chiamare l\'ing. Bianchi');
-  assert.equal((await E('POST', `/api/crm/plans/${plan.id}/accept`, { steps })).status, 409);
-  const sp = (await E('GET', `/api/crm/subjects/${g.body.subject_id}/plans`)).body;
-  assert.equal(sp.plans[0].live.length, 5);
-  assert.ok(sp.signals.some(x => x.id === g.body.id && x.status === 'interessa'));
-  const closed = await E('POST', `/api/crm/plans/${plan.id}/close`, { outcome: 'opportunita', note: 'Aperta in BOSS', close_steps: true });
-  assert.equal(closed.body.outcome, 'opportunita');
-  assert.equal((await E('GET', `/api/crm/subjects/${g.body.subject_id}/steps`)).body.open.filter(s => s.plan_id === plan.id).length, 0);
+  assert.equal((await E('POST', `/api/crm/radar/signals/${g.body.id}/interessa`, {})).status, 409);
+  const { rows: plans } = await db.query('SELECT id FROM crm_plans WHERE signal_id = $1', [g.body.id]).catch(() => db.query('SELECT 1 WHERE false'));
+  assert.equal(plans.length, 0);
+  const { rows: tks } = await db.query('SELECT id, title, description, due_date FROM tickets WHERE project_id = $1', [pid]);
+  assert.equal(tks.length, 1); // solo il primo passo
+  const pr = (await E('GET', `/api/crm/progetti/${pid}`)).body;
+  assert.equal(pr.crm_kind || pr.kind, 'gara');
+  assert.equal(Number(pr.goal?.probability ?? pr.crm_goal?.probability ?? 0), 0); // probabilità vuota
+  assert.ok((await E('GET', `/api/crm/progetti/${pid}/cronologia`)).body.items.some(x => /Mi interessa/.test(x.body || '')));
+  const sg = (await E('GET', `/api/crm/radar/signals/${g.body.id}`)).body;
+  assert.equal(sg.status, 'interessa');
+  assert.equal(sg.project_id, pid);
+  // «Proponi il piano» solo su richiesta: Alma propone, diventano compiti quelli scelti
+  const pp = (await E('GET', `/api/crm/progetti/${pid}/piano-proposto`)).body;
+  assert.ok(pp.phases.length >= 2);
+  assert.equal((await E('POST', `/api/crm/progetti/${pid}/piano`, { phases: [] })).status, 400);
+  const add = await E('POST', `/api/crm/progetti/${pid}/piano`, { phases: [{ title: pp.phases[1].title, tasks: pp.phases[1].tasks.slice(0, 2) }] });
+  assert.equal(add.status, 201);
+  assert.equal(add.body.created, 2);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM tickets WHERE project_id = $1', [pid])).rows[0].n, 3);
   // piano a mano da un playbook, poi cancellato perché non serve
   const manual = await E('POST', `/api/crm/subjects/${g.body.subject_id}/plans`, { playbook_id: 'cliente' });
   assert.equal(manual.status, 201);
@@ -108,7 +111,7 @@ test('Scarta con motivo; azienda nuova → nuovo lead della BU; «Manda a un\'al
   assert.deepEqual(s.roles, ['lead']);
   assert.deepEqual(s.asa, ['edilizia']);
   assert.equal(s.origin, 'Radar');
-  assert.equal(i.body.plan.playbook_id, 'permesso');
+  assert.ok(i.body.project_id); // progetto subito (ALM2-189)
   // un segnale che non c'entra: sotto soglia, non arriva ma si vede in «Sotto soglia»; poi va a Facility
   const c = (await E('POST', '/api/crm/radar/signals', { title: 'Fornitura di cancelleria', bu: 'edilizia', kind: 'indiscrezione' })).body;
   assert.ok(c.score < 50);
@@ -117,6 +120,40 @@ test('Scarta con motivo; azienda nuova → nuovo lead della BU; «Manda a un\'al
   const moved = await E('POST', `/api/crm/radar/signals/${c.id}/bu`, { bu: 'facility' });
   assert.equal(moved.body.bu, 'facility');
   assert.equal((await E('POST', `/api/crm/radar/signals/${c.id}/scarta`, { reason: 'Altro' })).status, 403); // ora è di Facility
+});
+
+test('«Passa a un\'altra BU» (ALM2-189): stesso progetto, BU e responsabile nuovi, chi lo seguiva resta, riga in cronologia', async () => {
+  const b = (await E('POST', '/api/crm/radar/signals', { title: 'Manutenzione impianti ospedale', entity: 'ASL Pescara Prova', kind: 'permesso', bu: 'edilizia' })).body;
+  const pid = (await E('POST', `/api/crm/radar/signals/${b.id}/interessa`, {})).body.project_id;
+  const eId = await meId(E);
+  assert.equal((await F('POST', `/api/crm/progetti/${pid}/bu`, { bu: 'facility' })).status, 403); // non è suo né della sua BU
+  assert.equal((await E('POST', `/api/crm/progetti/${pid}/bu`, { bu: 'edilizia' })).status, 409);
+  assert.equal((await E('POST', `/api/crm/progetti/${pid}/bu`, { bu: 'boh' })).status, 400);
+  const fId = await meId(F);
+  const mv = await E('POST', `/api/crm/progetti/${pid}/bu`, { bu: 'facility', owner_id: fId, note: 'È manutenzione' });
+  assert.equal(mv.status, 200, JSON.stringify(mv.body));
+  assert.equal(mv.body.bu, 'facility');
+  const { rows: [p] } = await db.query('SELECT owner_id FROM projects WHERE id = $1', [pid]);
+  assert.equal(p.owner_id, fId);
+  assert.ok((await db.query('SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2', [pid, eId])).rows.length); // resta in squadra
+  assert.equal((await db.query('SELECT bu FROM crm_signals WHERE id = $1', [b.id])).rows[0].bu, 'facility');
+  const { rows: [s] } = await db.query('SELECT asa FROM crm_subjects WHERE id = (SELECT subject_id FROM crm_signals WHERE id = $1)', [b.id]);
+  assert.ok(s.asa.includes('facility') && s.asa.includes('edilizia'));
+  assert.ok((await F('GET', `/api/crm/progetti/${pid}/cronologia`)).body.items.some(x => /da .* a Facility/i.test(x.title || '') && /È manutenzione/.test(x.body || '')));
+  // i compiti restano
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM tickets WHERE project_id = $1', [pid])).rows[0].n, 1);
+});
+
+test('una volta sola al deploy: i segnali già in «Interessa» senza progetto diventano progetti (ALM2-189)', async () => {
+  const c = (await E('POST', '/api/crm/radar/signals', { title: 'Vecchio segnale interessante', entity: 'Ente Vecchio', kind: 'permesso', bu: 'edilizia' })).body;
+  const eId = await meId(E);
+  await db.query(`UPDATE crm_signals SET status = 'interessa', decided_by = $2, decided_at = now() WHERE id = $1`, [c.id, eId]);
+  const out = await app.locals.crmLaunch.convertOld();
+  assert.ok(out.converted >= 1, JSON.stringify(out));
+  const { rows: [g] } = await db.query('SELECT project_id FROM crm_signals WHERE id = $1', [c.id]);
+  assert.ok(g.project_id);
+  assert.equal((await db.query('SELECT owner_id FROM projects WHERE id = $1', [g.project_id])).rows[0].owner_id, eId);
+  assert.deepEqual(await app.locals.crmLaunch.convertOld(), { skipped: true });
 });
 
 test('export di Infordat all\'ufficio gare (CSV con ;), niente doppioni, «Porta su BOSS» o «Scarta»', async () => {

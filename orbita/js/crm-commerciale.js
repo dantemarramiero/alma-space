@@ -663,7 +663,7 @@ export async function settingsTab(box, data, section = 'radar', { asaTab, import
     draw();
     fill(body, h('section.cv-card.pad', h('div.cv-row', h('div.cv-t5.cv-grow', { style: { fontSize: '15px' } }, 'Playbook'),
       h('button.btn.btn-sm', { type: 'button', on: { click: () => { readCur(); pbs.push({ name: '', bu: [], steps: [''], check: '' }); cur = pbs.length - 1; readCur = () => {}; draw(); dirty(); } } }, ic('plus', 14), 'Nuovo')),
-    h('p.cv-small.cv-muted', 'Dopo «Interessa» il CRM propone un piano d\'azione partendo dal playbook del tipo di segnale, adattato ai contatti e alle commesse simili.'), picker, form), savedLine('playbooks'));
+    h('p.cv-small.cv-muted', 'Con «Proponi il piano» (nel progetto) o in un piano fatto a mano il CRM parte dal playbook del tipo di segnale, adattato ai contatti e alle commesse simili.'), picker, form), savedLine('playbooks'));
     onSave = () => { readCur(); return save('playbooks', pbs.map(p => ({ id: p.id, name: p.name, bu: p.bu, steps: p.steps, check: p.check }))); };
   } else if (section === 'rules') {
     const r = st.rules;

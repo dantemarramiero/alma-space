@@ -456,7 +456,8 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
     await decideCheck(req, g, c);
     res.json(await doInteressa(req, g, c));
   });
-  // Interessa: l'azienda nel CRM (nuovo lead se manca) e il piano proposto. Anche da «Tienila» di chi deve decidere (ALM2-94).
+  // «Mi interessa» (ALM2-189, Dante 14/12/2026): l'azienda nel CRM (nuovo lead se manca) e subito il progetto, con il primo passo
+  // come unico compito. Niente piano proposto. Anche da «Tienila» di chi deve decidere (ALM2-94).
   async function doInteressa(req, g, c, { subjectCheck = true } = {}) {
     let subjectId = g.subject_id || (req.body.subject_id ? v.int(req.body.subject_id, 'Azienda', { min: 1 }) : null);
     if (subjectId && subjectCheck) await subjectById(req, subjectId, { forWrite: true });
@@ -472,9 +473,10 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
       [g.id, subjectId, req.user.id, v.text(req.body.note, 'Nota', { max: 2000 }) || '']);
     const move = req.body.first_move ? cleanMove(req.body.first_move, g.first_move || {}) : g.first_move || null;
     if (move) await db.query('UPDATE crm_signals SET first_move = $2 WHERE id = $1', [g.id, JSON.stringify(move)]);
-    let plan = await makePlan(subjectId, { signal: { ...g, subject_id: subjectId }, c, userId: req.user.id, move });
-    if (req.body.approve) plan = await acceptPlan(plan, plan.steps, req.user.id);
-    return { subject_id: subjectId, plan };
+    const launcher = req.app.locals.crmLaunch;
+    if (!launcher) throw new HttpError(503, 'Progetti del CRM non disponibili');
+    const out = await launcher.fromSignal(req, g.id, { move });
+    return { subject_id: subjectId, project_id: out.project_id, first_task_id: out.first_task_id || null };
   }
   app.post('/api/crm/radar/signals/:id/scarta', async (req, res) => {
     const g = await signalById(v.int(req.params.id, 'id', { min: 1 }));
@@ -607,7 +609,7 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
     const note = v.text(req.body.note, 'Nota', { max: 2000 }) || '';
     await db.query(`UPDATE crm_signal_asks SET decision = $2, reason = $3, note = $4, decided_at = now(), opened_at = COALESCE(opened_at, now()) WHERE id = $1`, [ask.id, decision, why, note]);
     let outcome = 'registrata';
-    let plan = null;
+    let projectId = null;
     let bu = g.bu;
     if (g.status === 'nuovo' && !g.to_gare) {
       if (decision === 'tieni') {
@@ -615,7 +617,7 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
         bu = c.myBus.includes(g.bu) ? g.bu : (c.myBus[0] || g.bu);
         if (bu !== g.bu) await db.query('UPDATE crm_signals SET bu = $2 WHERE id = $1', [g.id, bu]);
         req.body = { note };
-        plan = (await doInteressa(req, { ...g, bu }, c, { subjectCheck: false })).plan;
+        projectId = (await doInteressa(req, { ...g, bu }, c, { subjectCheck: false })).project_id;
         outcome = 'interessa';
       } else {
         const { rows: all } = await db.query(`SELECT k.decision, k.reason, k.note, u.name FROM crm_signal_asks k JOIN users u ON u.id = k.user_id WHERE k.signal_id = $1`, [g.id]);
@@ -633,7 +635,7 @@ function registerCrmRadar(app, { db, subjectById, syncNext, notifier, adminEmail
         .catch(err => console.warn('[radar] avviso non inviato', err.message));
     }
     const buLabel = bu ? (await db.query('SELECT label FROM crm_asa WHERE key = $1', [bu])).rows[0]?.label || bu : '';
-    res.json({ outcome, plan_id: plan?.id || null, bu: buLabel, was_decided: g.status !== 'nuovo' });
+    res.json({ outcome, project_id: projectId, bu: buLabel, was_decided: g.status !== 'nuovo' });
   });
 
   // «Ricordaglielo»: un avviso in più (e Teams, se la prima volta era partito su Teams)

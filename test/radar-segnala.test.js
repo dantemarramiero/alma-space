@@ -104,11 +104,11 @@ test('chiedi a due colleghi: avviso sempre, Teams con lo screenshot, email con g
   const f1 = await F('POST', `/api/crm/radar/signals/${g.id}/decidi`, { decision: 'scarta', reason: 'Fuori dalla nostra BU', note: 'Girala a Edilizia' });
   assert.equal(f1.body.outcome, 'in_attesa'); // l'altro non ha ancora risposto
   assert.ok((await notes('reti@almacis.it')).some(n => /ha scartato/.test(n.body) && /Fuori dalla nostra BU/.test(n.body)));
-  // basta un «Tienila»: Interessa nella BU di chi la tiene, con il piano
+  // basta un «Tienila»: progetto nella BU di chi la tiene (ALM2-189), niente piano
   const e1 = await E('POST', `/api/crm/radar/signals/${g.id}/decidi`, { decision: 'tieni' });
   assert.equal(e1.status, 200);
   assert.equal(e1.body.outcome, 'interessa');
-  assert.ok(e1.body.plan_id);
+  assert.ok(e1.body.project_id);
   const after = (await G('GET', `/api/crm/radar/signals/${g.id}`)).body;
   assert.equal(after.status, 'interessa');
   assert.equal(after.bu, 'edilizia');
