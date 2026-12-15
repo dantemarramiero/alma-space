@@ -298,7 +298,7 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
     if (who !== ownerId) await db.query('INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [pid, who, userId]);
     return { id: tk.id, assignee_id: who };
   }
-  async function launchFromSignal(req, signalId, { move = null } = {}) {
+  async function launchFromSignal(req, signalId, { move = null, why = 'Ha detto «Mi interessa» nel Radar' } = {}) {
     const [users, settings] = await Promise.all([people(), loadSettings(db)]);
     const r = await signalProposal(req, signalId, users, settings);
     if (r.already) return { project_id: r.already, already: true };
@@ -307,7 +307,7 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
     const out = await launch(req, { signal_id: signalId, owner_id: ownerId, member_ids: memberIds, phases: [], name: r.name, goal: { ...r.goal, probability: 0 } });
     const task = await firstTask(out.project_id, { move, fallback: r.phases?.[0]?.tasks?.[0] || null, ownerId, userId: req.user.id });
     await db.query(`INSERT INTO notes (project_id, kind, title, body, author_id) VALUES ($1, 'decisione', '', $2, $3)`,
-      [out.project_id, `Ha detto «Mi interessa» nel Radar: progetto creato${task ? ', con il primo passo come compito' : ''}.`, req.user.id]);
+      [out.project_id, `${why}: progetto creato${task ? ', con il primo passo come compito' : ''}.`, req.user.id]);
     if (task && notifier && task.assignee_id !== req.user.id) {
       await notifier.notify({ userIds: [task.assignee_id], actorId: req.user.id, kind: 'crm', body: `ti ha dato il primo passo di «${String(r.name).slice(0, 140)}»`, link: `/crm/progetto/${out.project_id}` }).catch(() => {});
     }
@@ -328,6 +328,20 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
     if (rows.length) console.log(`[crm] ALM2-189: ${out.converted} segnali in «Interessa» diventati progetti${out.failed.length ? `, ${out.failed.length} no` : ''}`);
     return out;
   }
+  // ALM2-195: niente più sala di lancio. Un'iniziativa di Nuovi business parte con le sue fasi (i gate), senza altre domande.
+  async function launchInitiative(req, id) {
+    const users = await people();
+    const r = await initiativeProposal(req, id, users);
+    if (r.already) return { project_id: r.already, already: true };
+    return launch(req, { initiative_id: id, owner_id: r.owner_id, member_ids: r.team.filter(t => t.on && t.user_id !== r.owner_id).map(t => t.user_id), phases: r.phases, name: r.name, goal: r.goal });
+  }
+  // POST /api/crm/lancio/subito { signal_id | initiative_id }: crea il progetto e basta (chi apriva la sala di lancio arriva qui)
+  app.post('/api/crm/lancio/subito', async (req, res) => {
+    const b = req.body || {};
+    if (b.signal_id) return res.json(await launchFromSignal(req, v.int(b.signal_id, 'opportunità', { min: 1 }), { why: 'Portata avanti' }));
+    if (b.initiative_id) return res.json(await launchInitiative(req, v.int(b.initiative_id, 'iniziativa', { min: 1 })));
+    throw new HttpError(400, 'Serve un\'opportunità o un\'iniziativa');
+  });
   app.locals.crmLaunch = { fromSignal: launchFromSignal, convertOld };
   if (!process.env.NODE_TEST_CONTEXT) setTimeout(() => convertOld().catch(err => console.warn('[crm] ALM2-189 conversione', err.message)), 15000).unref?.();
 

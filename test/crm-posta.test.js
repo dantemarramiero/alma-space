@@ -491,3 +491,19 @@ test('ALM2-182: progetto da un\'email collegata al CRM da un collega, che non è
   const missing = await D('POST', '/api/crm/posta/proposta', { internet_message_id: '<non-esiste@fake>' });
   assert.equal(missing.status, 404);
 });
+
+test('ALM2-195: dall\'email «Crea il progetto» = progetto subito con le email, niente sala di lancio', async () => {
+  const pr = await D('POST', '/api/crm/posta/proposta', { message_id: 'm-rf-1' });
+  assert.equal(pr.status, 200, JSON.stringify(pr.body));
+  assert.ok(!pr.body.already, 'conversazione nuova')
+  const cr = await D('POST', '/api/crm/posta/crea', { conversation_id: pr.body.conversation_id, message_id: pr.body.message_id, fields: pr.body.fields, people: [], project: true });
+  assert.equal(cr.status, 201, JSON.stringify(cr.body));
+  assert.ok(cr.body.project_id, 'il progetto c\'è già');
+  const { rows: [g] } = await db.query('SELECT status, project_id FROM crm_signals WHERE id = $1', [cr.body.signal_id]);
+  assert.equal(g.project_id, cr.body.project_id);
+  assert.ok((await D('GET', `/api/projects/${cr.body.project_id}/emails`)).body.length >= 1, 'le email della conversazione sono nel progetto');
+  // la vecchia sala di lancio crea il progetto subito (o apre quello che c'è)
+  const again = await D('POST', '/api/crm/lancio/subito', { signal_id: cr.body.signal_id });
+  assert.equal(again.body.project_id, cr.body.project_id);
+  assert.equal(again.body.already, true);
+});

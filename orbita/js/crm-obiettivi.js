@@ -40,10 +40,35 @@ function businessRows(list) {
         h('td', pill(lt, tone)));
     }))));
 }
+// ALM2-195 (tavola F): il cestino delle opportunità dal Radar, col numero; «Rimetti» le riporta com'erano
+async function openTrash(scope, again) {
+  const body = h('div', loading());
+  const m = cvModal({ size: 'sm', title: h('h2', 'Cestino'), body });
+  const draw = async () => {
+    const list = await get(`/api/crm/obiettivi/cestino?scope=${encodeURIComponent(scope)}`).catch(() => []);
+    m.head.querySelector('h2').textContent = `Cestino · ${list.length}`;
+    fill(body,
+      h('p.cv-small.cv-muted', 'Le opportunità tolte, con chi e quando. «Rimetti» le riporta com\'erano, con compiti, email e note.'),
+      list.length ? h('div.ob-trash', list.map(g => h('div.ob-trash-row',
+        h('div.cv-grow', h('b', g.title), h('div.cv-small.cv-muted', [g.who, g.bu_label, `tolta da ${g.trashed_by || 'qualcuno'} il ${fmtDate(String(g.trashed_at).slice(0, 10))}`].filter(Boolean).join(' · '))),
+        g.can_restore ? h('button.btn.btn-sm', { type: 'button', on: { click: async e => {
+          e.target.disabled = true;
+          await post(`/api/crm/obiettivi/radar/${g.id}/rimetti`, {});
+          toast(`«${g.title}» è di nuovo tra le opportunità`);
+          await draw();
+          again();
+        } } }, 'Rimetti') : null)))
+        : emptyState('trash', 'Il cestino è vuoto.'),
+      h('p.cv-small.cv-muted', 'Niente si cancella da solo. Nel cestino non contano in obiettivi, dashboard e riunione del mese.'));
+  };
+  draw();
+  return m;
+}
+
 function radarRows(list, again) {
   if (!list.length) return h('div.cv-rdt-empty', emptyState('radar', 'Nessuna opportunità scelta dal Radar. Quando su un segnale dici «Mi interessa», compare qui.'));
   return h('div.cv-tblwrap', h('table.cv-tbl.ob-tbl',
-    h('thead', h('tr', h('th', 'Opportunità'), h('th', 'Fase verso la gara'), h('th', 'Valore'), h('th', 'Prossimo passo'), h('th', 'Stato'))),
+    h('thead', h('tr', h('th', 'Opportunità'), h('th', 'Fase verso la gara'), h('th', 'Valore'), h('th', 'Prossimo passo'), h('th', 'Stato'), h('th', { 'aria-label': 'Cestino' }))),
     h('tbody', list.map(g => {
       const st = g.next_step;
       const when = g.deadline ? `gara entro il ${fmtDate(g.deadline)}` : g.expected_on ? `bando atteso il ${fmtDate(g.expected_on)}` : null;
@@ -52,7 +77,12 @@ function radarRows(list, again) {
         h('td', g.phase, when ? h('div.cv-small.cv-muted', when) : null),
         h('td', g.amount ? EUR(g.amount) : h('span.cv-muted', 'non indicato')),
         h('td', st ? [h('div', st.title), h('div.cv-muted', { class: st.late ? 'ob-rd' : '' }, st.due_date ? `${st.late ? 'scaduto il' : 'entro il'} ${fmtDate(st.due_date)}` : 'senza data')] : h('span.cv-muted', 'nessun passo nel piano')),
-        h('td', st?.late ? pill('Da fare', 'rd') : st ? pill('Nel piano', 'gr') : pill('Senza piano', 'line')));
+        h('td', st?.late ? pill('Da fare', 'rd') : st ? pill('Nel piano', 'gr') : pill('Senza piano', 'line')),
+        h('td.ob-trash-c', g.can_trash ? h('button.ob-trash-btn', { type: 'button', title: 'Sposta nel cestino', 'aria-label': `Sposta «${g.title}» nel cestino`, on: { click: async e => {
+          e.stopPropagation();
+          const { trashOpportunity } = await import('./crm-progetti.js');
+          await trashOpportunity(g.id, g.title, () => again());
+        } } }, ic('trash', 15)) : null));
     }))));
 }
 
@@ -136,7 +166,8 @@ export async function obiettiviPage(container) {
       action: ['+ Nuova iniziativa', () => { location.hash = '#/crm/business/nuova'; }], more: ['Tutte le iniziative', '#/crm/business'], body: () => businessRows(nbOpen) },
     { key: 'radar', label: 'Opportunità dal Radar', icon: 'radar', n: rad.list.length, hot: rad.late ? (rad.late === 1 ? '1 passo scaduto' : `${rad.late} passi scaduti`) : '', calm: rad.list.length ? 'passi in regola' : 'nessuna ancora',
       desc: 'Le occasioni che abbiamo scelto dal Radar («Mi interessa»): ognuna è già un progetto, la seguiamo fino alla gara.',
-      action: ['Apri il Radar', () => { location.hash = '#/crm/radar'; }], body: () => radarRows(rad.list, again) },
+      action: ['Apri il Radar', () => { location.hash = '#/crm/radar'; }], body: () => radarRows(rad.list, again),
+      extra: () => h('button.ob-trash-open', { type: 'button', title: 'Le opportunità tolte', on: { click: () => openTrash(r.scope, again) } }, ic('trash', 14), 'Cestino', rad.trashed ? h('b.ob-trash-n', String(rad.trashed)) : null) }, // ALM2-195
   ];
   const closed = obClosed();
   const secs = {};
@@ -148,7 +179,7 @@ export async function obiettiviPage(container) {
       a.hot ? h('span.ob-sec-alert', h('i', '!'), a.hot) : null,
       h('span.ob-sec-chev', ic('chevron-down', 16)));
     const el = h('section.ob-sec', { id: `ob-${a.key}`, class: closed.has(a.key) ? '' : 'on' },
-      h('div.ob-sec-top', btn, h('div.ob-sec-act', a.more ? h('a.ob-sec-more', { href: a.more[1] }, a.more[0]) : null,
+      h('div.ob-sec-top', btn, h('div.ob-sec-act', a.extra ? a.extra() : null, a.more ? h('a.ob-sec-more', { href: a.more[1] }, a.more[0]) : null,
         h('button.btn.btn-sm', { type: 'button', on: { click: a.action[1] } }, a.action[0]))),
       h('div.ob-sec-b', a.body()));
     secs[a.key] = { el, btn };

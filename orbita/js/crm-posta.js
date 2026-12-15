@@ -195,7 +195,7 @@ export async function postaPage(container, start, opts = {}) {
     const e = await get(`/api/crm/posta/${encodeURIComponent(m.id)}`);
     if (st.sel !== m.id) return;
     const place = e.project ? h('a.btn.pm-in', { href: `#/crm/progetto/${e.project.id}` }, ic('folder', 15), `Nel progetto ${e.project.name}`, ic('chevron-right', 14))
-      : e.signal ? h('a.btn.pm-in', { href: `#/crm/lancio/s/${e.signal.id}` }, ic('radar', 15), 'Nel Radar · portala avanti', ic('chevron-right', 14))
+      : e.signal ? h('a.btn.pm-in', { href: `#/crm/lancio/s/${e.signal.id}` }, ic('folder', 15), 'Crea il progetto', ic('chevron-right', 14))
       : e.energy ? h('a.btn.pm-in', { href: `#/energy/opportunita/${e.energy.id}` }, ic('zap', 15), `Opportunità Energy · ${e.energy.title}`, ic('chevron-right', 14)) : null;
     st.cur = e;
     const aiBox = h('div.pm-ai');
@@ -334,7 +334,7 @@ function fromMailBar(e, again) {
   const o = c.opportunity || {};
   tiles.push(h('div.pm-ft', h('span.pm-ft-k', 'Opportunità'),
     o.project ? [h('b', o.project.name), pill('in un progetto', 'gr'), h('a', { href: `#/crm/progetto/${o.project.id}` }, 'Apri il progetto ›')]
-      : o.signal ? [h('b', o.signal.title), pill('nel Radar', 'gr'), h('a', { href: `#/crm/lancio/s/${o.signal.id}` }, 'Portala avanti ›')]
+      : o.signal ? [h('b', o.signal.title), pill('nel Radar', 'gr'), h('a', { href: `#/crm/lancio/s/${o.signal.id}` }, 'Crea il progetto ›')]
         : [h('b', [o.title, o.importo ? `circa ${eur(o.importo)}` : null].filter(Boolean).join(', ')), o.scadenza ? h('small', `offerte entro ${fmtDate(o.scadenza, { year: true })}`) : null,
           pill('non nel Radar', ''), h('button.cv-lnk', { type: 'button', on: { click: () => addOpportunity(e) } }, 'Aggiungi opportunità ›')]));
   const btn = (label, fn, off) => h('button.btn.btn-sm', { type: 'button', disabled: off || undefined, on: { click: fn } }, ic('plus', 13), label);
@@ -490,16 +490,16 @@ async function addRadarOpportunity(e) {
     h('label.field', h('span', 'Azienda'), coSel),
     h('label.field', h('span', 'BU'), bu),
     top ? h('div.pm-know', h('span', 'Cosa sa già il CRM: '), top.text) : null,
-    h('small.cv-muted', 'Finisce nel Radar con la conversazione collegata. La porti avanti quando vuoi, con la sala di lancio.'));
+    h('small.cv-muted', 'Diventa subito un progetto, con le email della conversazione, l\'azienda e le persone collegate. Responsabile: tu.'));
   const people = r.people.map(p => ({ ...p, on: p.kind !== 'nuova' }));
   const save = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
     if (!String(f.title || '').trim()) return toast('Scrivi il titolo', 'err');
     save.disabled = true;
     try {
-      await post('/api/crm/posta/crea', { conversation_id: r.conversation_id, message_id: r.message_id, fields: f, company, people, extra_ids: [], link_signal_ids: [...radar] });
-      m.close(); toast('Opportunità nel Radar, con la conversazione collegata'); location.hash = '#/crm/radar';
+      const out = await post('/api/crm/posta/crea', { conversation_id: r.conversation_id, message_id: r.message_id, fields: f, company, people, extra_ids: [], link_signal_ids: [...radar], project: true });
+      m.close(); toast('Progetto creato, con le email della conversazione'); location.hash = `#/crm/progetto/${out.project_id}`; // ALM2-195
     } catch { save.disabled = false; }
-  } } }, 'Salva nel Radar');
+  } } }, 'Crea il progetto');
   m.box.append(h('div.modal-foot', h('div.left'), h('button.btn', { type: 'button', on: { click: () => { m.close(); openProposal(e.id); } } }, 'Tutti i dettagli'), save));
 }
 
@@ -569,17 +569,18 @@ export async function openProposal(messageId, from = {}) {
     h('small.pp-r-f', 'Ogni legame dice da dove viene. Alma non inventa: se un dato manca, lo scrive.'));
   for (const x of r.insights) if (x.signal_id) radar.add(x.signal_id);
   fill(body, h('div.pp-grid', left, right));
-  const save = async mode => {
+  const save = async () => {
     if (!String(f.title || '').trim()) return toast('Scrivi il titolo del progetto', 'err');
     btns.forEach(b => { b.disabled = true; });
     try {
-      const out = await post('/api/crm/posta/crea', { conversation_id: r.conversation_id, message_id: r.message_id, fields: f, company, people, extra_ids: [...extra], link_signal_ids: [...radar], skip_ids: [...skip], new_mode: newMode });
+      const out = await post('/api/crm/posta/crea', { conversation_id: r.conversation_id, message_id: r.message_id, fields: f, company, people, extra_ids: [...extra], link_signal_ids: [...radar], skip_ids: [...skip], new_mode: newMode, project: true });
       m.close();
-      if (mode === 'radar') { toast('Salvata nel Radar: la porti avanti quando vuoi'); location.hash = '#/crm/radar'; } else location.hash = `#/crm/lancio/s/${out.signal_id}`;
+      toast('Progetto creato, con le email della conversazione'); // ALM2-195: niente Radar intermedio né sala di lancio
+      location.hash = `#/crm/progetto/${out.project_id}`;
     } catch { btns.forEach(b => { b.disabled = false; }); }
   };
-  const btns = [h('button.btn', { type: 'button', on: { click: () => save('radar') } }, 'Salva solo nel Radar'), h('button.btn.btn-primary', { type: 'button', on: { click: () => save('lancio') } }, 'Avanti: sala di lancio')];
-  body.append(h('div.pp-foot', h('span.cv-muted', 'Niente è ancora salvato. Con «Avanti» vai alla sala di lancio.'), ...btns));
+  const btns = [h('button.btn.btn-primary', { type: 'button', on: { click: save } }, 'Crea il progetto')];
+  body.append(h('div.pp-foot', h('span.cv-muted', 'Niente è ancora salvato. «Crea il progetto» lo crea subito e lo apre.'), ...btns));
 }
 
 // L'ultima email di una persona (da «Persone con cui mi scrivo») → proposta

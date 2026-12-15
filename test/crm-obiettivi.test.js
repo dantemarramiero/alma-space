@@ -137,3 +137,33 @@ test('ALM2-186: opportunità scelte dal Radar nella pagina, con il prossimo pass
   r = (await D('GET', '/api/crm/obiettivi?scope=all')).body.radar;
   assert.ok(r.list.some(x => x.id === g.id), 'la direzione la vede in Tutte le BU');
 });
+
+test('ALM2-195: «Sposta nel cestino» e «Rimetti» (segnale e progetto tornano com\'erano), col numero; solo responsabile o direzione', async () => {
+  const sid = await subject('Vessa srl', '{lead}');
+  const { rows: [g] } = await db.query("INSERT INTO crm_signals (source, bu, title, region, status, subject_id, decided_by, decided_at) VALUES ('manuale', 'edilizia', 'Riqualificazione sede Vessa', 'Abruzzo', 'interessa', $1, $2, now()) RETURNING id", [sid, eId]);
+  const { rows: [pr] } = await db.query("INSERT INTO projects (name, owner_id, status) VALUES ('Riqualificazione sede Vessa', $1, 'active') RETURNING id", [eId]);
+  await db.query('UPDATE crm_signals SET project_id = $2 WHERE id = $1', [g.id, pr.id]);
+  await db.query("INSERT INTO tickets (project_id, title, status, due_date, created_by) VALUES ($1, 'Chiama Pasquale Vessa', 'todo', CURRENT_DATE + 2, $2)", [pr.id, eId]);
+  let r = (await E('GET', '/api/crm/obiettivi')).body.radar;
+  const row = r.list.find(x => x.id === g.id);
+  assert.equal(row.next_step.title, 'Chiama Pasquale Vessa', 'il prossimo passo è il primo compito aperto del progetto');
+  assert.equal(row.can_trash, true);
+  assert.equal(r.trashed, 0);
+  assert.equal((await F('POST', `/api/crm/obiettivi/radar/${g.id}/cestino`)).status, 403, 'un collega non responsabile no');
+  assert.equal((await E('POST', `/api/crm/obiettivi/radar/${g.id}/cestino`)).status, 200);
+  r = (await E('GET', '/api/crm/obiettivi')).body.radar;
+  assert.ok(!r.list.some(x => x.id === g.id), 'tolta dalle opportunità');
+  assert.equal(r.trashed, 1, 'il numero sul cestino');
+  const { rows: [after1] } = await db.query('SELECT g.status, p.status AS pstatus FROM crm_signals g JOIN projects p ON p.id = g.project_id WHERE g.id = $1', [g.id]);
+  assert.deepEqual([after1.status, after1.pstatus], ['scartato', 'archived'], 'non conta più da nessuna parte, ma niente è cancellato');
+  const bin = (await E('GET', '/api/crm/obiettivi/cestino')).body;
+  assert.equal(bin.length, 1);
+  assert.equal(bin[0].title, 'Riqualificazione sede Vessa');
+  assert.ok(bin[0].trashed_by && bin[0].trashed_at && bin[0].can_restore);
+  assert.equal((await E('POST', `/api/crm/obiettivi/radar/${g.id}/rimetti`)).status, 200);
+  const { rows: [after2] } = await db.query('SELECT g.status, g.trashed_at, p.status AS pstatus FROM crm_signals g JOIN projects p ON p.id = g.project_id WHERE g.id = $1', [g.id]);
+  assert.deepEqual([after2.status, after2.trashed_at, after2.pstatus], ['interessa', null, 'active']);
+  r = (await E('GET', '/api/crm/obiettivi')).body.radar;
+  assert.ok(r.list.some(x => x.id === g.id));
+  assert.equal(r.trashed, 0);
+});

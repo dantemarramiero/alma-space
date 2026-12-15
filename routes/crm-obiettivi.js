@@ -36,7 +36,7 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
     const active = list.filter(o => o.status === 'attivo');
     const inPrev = active.filter(o => o.existed_prev);
     const sum = (arr, k) => arr.reduce((n, o) => n + o[k].total, 0);
-    const radar = await radarPicks(scope, req.user.id, today); // ALM2-186: quarta area, le opportunità scelte dal Radar
+    const radar = await radarPicks(scope, req.user.id, today, req.crm.admin); // ALM2-186: quarta area, le opportunità scelte dal Radar
     const split = arr => ({ incontri: arr.reduce((n, o) => n + o.effort.incontri, 0), email: arr.reduce((n, o) => n + o.effort.email, 0),
       passi: arr.reduce((n, o) => n + o.effort.passi + o.effort.note, 0) });
     res.json({
@@ -60,29 +60,85 @@ function registerCrmObiettivi(app, { db, notifier = null }) {
   // ALM2-186 (canvas approvato da Dante il 14/12/2026): le opportunità su cui si è detto «Interessa» nel Radar, con la fase
   // verso la gara e il prossimo passo ancora da fare del loro piano d'azione. Miei = decise da me o con un piano mio aperto.
   const COLUMN_TEXT = { programmata: 'Programmata', finanziata: 'Finanziata', progetto: 'Progetto approvato', determina: 'Gara in arrivo', vinta_altri: 'Vinta da altri' };
-  async function radarPicks(scope, userId, today) {
-    const params = [];
-    let where = '';
+  // ALM2-195: «miei» anche i progetti di cui sono responsabile; il prossimo passo è il primo compito aperto del progetto
+  // (dal 14/12 «Mi interessa» crea il progetto, ALM2-189), altrimenti quello del vecchio piano d'azione.
+  const pickWhere = (scope, userId, params) => {
     if (scope === 'mine') {
       params.push(userId);
-      where = " AND (g.decided_by = $1 OR EXISTS (SELECT 1 FROM crm_plans p WHERE p.signal_id = g.id AND p.owner_id = $1 AND p.status <> 'chiuso'))";
-    } else if (scope !== 'all') { params.push(scope); where = ' AND g.bu = $1'; }
-    const { rows } = await db.query(`SELECT g.id, g.title, g.entity, g.bu, g.stage, g.to_gare, g.amount, g.deadline, g.expected_on, s.name AS subject_name, a.label AS bu_label,
+      return ` AND (g.decided_by = $${params.length} OR pr.owner_id = $${params.length} OR EXISTS (SELECT 1 FROM crm_plans p WHERE p.signal_id = g.id AND p.owner_id = $${params.length} AND p.status <> 'chiuso'))`;
+    }
+    if (scope !== 'all') { params.push(scope); return ` AND g.bu = $${params.length}`; }
+    return '';
+  };
+  async function radarPicks(scope, userId, today, admin = false) {
+    const params = [];
+    const where = pickWhere(scope, userId, params);
+    const { rows } = await db.query(`SELECT g.id, g.title, g.entity, g.bu, g.stage, g.to_gare, g.amount, g.deadline, g.expected_on, g.decided_by, g.project_id, pr.owner_id AS project_owner,
+        s.name AS subject_name, a.label AS bu_label,
+        COALESCE((SELECT json_build_object('title', t.title, 'due_date', t.due_date) FROM tickets t WHERE g.project_id IS NOT NULL AND t.project_id = g.project_id AND t.status <> 'done'
+          ORDER BY t.due_date NULLS LAST, t.id LIMIT 1),
         (SELECT json_build_object('title', st.title, 'due_date', st.due_date) FROM crm_steps st JOIN crm_plans p ON p.id = st.plan_id
-          WHERE p.signal_id = g.id AND p.status <> 'chiuso' AND st.done_at IS NULL ORDER BY st.due_date NULLS LAST, st.sort LIMIT 1) AS next_step
-      FROM crm_signals g LEFT JOIN crm_subjects s ON s.id = g.subject_id LEFT JOIN crm_asa a ON a.key = g.bu
-      WHERE g.status = 'interessa'${where} ORDER BY g.decided_at DESC NULLS LAST LIMIT 100`, params);
+          WHERE p.signal_id = g.id AND p.status <> 'chiuso' AND st.done_at IS NULL ORDER BY st.due_date NULLS LAST, st.sort LIMIT 1)) AS next_step
+      FROM crm_signals g LEFT JOIN crm_subjects s ON s.id = g.subject_id LEFT JOIN crm_asa a ON a.key = g.bu LEFT JOIN projects pr ON pr.id = g.project_id
+      WHERE g.status = 'interessa' AND g.trashed_at IS NULL${where} ORDER BY g.decided_at DESC NULLS LAST LIMIT 100`, params);
+    const tp = [];
+    const { rows: [{ n: trashed }] } = await db.query(`SELECT count(*)::int AS n FROM crm_signals g LEFT JOIN projects pr ON pr.id = g.project_id
+      WHERE g.trashed_at IS NOT NULL${pickWhere(scope, userId, tp)}`, tp);
     const iso = d => (d ? (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10) : null);
     const list = rows.map(g => {
       const step = g.next_step || null;
       const due = step ? iso(step.due_date) : null;
-      return { id: g.id, title: g.title, who: g.subject_name || g.entity || '', bu: g.bu, bu_label: g.bu_label || g.bu || '',
+      return { id: g.id, title: g.title, who: g.subject_name || g.entity || '', bu: g.bu, bu_label: g.bu_label || g.bu || '', project_id: g.project_id,
+        can_trash: admin || g.project_owner === userId || (!g.project_owner && g.decided_by === userId),
         phase: g.to_gare ? 'Gara in arrivo' : COLUMN_TEXT[g.stage] || 'Programmata', amount: g.amount != null ? Number(g.amount) : null,
         deadline: iso(g.deadline), expected_on: iso(g.expected_on),
         next_step: step ? { title: step.title, due_date: due, late: Boolean(due && due < today) } : null };
     });
-    return { list, late: list.filter(g => g.next_step?.late).length, no_step: list.filter(g => !g.next_step).length };
+    return { list, late: list.filter(g => g.next_step?.late).length, no_step: list.filter(g => !g.next_step).length, trashed };
   }
+
+  // ── Cestino delle opportunità (ALM2-195, tavola F): niente si cancella, «Rimetti» riporta tutto com'era ──────────────
+  async function trashable(req, id) {
+    const { rows: [g] } = await db.query(`SELECT g.id, g.title, g.status, g.decided_by, g.project_id, g.trashed_at, g.trashed_prev, pr.owner_id AS project_owner, pr.status AS project_status
+      FROM crm_signals g LEFT JOIN projects pr ON pr.id = g.project_id WHERE g.id = $1`, [id]);
+    if (!g) throw new HttpError(404, 'Opportunità non trovata');
+    if (!(req.crm.admin || g.project_owner === req.user.id || (!g.project_owner && g.decided_by === req.user.id))) {
+      throw new HttpError(403, 'La sposta nel cestino il responsabile del progetto o la direzione');
+    }
+    return g;
+  }
+  app.post('/api/crm/obiettivi/radar/:id/cestino', async (req, res) => {
+    const g = await trashable(req, v.int(req.params.id, 'opportunità', { min: 1 }));
+    if (g.trashed_at) return res.json({ ok: true, already: true });
+    await db.tx(async q => {
+      await q.query(`UPDATE crm_signals SET trashed_at = now(), trashed_by = $2, trashed_prev = $3, status = 'scartato' WHERE id = $1`,
+        [g.id, req.user.id, JSON.stringify({ status: g.status, project_status: g.project_status || null })]);
+      if (g.project_id) await q.query(`UPDATE projects SET status = 'archived', updated_at = now() WHERE id = $1`, [g.project_id]);
+    });
+    res.json({ ok: true });
+  });
+  app.post('/api/crm/obiettivi/radar/:id/rimetti', async (req, res) => {
+    const g = await trashable(req, v.int(req.params.id, 'opportunità', { min: 1 }));
+    if (!g.trashed_at) return res.json({ ok: true, already: true });
+    const prev = g.trashed_prev || {};
+    await db.tx(async q => {
+      await q.query('UPDATE crm_signals SET trashed_at = NULL, trashed_by = NULL, trashed_prev = NULL, status = $2 WHERE id = $1', [g.id, prev.status || 'interessa']);
+      if (g.project_id) await q.query('UPDATE projects SET status = $2, updated_at = now() WHERE id = $1', [g.project_id, prev.project_status || 'active']);
+    });
+    res.json({ ok: true, project_id: g.project_id });
+  });
+  // GET /api/crm/obiettivi/cestino?scope=…: le opportunità tolte, con chi e quando (stesso ambito della pagina)
+  app.get('/api/crm/obiettivi/cestino', async (req, res) => {
+    const scope = String(req.query.scope || 'mine');
+    const params = [];
+    const where = pickWhere(scope, req.user.id, params);
+    const { rows } = await db.query(`SELECT g.id, g.title, g.trashed_at, u.name AS trashed_by_name, a.label AS bu_label, g.decided_by, pr.owner_id AS project_owner, COALESCE(s.name, g.entity, '') AS who
+      FROM crm_signals g LEFT JOIN projects pr ON pr.id = g.project_id LEFT JOIN users u ON u.id = g.trashed_by LEFT JOIN crm_asa a ON a.key = g.bu
+      LEFT JOIN crm_subjects s ON s.id = g.subject_id
+      WHERE g.trashed_at IS NOT NULL${where} ORDER BY g.trashed_at DESC LIMIT 200`, params);
+    res.json(rows.map(g => ({ id: g.id, title: g.title, who: g.who, bu_label: g.bu_label || '', trashed_at: g.trashed_at, trashed_by: g.trashed_by_name || '',
+      can_restore: req.crm.admin || g.project_owner === req.user.id || (!g.project_owner && g.decided_by === req.user.id) })));
+  });
 
   // l'obiettivo di un'azienda (scheda, tavola B): stato, sforzi per mese, cosa abbiamo fatto, chi lo conosce
   app.get('/api/crm/obiettivi/azienda/:id', async (req, res) => {

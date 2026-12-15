@@ -169,3 +169,19 @@ test('punti di contatto: persona che conosciamo, partner che ha vinto con l\'ent
   assert.equal(counts[ente.id], 1);
   assert.equal(counts[partner.id], undefined);
 });
+
+test('ALM2-195: «Porta avanti» senza sala di lancio, per un\'iniziativa e per un segnale', async () => {
+  const ini = await D('POST', '/api/crm/business', { name: 'Comunità energetiche', asa: 'edilizia', budget_eur: 10000, owner_id: await meId(D) });
+  assert.ok([200, 201].includes(ini.status), JSON.stringify(ini.body));
+  const a = await D('POST', '/api/crm/lancio/subito', { initiative_id: ini.body.id });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  const card = (await D('GET', '/api/crm/progetti?vista=miei')).body.projects.find(p => p.id === a.body.project_id);
+  assert.equal(card.kind, 'settore');
+  assert.equal(card.steps[0], 'G1 · Idea', 'parte con le sue fasi (i gate)');
+  assert.equal((await D('POST', '/api/crm/lancio/subito', { initiative_id: ini.body.id })).body.already, true);
+  const sig = (await F('POST', '/api/crm/radar/signals', { title: 'Palestra comunale Penne', entity: 'Comune di Penne', bu: 'edilizia', kind: 'opera_finanziata', amount: 900000 })).body;
+  const b = await F('POST', '/api/crm/lancio/subito', { signal_id: sig.id });
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  assert.ok(b.body.project_id);
+  assert.equal((await F('POST', '/api/crm/lancio/subito', {})).status, 400);
+});

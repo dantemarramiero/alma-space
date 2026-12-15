@@ -5,7 +5,7 @@
 import { h, fill, toast, loading, fmtDate, initials, debounce, today, addDays, modal, confirmDialog } from './ui.js';
 import { get, post, api, del } from './api.js';
 import { store } from './store.js';
-import { ic } from './crm-v2.js';
+import { ic, emptyState } from './crm-v2.js';
 import { shareDialog } from './condividi.js';
 import { openTicket, trashButton, remindButton, canDeleteTicket } from './tickets.js';
 import { projectDetail, editProject } from './projects.js';
@@ -24,146 +24,18 @@ const inis = (names, max = 4) => h('span.pv-inis', names.slice(0, max).map(n => 
 const glassTile = (k, v, s = '', tone = '') => h('div.pv-glass', { class: tone }, h('span.pv-k', k), h('b', v), s ? h('small', s) : null);
 const userName = id => store.users.find(u => u.id === id)?.name || '';
 
-// ═══ Sala di lancio ═════════════════════════════════════════════════════════════════════════════════
+// ═══ Niente più sala di lancio (ALM2-195, Dante 14/12: «eliminare gli step intermedi compresa la sala di lancio») ═══
+// Chi arriva qui (Radar, calendario, dashboard, Nuovi business, TED, email già nel Radar) ha già deciso: il progetto nasce subito
+// e si apre la sua scheda. Se c'era già, si apre quello.
 export async function launchRoom(container, type, id) {
-  fill(container, loading());
-  const qs = type === 'i' ? `initiative=${id}` : `signal=${id}`;
-  const r = await get(`/api/crm/lancio/proposta?${qs}`);
-  if (r.already) { location.replace(`#/crm/progetto/${r.already}`); return; }
-  const gara = r.kind === 'gara';
-  const trattativa = r.kind === 'trattativa'; // nata da una email (ALM2-55, tavola C)
-  const fromSignal = r.source.type === 'signal';
-  const money = gara || trattativa;
-  const users = r.users;
-  const opts = users.map(u => [u.id, u.name]);
-  const sel = (value, attrs = {}) => h('select.pv-sel', attrs, opts.map(([k, l]) => h('option', { value: k, selected: Number(k) === Number(value) }, l)));
-  // stato modificabile
-  const st = { owner: r.owner_id, team: r.team.map(t => ({ ...t })), phases: r.phases.map(p => ({ title: p.title, tasks: p.tasks.map(t => ({ ...t })) })), goal: { ...r.goal } };
-
-  // ── colonna sinistra: l'opportunità in grande ──
-  const tiles = trattativa
-    ? [['Valore', eur(r.amount)], ['Offerte entro', r.deadline ? day(r.deadline) : 'da capire'], ['Prossimo passo', r.concept?.prossimo_passo || '—'], ['BU', r.bu_label || '—']]
-    : gara
-    ? [['Valore', eur(r.amount)], [r.deadline ? 'Scadenza' : 'Bando atteso', r.deadline ? day(r.deadline) : r.expected_on ? day(r.expected_on) : 'da capire'], ['Fase', STAGE_LABEL[r.stage] || 'Programmata'], ['BU', r.bu_label || '—']]
-    : [['Budget', eur(r.goal.budget)], ['Clienti target', String(r.targets || 0)], ['Prossimo gate', r.next_gate ? `G${r.next_gate.n}${r.next_gate.due_date ? ` · ${day(r.next_gate.due_date)}` : ''}` : '—'], ['ASA', r.bu_label || '—']];
-  const score = Number(r.score) || 0;
-  const gauge = () => {
-    const C = Math.PI * 44;
-    const el = h('div.pv-gauge');
-    el.innerHTML = `<svg width="132" height="76" viewBox="0 0 120 70" aria-hidden="true"><defs><linearGradient id="pvg" x1="0" x2="1"><stop offset="0" stop-color="#FFB066"/><stop offset="1" stop-color="#FF8A26"/></linearGradient></defs><path d="M16 64 A44 44 0 0 1 104 64" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="10" stroke-linecap="round"/><path d="M16 64 A44 44 0 0 1 104 64" fill="none" stroke="url(#pvg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(C * score / 100).toFixed(1)} ${C.toFixed(1)}"/></svg>`;
-    el.append(h('b', String(score)), h('small', 'su 100'));
-    return el;
-  };
-  const parts = r.score_parts || {};
-  const dotTone = v => (v >= 15 ? 'gr' : v >= 8 ? 'or' : '');
-  const timeline = () => {
-    const pts = trattativa ? [['oggi', 0], ['incontro', 22], ['sopralluogo', 45], ['offerta', 80], ['esito', 100]] : gara ? [['oggi', 0], ['contatto', 22], ['bando', 55], ['offerta', 80], ['esito', 100]] : [['oggi', 0], ['G2', 25], ['G3', 50], ['G4', 75], ['Go', 100]];
-    return h('div.pv-tl', h('span.pv-tl-k', 'Linea del tempo'), h('div.pv-tl-bar', h('i', { style: { width: '22%' } }),
-      pts.map(([l, x]) => h('span.pv-tl-pt', { style: { left: `${x}%` }, class: x <= 22 ? 'on' : '' }, h('small', l)))));
-  };
-  const left = h('aside.pv-l',
-    h('a.pv-back', { href: fromSignal ? (r.source.email ? '#/crm/posta' : '#/crm/radar') : `#/crm/business/${r.source.id}` }, ic('chevron-left', 14), fromSignal ? (r.source.email ? 'Posta' : 'Radar') : 'Nuovi business'),
-    h('div.pv-l-head', h('span.pv-kicker', trattativa ? 'Sala di lancio · nata da una email' : r.source.email ? 'Da una email · gara' : gara ? `Dal Radar · ${STAGE_LABEL[r.stage] || 'Programmata'}` : 'Da Nuovi business · nuovo settore'),
-      h('h1.pv-l-title', r.name), h('div.pv-l-sub', [r.entity, r.place || r.region, r.cig ? `CIG ${r.cig}` : ''].filter(Boolean).join(' · '))),
-    h('div.pv-l-tiles', tiles.map(([k, v]) => glassTile(k, v))),
-    r.source.email ? h('section.pv-glass.pv-desc.pv-concept', h('span.pv-k', 'Cosa ha capito Alma dalla email'),
-      [['Cosa', r.concept?.cosa], ['Dove', r.concept?.dove || r.place], ['Per chi', r.concept?.per_chi || r.concept?.committente], ['Tempi', r.concept?.tempi]].filter(([, x]) => x).map(([k, x]) => h('p', h('b', `${k}: `), x)),
-      r.warm_paths.length ? h('div.pv-why', h('span.pv-dot.gr'), h('span.pv-why-k', 'Strade calde'), h('span', r.warm_paths.map(p => `${firstName(p.us)} → ${p.contact}`).join(' · '))) : null) : null,
-    gara && !r.source.email ? h('section.pv-glass.pv-score',
-      h('div.pv-row', h('b.pv-grow', 'Punteggio di Alma'), h('small', { class: score >= 70 ? 'gr' : score >= 50 ? 'or' : '' }, score >= 70 ? 'conviene' : score >= 50 ? 'da valutare' : 'debole')),
-      gauge(),
-      PARTS.filter(([k]) => parts[k] !== undefined).map(([k, l]) => h('div.pv-why', h('span.pv-dot', { class: dotTone(parts[k]) }), h('span.pv-why-k', l), h('span', String(parts[k])))),
-      r.warm_paths.length ? h('div.pv-why', h('span.pv-dot.gr'), h('span.pv-why-k', 'Strade calde'), h('span', r.warm_paths.map(p => `${firstName(p.us)} → ${p.contact}`).join(' · ')))
-        : h('div.pv-why', h('span.pv-dot'), h('span.pv-why-k', 'Strade calde'), h('span', 'nessuno ci conosce: serve un primo contatto'))) : null,
-    !gara && r.description ? h('section.pv-glass.pv-desc', h('span.pv-k', 'L\'idea'), h('p', r.description)) : null,
-    timeline());
-
-  // ── centro: squadra e piano ──
-  const teamBox = h('div.pv-team');
-  const planBox = h('div.pv-plan');
-  const drawTeam = () => fill(teamBox,
-    h('div.pv-resp', 'Responsabile: ', sel(st.owner, { 'aria-label': 'Responsabile', on: { change: e => { st.owner = Number(e.target.value); drawAll(); } } }),
-      (() => { const t = st.team.find(x => x.user_id === st.owner); return t?.why ? h('span', ` · ${t.why}`) : null; })()),
-    st.team.filter(t => t.user_id !== st.owner).map(t => h('button.pv-member', { type: 'button', class: t.on ? 'on' : '', 'aria-pressed': String(t.on),
-      on: { click: () => { t.on = !t.on; drawAll(); } } },
-      ini(t.name, 'lg'), h('span.pv-grow', h('b', t.name), h('small', ` · ${t.role}`), h('span.pv-member-why', t.why)), h('span.pv-check', t.on ? ic('check', 12) : null))),
-    (() => {
-      const add = h('select.pv-sel.pv-add', { 'aria-label': 'Aggiungi una persona' }, h('option', { value: '' }, '+ persona'),
-        users.filter(u => u.id !== st.owner && !st.team.some(t => t.user_id === u.id)).map(u => h('option', { value: u.id }, u.name)));
-      add.addEventListener('change', () => { const u = users.find(x => x.id === Number(add.value)); if (u) { st.team.push({ user_id: u.id, name: u.name, role: 'squadra', why: 'aggiunto da te', on: true }); drawAll(); } });
-      return add;
-    })());
-  const phaseColor = i => ['#FF8A26', '#FFB066', '#2C2C2C', '#8A8A8A', '#5A6B7A', '#7A5A6B'][i % 6];
-  const drawPlan = () => {
-    const n = st.phases.reduce((s, p) => s + p.tasks.length, 0);
-    fill(planBox,
-      h('div.pv-row.pv-plan-h', h('b.pv-grow', 'Il piano'), h('small', `${st.phases.length} fasi · ${n} compiti · fino all'${money ? 'esito' : 'ultimo gate'}`)),
-      st.phases.map((ph, pi) => h('div.pv-phase',
-        h('div.pv-phase-rail', h('span.pv-phase-n', { style: { background: phaseColor(pi) } }, String(pi + 1)), h('i')),
-        h('div.pv-phase-b',
-          h('input.pv-phase-t', { value: ph.title, 'aria-label': `Nome della fase ${pi + 1}`, on: { input: e => { ph.title = e.target.value; } } }),
-          ph.tasks.map((t, ti) => h('div.pv-task',
-            h('span.pv-box'),
-            h('input.pv-task-t', { value: t.title, 'aria-label': 'Compito', on: { input: e => { t.title = e.target.value; } } }),
-            sel(t.owner_id, { class: 'pv-who', 'aria-label': 'Chi', on: { change: e => { t.owner_id = Number(e.target.value); drawAll(); } } }),
-            h('input.pv-date', { type: 'date', value: t.due_date || '', 'aria-label': 'Entro', on: { change: e => { t.due_date = e.target.value; } } }),
-            h('button.pv-x', { type: 'button', 'aria-label': 'Togli il compito', on: { click: () => { ph.tasks.splice(ti, 1); drawAll(); } } }, ic('x', 12)))),
-          h('button.pv-addtask', { type: 'button', on: { click: () => { ph.tasks.push({ title: '', owner_id: st.owner, due_date: addDays(today(), 14) }); drawAll(); planBox.querySelectorAll('.pv-phase')[pi]?.querySelector('.pv-task:last-of-type .pv-task-t')?.focus(); } } }, '+ compito')))),
-      h('button.pv-addtask.phase', { type: 'button', on: { click: () => { st.phases.push({ title: 'Nuova fase', tasks: [] }); drawAll(); } } }, '+ fase'));
-  };
-
-  // ── destra: obiettivo ──
-  const goalBox = h('div.pv-goal');
-  const weighted = () => Math.round((Number(st.goal.value) || 0) * (Number(st.goal.probability) || 0) / 100);
-  const field = (k, label, suffix) => {
-    const i = h('input', { type: 'number', min: 0, step: k === 'value' || k === 'budget' ? 1000 : 1, value: st.goal[k] ?? '', 'aria-label': label });
-    i.addEventListener('input', () => { st.goal[k] = Number(i.value) || 0; drawWeighted(); });
-    return h('label.pv-gf', h('span', label), h('span.pv-gf-in', i, suffix ? h('small', suffix) : null));
-  };
-  const wBox = h('div.pv-weighted');
-  const drawWeighted = () => {
-    if (money) {
-      const margin = Math.round(weighted() * (Number(st.goal.margin) || 0) / 100);
-      fill(wBox, h('span.pv-k', 'Valore pesato'), h('b', eur(weighted())),
-        h('small', `margine atteso ${eur(margin)} · ${st.goal.hours || 0} h di lavoro${st.goal.hours ? ` = ${eur(Math.round(margin / st.goal.hours))} per ora` : ''}`));
-    } else fill(wBox, h('span.pv-k', 'Budget'), h('b', eur(st.goal.budget)), h('small', `${r.spent ? `${eur(r.spent)} già spesi · ` : ''}${st.goal.hours || 0} h di lavoro previste`));
-  };
-  const effects = h('div.pv-effects');
-  const drawEffects = () => {
-    const who = new Set(st.phases.flatMap(p => p.tasks.filter(t => t.title.trim()).map(t => t.owner_id)));
-    fill(effects, h('b', 'Cosa succede quando lanci'),
-      [['folder', 'nasce l\'opportunità in Alma Project'], ['users', `${who.size} ${who.size === 1 ? 'persona del piano entra' : 'persone del piano entrano'} nella squadra (i ticket li crea chi ci lavora)`],
-        money ? ['building', r.subject_id ? `${r.entity} è collegato al progetto` : `${r.entity} entra nel CRM`] : ['sprout', 'l\'iniziativa resta in Nuovi business, collegata'],
-        r.source.email ? ['mail', r.source.mail_owner_id && r.source.mail_owner_id !== store.me.id ? `le email sono nella casella di ${userName(r.source.mail_owner_id) || 'un collega'}: entrano solo dopo il suo sì` : r.source.mail_mode === 'auto' ? 'le email che hai scelto entrano nel progetto e le risposte nuove si aggiungono da sole' : 'le email che hai scelto entrano nel progetto; le risposte nuove aspettano il tuo sì in Posta › Da approvare'] : gara ? ['radar', 'l\'opportunità resta nel Radar con «in corso»'] : ['flag', 'i gate restano decisi dalla direzione']]
-        .map(([i, t]) => h('div.pv-eff', h('span', ic(i, 14)), t)));
-  };
-  const launchBtn = h('button.pv-launch', { type: 'button', on: { click: async () => {
-    const phases = st.phases.map(p => ({ title: p.title.trim(), tasks: p.tasks.filter(t => t.title.trim()) })).filter(p => p.tasks.length || p.title);
-    launchBtn.disabled = true;
-    try {
-      const out = await post('/api/crm/lancio', { [fromSignal ? 'signal_id' : 'initiative_id']: r.source.id, owner_id: st.owner,
-        member_ids: st.team.filter(t => t.on && t.user_id !== st.owner).map(t => t.user_id), phases, goal: st.goal, name: r.name });
-      toast(`Progetto lanciato${out.mail?.copied ? ` · ${out.mail.copied} email nel progetto` : ''}${out.mail?.pending ? ` · ${out.mail.pending} email aspettano il sì di chi le ha ricevute` : ''}`);
-      location.hash = `#/crm/progetto/${out.project_id}`;
-    } catch { launchBtn.disabled = false; }
-  } } }, ic('check', 16), 'Lancia il progetto');
-  fill(goalBox, h('b.pv-goal-t', 'L\'obiettivo'),
-    h('div.pv-gfs', money ? [field('value', 'Valore', '€'), field('probability', 'Probabilità', '%'), field('margin', 'Margine', '%'), field('hours', 'Ore stimate', 'h')]
-      : [field('budget', 'Budget', '€'), field('hours', 'Ore stimate', 'h')]),
-    wBox, effects, launchBtn, h('small.pv-after', 'si cambia tutto anche dopo, dalla scheda del progetto'));
-
-  function drawAll() { drawTeam(); drawPlan(); drawWeighted(); drawEffects(); }
-  fill(container, h('div.pv-launchroom',
-    left,
-    h('main.pv-c',
-      h('div.pv-c-head', h('span.pv-spark', ic('sparkles', 20)),
-        h('div.pv-grow', h('h2', 'Lancia il progetto'), h('p', trattativa ? 'Alma ha preparato squadra e piano dalla email: date, prossimo passo e colleghi in copia. Rivedi e lancia.' : gara ? 'Alma ha preparato squadra e piano dalla scadenza del bando e da chi conosciamo: rivedi e lancia.' : 'Alma ha preparato squadra e piano dai gate dell\'iniziativa: rivedi e lancia.')),
-        h('span.pv-stepchips', ['1 · Squadra', '2 · Piano', '3 · Obiettivo'].map((t, i) => h('span', { class: i === 0 ? 'on' : '' }, t)))),
-      h('div.pv-c-grid',
-        h('section.pv-c-team', h('div.pv-row', h('b.pv-grow', 'La squadra'), h('small', `${st.team.filter(t => t.on).length} persone`)), teamBox),
-        h('section.pv-card', planBox))),
-    h('aside.pv-r', goalBox)));
-  drawAll();
+  fill(container, h('div.pp-wait', loading(), h('p', 'Creo il progetto…')));
+  try {
+    const out = await post('/api/crm/lancio/subito', type === 'i' ? { initiative_id: id } : { signal_id: id });
+    if (!out.already) toast('Progetto creato');
+    location.replace(`#/crm/progetto/${out.project_id}`);
+  } catch {
+    fill(container, h('div.cv', h('section.cv-card', emptyState('folder', 'Non sono riuscito a creare il progetto. Riprova dal Radar.'))));
+  }
 }
 
 // ═══ I miei progetti ════════════════════════════════════════════════════════════════════════════════
@@ -284,7 +156,29 @@ export function cardMenu(items, label = 'Altro') {
 document.addEventListener('click', e => { document.querySelectorAll('details.cm-menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }); });
 
 // Elimina un progetto del CRM; se è di un Nuovo business se ne va anche l'iniziativa. true se eliminato.
+// ALM2-195: un'opportunità scelta dal Radar non si cancella, va nel cestino (Obiettivi › Opportunità dal Radar) con «Annulla»
+export async function trashOpportunity(signalId, name, onChange) {
+  await post(`/api/crm/obiettivi/radar/${signalId}/cestino`, {});
+  const root = document.getElementById('toasts');
+  if (root) {
+    let done = false;
+    const el = h('div.toast.nt-undo', h('span', `«${name}» è nel cestino`), h('button', { type: 'button', on: { click: async () => {
+      if (done) return;
+      done = true;
+      el.remove();
+      await post(`/api/crm/obiettivi/radar/${signalId}/rimetti`, {});
+      toast('Rimessa al suo posto');
+      onChange?.(true);
+    } } }, 'Annulla'));
+    root.append(el);
+    setTimeout(() => { done = true; el.remove(); }, 8000);
+  }
+  onChange?.(false);
+  return true;
+}
+
 export async function deleteCrmProject(p) {
+  if (p.signal_id) return trashOpportunity(p.signal_id, p.name, p.onChange);
   const kind = p.kind || p.crm_kind;
   const why = kind === 'settore' ? 'Se ne va anche l\'iniziativa di Nuovi business, con piano, clienti target e riflessioni.'
     : kind === 'gara' ? 'La gara resta nel Radar.' : 'Le email collegate restano nella tua posta.';
@@ -328,7 +222,10 @@ export async function crmProjectPage(container, id) {
 
   const reloadAll = reload => async () => { info = await get(`/api/crm/progetti/${id}`); if (deal) deal = (await loadDeal(id)) || deal; reload(); };
   const hero = args => (deal ? heroDeal(args) : heroBase(args));
-  const removeIt = async () => { if (await deleteCrmProject({ id, name: info.name, kind: info.kind })) location.hash = '#/crm/progetti'; };
+  const fromSignal = info.source?.type === 'signal' ? info.source.id : null; // ALM2-195: questa va nel cestino, non si cancella
+  const removeIt = async () => {
+    if (await deleteCrmProject({ id, name: info.name, kind: info.kind, signal_id: fromSignal, onChange: back => { if (back) location.hash = `#/crm/progetto/${id}`; } })) location.hash = fromSignal ? '#/crm/obiettivi' : '#/crm/progetti';
+  };
   const heroDeal = ({ p, reload, canManage }) => {
     const member = canEdit(p);
     const again = reloadAll(reload);
@@ -341,7 +238,7 @@ export async function crmProjectPage(container, id) {
       h('button.pv-ghost', { type: 'button', on: { click: () => shareDialog({ kind: 'projects', id }) } }, ic('share-2', 13), 'Condividi'), // ALM2-87
       canManage ? h('button.pv-ghost', { type: 'button', on: { click: () => editProject(p, again) } }, ic('pencil', 13), 'Modifica') : null,
       passaBtn(p, again),
-      canManage ? h('button.pv-ghost', { type: 'button', on: { click: removeIt } }, ic('trash', 13), 'Elimina') : null, // ALM2-90
+      canManage ? h('button.pv-ghost', { type: 'button', on: { click: removeIt } }, ic('trash', 13), fromSignal ? 'Sposta nel cestino' : 'Elimina') : null, // ALM2-90, ALM2-195
       member ? h('button.pv-ghost.pri', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: p.id, assignee_ids: [store.me.id] }, onSaved: again }) } }, ic('plus', 13), 'Nuovo compito') : null];
     return dealHero({ info, deal, p, member, stepper, actions, reload: again, id });
   };
@@ -381,7 +278,7 @@ export async function crmProjectPage(container, id) {
             h('button.pv-ghost', { type: 'button', on: { click: () => shareDialog({ kind: 'projects', id }) } }, ic('share-2', 13), 'Condividi'), // ALM2-87
             canManage ? h('button.pv-ghost', { type: 'button', on: { click: () => editProject(p, reload) } }, ic('pencil', 13), 'Modifica') : null,
             passaBtn(p, reloadAll(reload)),
-            canManage ? h('button.pv-ghost', { type: 'button', on: { click: removeIt } }, ic('trash', 13), 'Elimina') : null, // ALM2-90
+            canManage ? h('button.pv-ghost', { type: 'button', on: { click: removeIt } }, ic('trash', 13), fromSignal ? 'Sposta nel cestino' : 'Elimina') : null, // ALM2-90, ALM2-195
             member ? h('button.pv-ghost.pri', { type: 'button', on: { click: () => openTicket(null, { defaults: { project_id: p.id, assignee_ids: [store.me.id] }, onSaved: () => { refreshInfo().then(reload); } }) } }, ic('plus', 13), 'Nuovo compito') : null))),
       stepper,
       h('div.pv-glasses', kpis.map(([k, v, s2]) => glassTile(k, v, s2))));

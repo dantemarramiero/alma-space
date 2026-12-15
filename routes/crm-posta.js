@@ -751,6 +751,11 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
         [sg.id, uid, convId, title.slice(0, 300), [...new Set(colleagues)], concept.temi, newMode]);
       return { signal_id: sg.id, subject_id: subjectId, contacts: contactIds.length };
     });
+    // ALM2-195: dall'email nasce subito il progetto (niente Radar intermedio né sala di lancio), con le email dentro
+    if (b.project && req.app.locals.crmLaunch) {
+      const p = await req.app.locals.crmLaunch.fromSignal(req, out.signal_id, { why: 'Creata dall\'email' });
+      out.project_id = p.project_id;
+    }
     res.status(201).json(out);
   });
 
