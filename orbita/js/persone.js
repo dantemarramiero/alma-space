@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { orgView } from './org.js';
 import { renderOrganigramma } from './org-incarichi.js';
 import { orgChartBox } from './welcome.js';
-import { openChatWithEmails } from './teams.js';
+import { openChatWithEmails, openMailComposer } from './teams.js';
 import { openGrazieLoading } from './grazie.js';
 
 const lc = s => String(s || '').toLowerCase();
@@ -47,13 +47,26 @@ export async function personeView(container, params) {
       h('button.ps-thank', { type: 'button', on: { click: () => openGrazieLoading(() => personeView(container, params)) } }, 'Ringrazia un collega')));
 
   const depts = [...new Set(org.people.map(p => p.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-  let q = '', dept = '', bf = '';
+  const isWorker = p => lc(p.job_title).trim() === 'worker';
+  const nWorker = org.people.filter(isWorker).length;
+  let q = '', dept = '', kind = '', bf = '', layout = 'schede';
   const grid = h('div.ps-grid');
   const count = h('span.small.muted');
+  const layoutSeg = h('div.seg', { role: 'tablist', 'aria-label': 'Come mostrarli' }, [['schede', 'Schede'], ['elenco', 'Elenco']].map(([k, l]) =>
+    h('button', { type: 'button', 'data-k': k, class: k === layout ? 'on' : '', on: { click: () => {
+      layout = k;
+      layoutSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+      draw();
+    } } }, l)));
   const tools = h('div.ps-tools',
     h('input.input.ps-search', { type: 'search', placeholder: 'Cerca per nome, ruolo, reparto o presentazione', 'aria-label': 'Cerca un collega', on: { input: debounce(e => { q = lc(e.target.value.trim()); draw(); }, 150) } }),
+    h('label.ps-dept', 'Tipo', h('select.select', { 'aria-label': 'Tipo di persona', on: { change: e => { kind = e.target.value; draw(); } } },
+      h('option', { value: '' }, 'Tutti'),
+      h('option', { value: 'worker' }, `Worker (${nWorker})`),
+      h('option', { value: 'impiegato' }, `Impiegati (${org.people.length - nWorker})`))),
     h('label.ps-dept', 'Reparto', h('select.select', { 'aria-label': 'Reparto', on: { change: e => { dept = e.target.value; draw(); } } },
       h('option', { value: '' }, 'Tutti'), depts.map(d => h('option', { value: d }, d)))),
+    layoutSeg,
     bacheca ? h('label.ps-dept', 'Bacheca', h('select.select', { 'aria-label': 'Bacheca sul telefono', on: { change: e => { bf = e.target.value; draw(); } } },
       h('option', { value: '' }, 'Tutte'), h('option', { value: 'operai' }, 'Operai'), h('option', { value: 'ufficio' }, 'Ufficio'), h('option', { value: 'mano' }, 'Corrette a mano'))) : null,
     count);
@@ -61,11 +74,44 @@ export async function personeView(container, params) {
   draw();
 
   // ALM2-157: chi è entrato in Alma Space compare col suo profilo (foto e presentazione); gli altri con i dati di base
+  const personAvatar = (p, size) => {
+    const u = p.user_id ? userById(p.user_id) : null;
+    return avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, size);
+  };
+  const managerOf = p => (p.manager_oid ? org.people.find(x => x.oid === p.manager_oid) : null);
+  function openPerson(p) {
+    const u = p.user_id ? userById(p.user_id) : null;
+    const manager = managerOf(p);
+    const role = p.job_title || 'Ruolo non indicato';
+    const line = (label, value) => (value ? h('div.ps-info', h('span', label), h('b', value)) : null);
+    const md = modal({
+      title: h('span.row', personAvatar(p, 36), p.name),
+      body: h('div.ps-sheet',
+        h('div', h('strong', role), p.department ? ` · ${p.department}` : ''),
+        p.email
+          ? h('div.ps-info', h('span', 'Email'), h('a', { href: `mailto:${p.email}` }, p.email))
+          : h('p.muted.small', 'BOSS non ha mandato un indirizzo email per questa persona.'),
+        line('Sede', p.office),
+        manager ? h('div.ps-info', h('span', 'Responsabile'), h('button', { type: 'button', on: { click: () => { md.close(); openPerson(manager); } } }, manager.name)) : null,
+        p.bio ? h('p', p.bio) : null,
+        p.has_profile ? null : h('p.muted.small', 'Non è ancora entrato in Alma Space: qui ci sono i dati dell\'organigramma.')),
+      actions: [
+        p.email ? h('button.btn', { type: 'button', on: { click: () => { md.close(); openChatWithEmails([p.email]); } } }, 'Chat') : null,
+        p.email ? h('button.btn', { type: 'button', on: { click: () => { md.close(); openMailComposer({ to: [p.email] }); } } }, 'Email') : null,
+        u && p.has_profile ? h('a.btn', { href: `#/u/${u.id}`, on: { click: () => md.close() } }, 'Profilo') : null,
+        p.boss_url ? h('a.btn', { href: p.boss_url, target: '_blank', rel: 'noopener' }, 'Apri su BOSS') : null,
+        h('button.btn.btn-primary', { type: 'button', on: { click: () => md.close() } }, 'Chiudi'),
+      ].filter(Boolean),
+    });
+  }
   function card(p) {
     const u = p.user_id ? userById(p.user_id) : null;
     const prof = Boolean(p.has_profile);
-    return h('article.card.ps-card',
-      avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, 64),
+    return h('article.card.ps-card', { tabindex: 0, role: 'button', 'aria-label': `Apri ${p.name}`, on: {
+      click: e => { if (e.target.closest('button, a')) return; openPerson(p); },
+      keydown: e => { if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button, a')) { e.preventDefault(); openPerson(p); } },
+    } },
+      personAvatar(p, 64),
       h('strong', p.name),
       h('span.small.muted', [p.job_title, p.department].filter(Boolean).join(' · ') || ' '),
       prof ? (p.bio ? h('p.ps-bio', p.bio) : null) : h('span.ps-noprof', 'Non è ancora entrato in Alma Space'),
@@ -73,6 +119,19 @@ export async function personeView(container, params) {
       h('div.row',
         p.email ? h('button.btn.btn-sm', { type: 'button', on: { click: () => openChatWithEmails([p.email]) } }, 'Chat') : null,
         u && prof ? h('a.btn.btn-sm', { href: `#/u/${u.id}` }, 'Profilo') : null));
+  }
+  function personTable(list, { department = true } = {}) {
+    return h('div.ps-listwrap', h('table.ps-list',
+      h('thead', h('tr', h('th', 'Persona'), h('th', 'Ruolo'), department ? h('th', 'Reparto') : null, h('th', 'Email'), h('th', 'Sede'))),
+      h('tbody', list.map(p => h('tr', { tabindex: 0, on: {
+        click: e => { if (e.target.closest('a, button')) return; openPerson(p); },
+        keydown: e => { if (e.key === 'Enter') openPerson(p); },
+      } },
+        h('td', h('div.row', personAvatar(p, 28), h('strong', p.name))),
+        h('td', p.job_title || '—'),
+        department ? h('td', p.department || '—') : null,
+        h('td', p.email ? h('a', { href: `mailto:${p.email}` }, p.email) : '—'),
+        h('td', p.office || '—'))))));
   }
 
   // ALM2-160: il tasto per correggere chi è operaio — come dice l'organigramma, sempre operai, sempre ufficio
@@ -113,7 +172,8 @@ export async function personeView(container, params) {
 
   function draw() {
     const okB = p => !bf || (bf === 'operai' ? stato(p).operaio : bf === 'ufficio' ? !stato(p).operaio : stato(p).mano !== null);
-    const rows = org.people.filter(p => okB(p) && (!dept || p.department === dept) && (!q || lc(`${p.name} ${p.job_title} ${p.department} ${p.email} ${p.bio || ''}`).includes(q)));
+    const okKind = p => !kind || (kind === 'worker' ? isWorker(p) : !isWorker(p));
+    const rows = org.people.filter(p => okKind(p) && okB(p) && (!dept || p.department === dept) && (!q || lc(`${p.name} ${p.job_title} ${p.department} ${p.email} ${p.bio || ''}`).includes(q)));
     const withProf = rows.filter(p => p.has_profile).length;
     count.textContent = `${rows.length} ${rows.length === 1 ? 'persona' : 'persone'} · ${withProf} con profilo`;
     // «Per reparto»: un gruppo per reparto, con quante persone ha
@@ -128,10 +188,15 @@ export async function personeView(container, params) {
       grid.className = 'ps-groups';
       return fill(grid, names.length ? names.map(n => h('section.ps-group',
         h('h2', n, h('span.small.muted', ` · ${groups.get(n).length}`)),
-        h('div.ps-grid', groups.get(n).map(card)))) : h('div.card.empty', 'Nessuno trovato.'));
+        layout === 'elenco' ? personTable(groups.get(n), { department: false }) : h('div.ps-grid', groups.get(n).map(card)))) : h('div.card.empty', 'Nessuno trovato.'));
+    }
+    if (layout === 'elenco') {
+      grid.className = 'ps-groups';
+      return fill(grid, rows.length ? personTable(rows) : h('div.card.empty', 'Nessuno trovato.'));
     }
     grid.className = 'ps-grid';
-    fill(grid, rows.slice(0, 240).map(card), rows.length > 240 ? h('p.muted.small', 'Ne mostro 240: affina la ricerca per vedere gli altri.') : null,
+    const shown = kind ? rows : rows.slice(0, 240);
+    fill(grid, shown.map(card), rows.length > shown.length ? h('p.muted.small', 'Ne mostro 240: scegli Worker o Impiegati, oppure Elenco, per vedere gli altri.') : null,
     rows.length ? null : h('div.card.empty', 'Nessuno trovato.'));
   }
 }
