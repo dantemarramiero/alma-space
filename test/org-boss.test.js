@@ -72,10 +72,10 @@ before(async () => {
   for (const e of [ADMIN, OP]) await login(e);
 });
 after(async () => {
-  delete process.env.BOSS_PERSONALE_URL; delete process.env.BOSS_PERSONALE_TOKEN;
+  delete process.env.BOSS_PERSONALE_URL; delete process.env.BOSS_ORG_TOKEN;
   server?.close(); boss?.close(); await db?.close();
 });
-const connect = () => { process.env.BOSS_PERSONALE_URL = `http://127.0.0.1:${boss.address().port}/export`; process.env.BOSS_PERSONALE_TOKEN = 'segreto'; };
+const connect = () => { process.env.BOSS_PERSONALE_URL = `http://127.0.0.1:${boss.address().port}/export`; process.env.BOSS_ORG_TOKEN = 'segreto'; };
 
 test('puro: incarico principale, area, responsabile che salta i vacanti; inattivi e senza email fuori', () => {
   const rows = OB.peopleFromBoss(DATA());

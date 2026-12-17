@@ -60,7 +60,7 @@ async function syncOrgAuto({ db, auth, notifier, gov, actorId }) {
   const ob = require('../lib/org-boss');
   const src = (await db.query('SELECT source FROM org_sync WHERE id = 1')).rows[0]?.source;
   if (src === 'boss') {
-    if (!ob.bossConfigured()) throw new HttpError(409, 'BOSS non è collegato: resta l\'ultima lettura. Servono BOSS_PERSONALE_URL e BOSS_PERSONALE_TOKEN', 'boss_off');
+    if (!ob.bossConfigured()) throw new HttpError(409, 'BOSS non è collegato: resta l\'ultima lettura. Servono BOSS_PERSONALE_URL e BOSS_ORG_TOKEN', 'boss_off');
     return ob.syncOrgFromBoss({ db, auth, gov, notifier, actorId, applyBoss: require('./hr').applyBossData });
   }
   return syncOrg({ db, auth, notifier, gov, actorId });
