@@ -197,11 +197,13 @@ test('puro: da BOSS chi non ha catena sta sotto la sua Business Unit; chi ha la 
   const p = e => m.persone.get(e);
   assert.equal(p('op1@almacis.it').area_id, 1, 'nome della BU uguale a meno di maiuscole e spazi');
   assert.equal(p('op1@almacis.it').areaDaBoss, true);
+  assert.equal(p('op1@almacis.it').senzaCatena, true, 'chi non ha incarico né responsabile è senza catena: la vista per BU lo conta tra gli operai');
   assert.equal(p('op2@almacis.it').area_id, null);
   assert.equal(p('op3@almacis.it').area_id, null, 'BU che BOSS non elenca: non si indovina');
   assert.equal(p('man@almacis.it').area_id, 2, 'l\'area scelta a mano vince');
   assert.equal(p('cap@almacis.it').area_id, null, 'chi ha un incarico non cambia');
   assert.equal(p('cap@almacis.it').areaDaBoss, undefined);
+  assert.notEqual(p('cap@almacis.it').senzaCatena, true, 'chi ha una catena non è senza catena');
   const ds = O.daSistemare(m).filter(d => d.tipo === 'persona');
   assert.deepEqual(ds.map(d => d.email).sort(), ['man@almacis.it', 'op2@almacis.it', 'op3@almacis.it']);
   assert.equal(ds.find(d => d.email === 'man@almacis.it').motivo, 'persona_senza_riporto', 'area scelta a mano: come prima');
