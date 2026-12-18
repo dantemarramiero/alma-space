@@ -427,13 +427,16 @@ export function openInformativa({ onRead } = {}) {
 export function consensoGate() {
   return new Promise(resolve => {
     let letta = false;
-    const tick = h('input', { type: 'checkbox', id: 'cs-tick', disabled: true });
-    const hint = h('span.cs-hint', ic('lock', 14), "Apri prima l'informativa: poi potrai spuntare.");
+    // la spunta non è «disabled»: un campo disabilitato non riceve il tocco, invece toccarla prima di aver letto apre l'informativa
+    const tick = h('input.cs-locked', { type: 'checkbox', id: 'cs-tick', 'aria-disabled': 'true' });
+    const hint = h('button.cs-hint', { type: 'button' }, ic('lock', 14), "Apri prima l'informativa: poi potrai spuntare.");
     const entra = h('button.cs-btn', { type: 'button', disabled: true }, 'Entra');
     const foot = h('span.cs-foot', "Apri l'informativa, chiudila, metti la spunta: «Entra» si accende.");
     const apri = e => { e.preventDefault(); openInformativa({ onRead: () => {
-      letta = true; tick.disabled = false; hint.hidden = true; foot.textContent = '«Entra» si accende quando metti la spunta.'; tick.focus();
+      letta = true; tick.classList.remove('cs-locked'); tick.removeAttribute('aria-disabled'); hint.hidden = true; foot.textContent = '«Entra» si accende quando metti la spunta.'; tick.focus();
     } }); };
+    hint.addEventListener('click', apri);
+    tick.addEventListener('click', e => { if (!letta) apri(e); }); // anche dal testo della spunta (il label passa il tocco alla casella)
     tick.addEventListener('change', () => { entra.disabled = !(letta && tick.checked); entra.classList.toggle('dark', !entra.disabled); });
     entra.addEventListener('click', async () => {
       entra.disabled = true;

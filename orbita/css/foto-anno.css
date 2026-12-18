@@ -165,10 +165,10 @@ body.vista-strip-on { padding-top: 40px; }
 .cs-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
 .cs-check { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; font-size: 12px; color: #6B6B6B; line-height: 1.45; cursor: pointer; }
 .cs-check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: #2C2C2C; flex: none; }
-.cs-check input:disabled { opacity: .45; cursor: not-allowed; }
+.cs-check input.cs-locked { opacity: .45; }
 .cs-check a { color: #2C2C2C; }
 .cs-check a.strong { font-weight: 700; }
-.cs-hint { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #B54E0A; font-weight: 500; }
+.cs-hint { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #B54E0A; font-weight: 500; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; font-family: inherit; }
 .cs-hint[hidden] { display: none; }
 .cs-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 14px; border: 0; background: #DCD9D3; color: #6B6B6B; font: inherit; font-size: 16px; font-weight: 700; cursor: not-allowed; }
 .cs-btn.dark { background: #2C2C2C; color: #fff; cursor: pointer; }
