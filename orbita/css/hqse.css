@@ -185,3 +185,11 @@ a.hq-ev { text-decoration: none; }
 .hq-file { cursor: pointer; }
 .hq-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .hq-t select.input { min-width: 180px; padding: 6px 10px; }
+
+/* «Carica» (canvas approvato il 18/12/2026): pulsante sotto «Metti in qualifica» e zona del file nella finestra */
+.hq-acts { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.hq-acts .btn { justify-content: center; }
+.hq-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px; border: 1.5px dashed var(--cv-line-strong); border-radius: 12px;
+  background: var(--cv-soft); text-align: center; color: var(--cv-orange); cursor: pointer; }
+.hq-drop b { color: var(--cv-ink); }
+.hq-drop.on, .hq-drop:hover { border-color: var(--cv-orange); }
