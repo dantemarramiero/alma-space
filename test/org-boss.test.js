@@ -232,5 +232,17 @@ test('puro: operai senza incarico, conteggi per Business Unit e nessun responsab
   assert.equal(by['b@almacis.it'].department, 'Reti BP/MP');
   assert.equal(by['b@almacis.it'].con_incarico, false);
   assert.equal(by['a@almacis.it'].con_incarico, true);
-  assert.deepEqual(OB.riepilogoBu(rows, data.businessUnits), { perBu: { 'Reti BP/MP': 1, Fibra: 1 }, senzaBu: 1, buNonRiconosciuta: 1, sottoBu: 2, conIncarico: 1 });
+  assert.deepEqual(OB.riepilogoBu(rows, data.businessUnits), { perBu: { 'Reti BP/MP': 1, Fibra: 1 }, senzaBu: 1, buNonRiconosciuta: 1, sottoBu: 2, conPiuBu: 0, conIncarico: 1 });
+});
+
+test('puro: BOSS manda tutte le BU unite da «, »: la principale è la prima, nessuna parte riconosciuta = non riconosciuta', () => {
+  const businessUnits = ['Facility Management', 'ISA', 'Impianti', 'Reti AP', 'Reti BP/MP'].map((nome, i) => ({ id: i + 1, nome, tipo: 'operativa', attiva: true }));
+  const bu = ['Facility Management, Impianti', 'Facility Management, Impianti', 'ISA, Impianti', 'Reti AP, Reti BP/MP', 'Impianti', 'facility  management ,IMPIANTI', 'Altro, Impianti', 'Sconosciuta, Altra', null];
+  const rows = bu.map((x, i) => ({ email: `p${i}@example.test`, department: x, con_incarico: false, manager_email: null }));
+  const r = OB.riepilogoBu(rows, businessUnits);
+  assert.deepEqual(r.perBu, { 'Facility Management': 3, ISA: 1, 'Reti AP': 1, Impianti: 2 });
+  assert.equal(r.buNonRiconosciuta, 1, 'solo quando nessuna parte combacia');
+  assert.equal(r.senzaBu, 1);
+  assert.equal(r.sottoBu, 7);
+  assert.equal(r.conPiuBu, 5, 'con almeno due BU riconosciute; «Altro, Impianti» ne ha una sola');
 });

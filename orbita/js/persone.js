@@ -71,14 +71,15 @@ export async function personeView(container, params) {
       h('option', { value: '' }, 'Tutte'), h('option', { value: 'operai' }, 'Operai'), h('option', { value: 'ufficio' }, 'Ufficio'), h('option', { value: 'mano' }, 'Corrette a mano'))) : null,
     count);
   fill(body, vista === 'reparti' ? null : week, tools, grid);
-  draw();
 
   // ALM2-157: chi è entrato in Alma Space compare col suo profilo (foto e presentazione); gli altri con i dati di base
-  const personAvatar = (p, size) => {
+  function personAvatar(p, size) {
     const u = p.user_id ? userById(p.user_id) : null;
     return avatar(u?.avatar_id ? u : { name: p.name, email: p.email, avatar_id: p.photo_id }, size);
-  };
-  const managerOf = p => (p.manager_oid ? org.people.find(x => x.oid === p.manager_oid) : null);
+  }
+  function managerOf(p) {
+    return p.manager_oid ? org.people.find(x => x.oid === p.manager_oid) : null;
+  }
   function openPerson(p) {
     const u = p.user_id ? userById(p.user_id) : null;
     const manager = managerOf(p);
@@ -199,4 +200,5 @@ export async function personeView(container, params) {
     fill(grid, shown.map(card), rows.length > shown.length ? h('p.muted.small', 'Ne mostro 240: scegli Worker o Impiegati, oppure Elenco, per vedere gli altri.') : null,
     rows.length ? null : h('div.card.empty', 'Nessuno trovato.'));
   }
+  draw();
 }

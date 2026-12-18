@@ -212,3 +212,34 @@ test('puro: da BOSS chi non ha catena sta sotto la sua Business Unit; chi ha la 
   assert.equal(ms.persone.get('op1@almacis.it').area_id, null);
   assert.ok(O.daSistemare(ms).filter(d => d.tipo === 'persona').every(d => d.motivo === 'persona_senza_riporto'));
 });
+
+test('puro: più BU in una stringa — principale la prima, le altre secondarie, accenti e maiuscole contano come uguali', () => {
+  const noti = new Map([['facility management', 1], ['impianti', 2], ['reti ap', 3], ['reti bp/mp', 4], ['qualita', 5], ['a, b', 6]]
+    .map(([k, v]) => [O.normBu(k), v]));
+  assert.deepEqual(O.trovaBu('Facility Management, Impianti', noti), { principale: 1, secondarie: [2] });
+  assert.deepEqual(O.trovaBu('Reti AP, Reti BP/MP', noti), { principale: 3, secondarie: [4] });
+  assert.deepEqual(O.trovaBu('Impianti', noti), { principale: 2, secondarie: [] }, 'una BU sola: come prima');
+  assert.deepEqual(O.trovaBu('QUALITÀ,  impianti ', noti), { principale: 5, secondarie: [2] }, 'accenti, maiuscole, spazi');
+  assert.deepEqual(O.trovaBu('Sconosciuta, Impianti', noti), { principale: 2, secondarie: [] }, 'basta una parte riconosciuta');
+  assert.deepEqual(O.trovaBu('A, B', noti), { principale: 6, secondarie: [] }, 'un nome che contiene la virgola vale intero');
+  assert.deepEqual(O.trovaBu('Impianti, Impianti', noti), { principale: 2, secondarie: [] }, 'senza doppioni');
+  assert.equal(O.trovaBu('Sconosciuta, Altra', noti), null);
+  assert.equal(O.trovaBu('', noti), null);
+  // nel modello: nodo padre = la principale; secondarie solo come dato; chi ha la catena non cambia
+  const m = O.build({
+    fonte: 'boss',
+    aree: [{ id: 1, nome: 'Facility Management', tipo: 'operativa', attiva: true }, { id: 2, nome: 'Impianti', tipo: 'operativa', attiva: true }],
+    livelli: [{ id: 1, nome: 'Direzione', ordine: 1, approva: true, attivo: true }],
+    incarichi: [{ id: 10, nome: 'Resp', area_id: 2, livello_id: 1, riporta_a_id: null, ricoperto_da: 'cap@almacis.it', attivo: true }],
+    entra: [
+      { oid: 'a', name: 'Capo', email: 'cap@almacis.it', job_title: 'Resp', department: 'Facility Management, Impianti' },
+      { oid: 'b', name: 'Due BU', email: 'due@almacis.it', job_title: 'Worker', department: 'Facility Management, Impianti' },
+      { oid: 'c', name: 'Nessuna', email: 'no@almacis.it', job_title: 'Worker', department: 'Boh, Altro' },
+    ],
+    persone: [], accounts: new Set(),
+  });
+  assert.equal(m.persone.get('due@almacis.it').area_id, 1);
+  assert.deepEqual(m.persone.get('due@almacis.it').buSecondarie, [2]);
+  assert.equal(m.persone.get('cap@almacis.it').area_id, null, 'chi ha un incarico non cambia');
+  assert.deepEqual(O.daSistemare(m).filter(d => d.tipo === 'persona').map(d => d.testo), ['Business Unit non riconosciuta']);
+});
