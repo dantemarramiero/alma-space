@@ -343,45 +343,57 @@ function perArea(box, f) {
 }
 
 // Persone per BU (da BOSS): tutte le persone, operai e impiegati, sotto la loro Business Unit: una scheda per BU, chiusa con i numeri,
-// aperta con le persone. Non disegna riporti: non ce n'è una catena da mostrare. Operaio = chi non ha incarico né responsabile in BOSS (la regola che lo mette sotto la BU), o ha qualifica «Worker».
+// aperta con le persone. Non disegna riporti: non ce n'è una catena da mostrare.
+// Operaio o impiegato lo dice il codice qualifica che manda BOSS (Oq, Os, Og, Oa, Oc · It, Ia · Q · D · Tf); chi non ce l'ha sta in «Altri».
 let tipoBu = 'tutti';
 const buAperte = new Set();
-const eOperaio = p => p.senzaCatena || norm(p.jobTitle) === 'worker';
+const QUALIFICHE = {
+  oq: ['operaio', 'Operaio qualificato'], os: ['operaio', 'Operaio specializzato'], og: ['operaio', 'Operaio generico'],
+  oa: ['operaio', 'Operaio apprendista'], oc: ['operaio', 'Operaio comune'],
+  it: ['impiegato', 'Impiegato tecnico'], ia: ['impiegato', 'Impiegato amministrativo'],
+  q: ['quadro', 'Quadro'], d: ['dirigente', 'Dirigente'], tf: ['tirocinante', 'Tirocinante'],
+};
+const qualificaDi = p => QUALIFICHE[norm(p.qualifica)] || null;
+const categoria = p => qualificaDi(p)?.[0] || 'altro';
+const eOperaio = p => categoria(p) === 'operaio';
+const eImpiegato = p => categoria(p) === 'impiegato';
+const mestiere = p => qualificaDi(p)?.[1] || p.jobTitle;
 function personePerBu(box, f) {
   const filtrate = M.persone.filter(p => p.inEntra
     && (!f.filtroArea || (f.filtroArea === 'none' ? p.buVista == null : String(p.buVista) === String(f.filtroArea)))
     && (!f.cerca || [p.nome, p.jobTitle, p.department].some(x => norm(x).includes(f.cerca))));
   const nOp = filtrate.filter(eOperaio).length;
-  const righe = filtrate.filter(p => tipoBu === 'tutti' || (tipoBu === 'operai' ? eOperaio(p) : !eOperaio(p)));
+  const nImp = filtrate.filter(eImpiegato).length;
+  const righe = filtrate.filter(p => tipoBu === 'tutti' || (tipoBu === 'operai' ? eOperaio(p) : tipoBu === 'impiegati' ? eImpiegato(p) : !eOperaio(p) && !eImpiegato(p)));
   const gruppi = new Map();
   for (const p of righe) gruppi.set(p.buVista ?? null, [...(gruppi.get(p.buVista ?? null) || []), p]);
   const ordine = [...M.aree.filter(a => gruppi.has(a.id)).map(a => a.id), ...(gruppi.has(null) ? [null] : [])];
-  const tessera = p => h('div.oi-pb-t', { title: [p.nome, p.jobTitle, p.buVistaSecondarie?.length ? `anche ${p.buVistaSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') },
+  const tessera = p => h('div.oi-pb-t', { title: [p.nome, mestiere(p), p.buVistaSecondarie?.length ? `anche ${p.buVistaSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') },
     foto(p.email, 28),
-    h('span.oi-pb-n', h('b', p.nome), h('small', [p.jobTitle, p.buVistaSecondarie?.length ? `anche ${p.buVistaSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') || ' ')));
+    h('span.oi-pb-n', h('b', p.nome), h('small', [mestiere(p), p.buVistaSecondarie?.length ? `anche ${p.buVistaSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') || ' ')));
   const scheda = id => {
     const a = id == null ? null : area(id);
     const lista = gruppi.get(id);
     const key = String(id);
     const aperta = buAperte.has(key);
-    const op = lista.filter(eOperaio).length;
+    const op = lista.filter(eOperaio).length, imp = lista.filter(eImpiegato).length, altri = lista.length - op - imp;
     return h('section.oi-pb-card', { class: id == null ? 'senza' : '' },
       h('button.oi-pb-head', { type: 'button', 'aria-expanded': String(aperta), on: { click: () => { if (aperta) buAperte.delete(key); else buAperte.add(key); personePerBu(box, f); } } },
         a ? sq(a) : ic('alert-triangle', 14),
         h('span.oi-pb-title', h('b', a?.nome || 'Senza BU riconosciuta'),
-          h('small', `${lista.length} ${lista.length === 1 ? 'persona' : 'persone'} · ${op} ${op === 1 ? 'operaio' : 'operai'} · ${lista.length - op} ${lista.length - op === 1 ? 'impiegato' : 'impiegati'}`)),
+          h('small', `${lista.length} ${lista.length === 1 ? 'persona' : 'persone'} · ${op} ${op === 1 ? 'operaio' : 'operai'} · ${imp} ${imp === 1 ? 'impiegato' : 'impiegati'}${altri ? ` · ${altri} ${altri === 1 ? 'altro' : 'altri'}` : ''}`)),
         h('span.oi-pb-plus', aperta ? '−' : `+${lista.length}`)),
       aperta ? h('div.oi-pb-body', lista.map(tessera)) : null);
   };
   const chip = (k, label, n) => h('button', { type: 'button', class: k === tipoBu ? 'on' : '', 'aria-pressed': String(k === tipoBu), on: { click: () => { tipoBu = k; personePerBu(box, f); } } }, `${label} `, h('span.cv-muted', String(n)));
   fill(box,
     h('div.oi-pb-bar',
-      h('div.seg', { role: 'group', 'aria-label': 'Quali persone' }, chip('tutti', 'Tutti', filtrate.length), chip('operai', 'Operai', nOp), chip('impiegati', 'Impiegati', filtrate.length - nOp)),
+      h('div.seg', { role: 'group', 'aria-label': 'Quali persone' }, chip('tutti', 'Tutti', filtrate.length), chip('operai', 'Operai', nOp), chip('impiegati', 'Impiegati', nImp), chip('altri', 'Altri', filtrate.length - nOp - nImp)),
       h('span.oi-pb-btns',
         h('button.btn.btn-sm', { type: 'button', on: { click: () => { for (const id of ordine) buAperte.add(String(id)); personePerBu(box, f); } } }, 'Apri tutte'),
         h('button.btn.btn-sm', { type: 'button', on: { click: () => { buAperte.clear(); personePerBu(box, f); } } }, 'Chiudi tutte'))),
     ordine.length ? h('div.oi-pb-grid', ordine.map(scheda)) : h('div.card.empty', 'Nessuna persona trovata.'),
-    h('p.cv-small.cv-muted.oi-hint', 'Ogni persona sta sotto la sua Business Unit come la manda BOSS; chi ne ha due sta sotto la prima. Nessuna linea: qui non ci sono riporti, solo chi fa parte di quale BU.'));
+    h('p.cv-small.cv-muted.oi-hint', 'Ogni persona sta sotto la sua Business Unit come la manda BOSS; chi ne ha due sta sotto la prima. Nessuna linea: qui non ci sono riporti, solo chi fa parte di quale BU. Operai e impiegati sono quelli della qualifica in BOSS; «Altri» sono quadri, dirigenti, tirocinanti e chi non ha la qualifica.'));
 }
 
 // ── scheda di un incarico ────────────────────────────────────────────────────────────────────────────
