@@ -251,3 +251,12 @@ test('puro: più BU in una stringa — principale la prima, le altre secondarie,
   assert.equal(O.build({ ...{ fonte: 'microsoft' }, aree: [], livelli: [], incarichi: [], entra: [{ oid: 'x', name: 'X', email: 'x@almacis.it', department: 'Impianti' }], persone: [], accounts: new Set() }).persone.get('x@almacis.it').buVista, undefined, 'da Microsoft nulla');
   assert.deepEqual(O.daSistemare(m).filter(d => d.tipo === 'persona').map(d => d.testo), ['Business Unit non riconosciuta']);
 });
+
+test('la persona porta il codice qualifica di BOSS (e null se manca)', () => {
+  const m = O.build({ fonte: 'boss', aree: [], livelli: [], incarichi: [], entra: [
+    { oid: 'a', name: 'A', email: 'a@almacis.it', job_title: 'Operaio qualificato', qualifica: 'Oq', department: 'Impianti' },
+    { oid: 'b', name: 'B', email: 'b@almacis.it', job_title: 'X', department: 'Impianti' },
+  ], persone: [], accounts: new Set() });
+  assert.equal(m.persone.get('a@almacis.it').qualifica, 'Oq');
+  assert.equal(m.persone.get('b@almacis.it').qualifica, null);
+});

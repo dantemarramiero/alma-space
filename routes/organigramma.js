@@ -22,7 +22,7 @@ async function loadState(db) {
     db.query('SELECT id, nome, ordine, approva, attivo FROM org_livelli ORDER BY ordine, id'),
     db.query('SELECT id, nome, area_id, livello_id, riporta_a_id, ricoperto_da, responsabile_area, attivo, updated_at, boss_url FROM org_incarichi ORDER BY id'),
     // la foto: quella che la persona ha in Alma, altrimenti quella del profilo Microsoft letta di notte (ALM2-124)
-    db.query(`SELECT o.oid, o.name, lower(o.email) AS email, o.job_title, o.department, o.manager_oid, o.boss_url,
+    db.query(`SELECT o.oid, o.name, lower(o.email) AS email, o.job_title, o.qualifica, o.department, o.manager_oid, o.boss_url,
                      COALESCE((SELECT u.avatar_id FROM users u WHERE (u.oid = o.oid OR lower(u.email) = lower(o.email)) AND u.avatar_id IS NOT NULL LIMIT 1), o.photo_id) AS photo_id
                 FROM org_people o WHERE o.email IS NOT NULL`),
     db.query('SELECT email, nome, esterno, riporta_a_incarico_id, incarico_principale_id, area_id FROM org_persone'),
@@ -81,7 +81,7 @@ function vista(state) {
     updatedAt: i.updated_at || null,
   }));
   const persone = [...m.persone.values()].filter(p => p.inEntra || p.esterno || p.incarichi.length).map(p => ({
-    email: p.email, nome: p.nome, esterno: p.esterno, inEntra: p.inEntra, account: p.account, jobTitle: p.jobTitle || null, department: p.department || null,
+    email: p.email, nome: p.nome, esterno: p.esterno, inEntra: p.inEntra, account: p.account, jobTitle: p.jobTitle || null, qualifica: p.qualifica || null, department: p.department || null,
     oid: p.oid && !String(p.oid).startsWith('boss:') ? p.oid : null, foto: p.foto || null, bossUrl: p.bossUrl || null,
     incarichi: p.incarichi, incaricoPrincipaleId: m.principaleDi(p), riportaAIncaricoId: p.riporta_a_incarico_id, businessUnitId: p.area_id, buDaBoss: !!p.areaDaBoss, senzaCatena: !!p.senzaCatena, buSecondarie: p.buSecondarie || [], buVista: p.buVista ?? null, buVistaSecondarie: p.buVistaSecondarie || [],
     chiApprova: O.chiApprova(m, p.email),

@@ -148,6 +148,11 @@ test('conferma: org_people da BOSS, id Microsoft tenuti, ruoli dal livello, Alma
   assert.equal(inc.find(i => i.nome === 'Project Manager Impianti').ricoperto_da, null);
   // l'organigramma non crea più persone in Alma HR (contratto, CCNL e date non arrivano da questo export): le persone di HR vengono solo dalla lettura HR
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM hr_people WHERE source = \'boss\'')).rows[0].n, 0);
+  // il codice qualifica di BOSS resta nella sua colonna (in job_title, per chi ha un incarico, c'è il nome dell'incarico)
+  const q = Object.fromEntries((await db.query("SELECT lower(email) AS email, qualifica, job_title FROM org_people WHERE email IS NOT NULL")).rows.map(r => [r.email, r]));
+  assert.equal(q['elisa@almacis.it'].qualifica, 'Tecnico');
+  assert.equal(q['giulia@almacis.it'].qualifica, null);
+  assert.equal(q['giulia@almacis.it'].job_title, 'Amministratore Delegato');
 });
 
 test('dopo il passaggio: aggiorna da BOSS; elenco sospetto e BOSS giù non toccano l\'ultima lettura', async () => {
@@ -262,4 +267,21 @@ test('la lettura dell\'organigramma non tocca i dati di Alma HR (contratto, CCNL
   assert.deepEqual(dopo, prima, 'nessuna persona di HR riscritta, creata o disattivata');
   // l'organigramma invece è aggiornato (incarichi e aree da BOSS)
   assert.ok((await db.query('SELECT 1 FROM org_incarichi WHERE boss_id IS NOT NULL AND attivo')).rows.length > 0);
+});
+
+test('puro: il codice qualifica di BOSS resta com\'è anche per chi ha un incarico', () => {
+  const rows = OB.peopleFromBoss({
+    personale: [
+      { id: 1, nome: 'A', cognome: 'Dir', email: 'a@almacis.it', businessUnit: 'Generali', qualifica: 'D', attivo: true },
+      { id: 2, nome: 'B', cognome: 'Op', email: 'b@almacis.it', businessUnit: 'Impianti', qualifica: ' Oq ', attivo: true },
+      { id: 3, nome: 'C', cognome: 'Senza', email: 'c@almacis.it', businessUnit: 'Impianti', attivo: true },
+    ],
+    businessUnits: [{ id: 'b1', nome: 'Generali', tipo: 'funzionale', attiva: true }],
+    livelli: [], incarichi: [{ id: 'i1', nome: 'Direttore Generale', businessUnitId: 'b1', ricopertoDaPersonaleId: 1, attivo: true }],
+  });
+  const by = Object.fromEntries(rows.map(r => [r.email, r]));
+  assert.equal(by['a@almacis.it'].job_title, 'Direttore Generale');
+  assert.equal(by['a@almacis.it'].qualifica, 'D', 'il codice non si perde dietro il nome dell\'incarico');
+  assert.equal(by['b@almacis.it'].qualifica, 'Oq', 'senza spazi attorno');
+  assert.equal(by['c@almacis.it'].qualifica, null);
 });
