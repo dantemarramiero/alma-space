@@ -11,7 +11,7 @@ import { ic, pill, av, pageTop, title, emptyState, seg, cvModal } from './crm-v2
 import { openChatWith, openChatWithEmails, openMailComposer } from './teams.js';
 
 const TABS = [['organigramma', 'Organigramma'], ['persone', 'Persone'], ['livelli', 'Livelli e aree'], ['ruoli', 'Ruoli e Microsoft Entra'], ['storia', 'Storia dei cambi']];
-const VISTE = [['matrice', 'Matrice'], ['albero', 'Albero'], ['area', 'Per area']];
+const VISTE = [['matrice', 'Matrice'], ['albero', 'Albero'], ['area', 'Per area'], ['bu', 'Persone per BU']];
 const NODO_L = 250, NODO_A = 60, GAP_O = 44, GAP_V = 76, GAP_PILA = 8, RIENTRO = 22, TESTA_PILA = 18;
 const norm = s => String(s || '').trim().toLowerCase();
 let M = null; // il modello caricato
@@ -97,6 +97,7 @@ function organigrammaTab(box, vista, go, reload, nds) {
   const draw = () => {
     if (vista === 'matrice') matrice(viewBox, { filtroArea, cerca, select });
     else if (vista === 'albero') albero(viewBox, { filtroArea, cerca, select });
+    else if (vista === 'bu') personePerBu(viewBox, { filtroArea, cerca, select, redraw: draw });
     else perArea(viewBox, { filtroArea, cerca, select });
   };
   const drawScheda = () => { if (!sel || !incarico(sel)) { scheda.hidden = true; return; } scheda.hidden = false; schedaIncarico(scheda, sel, reload, () => select(null)); };
@@ -107,8 +108,9 @@ function organigrammaTab(box, vista, go, reload, nds) {
     h('div.oi-row', h('span.cv-small.cv-muted', `${M.persone.filter(p => p.inEntra).length} persone · ${M.incarichi.length} incarichi`),
       nds ? h('button.oi-ds', { type: 'button', on: { click: () => go('organigramma', 'area') } }, ic('alert-triangle', 15), PUB ? `${nds} da sistemare su BOSS` : `${nds} da sistemare`)
         : PUB && !M.puoSistemare ? null : pill('Niente da sistemare', 'gr')));
-  fill(box, bar, M.incarichi.length ? h('div.oi-split', viewBox, scheda) : emptyState('network', PUB ? 'L\'organigramma non è ancora arrivato da BOSS.' : 'Ancora nessun incarico. Crea il primo, importa un foglio o parti dai responsabili di Entra (Importa da foglio).'));
-  if (M.incarichi.length) { draw(); drawScheda(); }
+  const haBu = M.persone.some(p => p.buVista != null);
+  fill(box, bar, M.incarichi.length || haBu ? h('div.oi-split', viewBox, scheda) : emptyState('network', PUB ? 'L\'organigramma non è ancora arrivato da BOSS.' : 'Ancora nessun incarico. Crea il primo, importa un foglio o parti dai responsabili di Entra (Importa da foglio).'));
+  if (M.incarichi.length || haBu) { draw(); drawScheda(); }
 }
 
 const match = (i, { filtroArea, cerca }) => (!filtroArea || (filtroArea === 'none' ? !i.businessUnitId : String(i.businessUnitId) === String(filtroArea)))
@@ -338,6 +340,48 @@ function perArea(box, f) {
     if (items.length) out.push(h('div.oi-grp', t), h('section.cv-card', items));
   }
   fill(box, h('div.oi-pa', out));
+}
+
+// Persone per BU (da BOSS): tutte le persone, operai e impiegati, sotto la loro Business Unit: una scheda per BU, chiusa con i numeri,
+// aperta con le persone. Non disegna riporti: non ce n'è una catena da mostrare. Operaio = qualifica «Worker», come in Persone.
+let tipoBu = 'tutti';
+const buAperte = new Set();
+const eOperaio = p => norm(p.jobTitle) === 'worker';
+function personePerBu(box, f) {
+  const filtrate = M.persone.filter(p => p.inEntra
+    && (!f.filtroArea || (f.filtroArea === 'none' ? p.buVista == null : String(p.buVista) === String(f.filtroArea)))
+    && (!f.cerca || [p.nome, p.jobTitle, p.department].some(x => norm(x).includes(f.cerca))));
+  const nOp = filtrate.filter(eOperaio).length;
+  const righe = filtrate.filter(p => tipoBu === 'tutti' || (tipoBu === 'operai' ? eOperaio(p) : !eOperaio(p)));
+  const gruppi = new Map();
+  for (const p of righe) gruppi.set(p.buVista ?? null, [...(gruppi.get(p.buVista ?? null) || []), p]);
+  const ordine = [...M.aree.filter(a => gruppi.has(a.id)).map(a => a.id), ...(gruppi.has(null) ? [null] : [])];
+  const tessera = p => h('div.oi-pb-t', { title: [p.nome, p.jobTitle, p.buVistaSecondarie?.length ? `anche ${p.buVistaSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') },
+    foto(p.email, 28),
+    h('span.oi-pb-n', h('b', p.nome), h('small', [p.jobTitle, p.buVistaSecondarie?.length ? `anche ${p.buVistaSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') || ' ')));
+  const scheda = id => {
+    const a = id == null ? null : area(id);
+    const lista = gruppi.get(id);
+    const key = String(id);
+    const aperta = buAperte.has(key);
+    const op = lista.filter(eOperaio).length;
+    return h('section.oi-pb-card', { class: id == null ? 'senza' : '' },
+      h('button.oi-pb-head', { type: 'button', 'aria-expanded': String(aperta), on: { click: () => { if (aperta) buAperte.delete(key); else buAperte.add(key); personePerBu(box, f); } } },
+        a ? sq(a) : ic('alert-triangle', 14),
+        h('span.oi-pb-title', h('b', a?.nome || 'Senza BU riconosciuta'),
+          h('small', `${lista.length} ${lista.length === 1 ? 'persona' : 'persone'} · ${op} ${op === 1 ? 'operaio' : 'operai'} · ${lista.length - op} ${lista.length - op === 1 ? 'impiegato' : 'impiegati'}`)),
+        h('span.oi-pb-plus', aperta ? '−' : `+${lista.length}`)),
+      aperta ? h('div.oi-pb-body', lista.map(tessera)) : null);
+  };
+  const chip = (k, label, n) => h('button', { type: 'button', class: k === tipoBu ? 'on' : '', 'aria-pressed': String(k === tipoBu), on: { click: () => { tipoBu = k; personePerBu(box, f); } } }, `${label} `, h('span.cv-muted', String(n)));
+  fill(box,
+    h('div.oi-pb-bar',
+      h('div.seg', { role: 'group', 'aria-label': 'Quali persone' }, chip('tutti', 'Tutti', filtrate.length), chip('operai', 'Operai', nOp), chip('impiegati', 'Impiegati', filtrate.length - nOp)),
+      h('span.oi-pb-btns',
+        h('button.btn.btn-sm', { type: 'button', on: { click: () => { for (const id of ordine) buAperte.add(String(id)); personePerBu(box, f); } } }, 'Apri tutte'),
+        h('button.btn.btn-sm', { type: 'button', on: { click: () => { buAperte.clear(); personePerBu(box, f); } } }, 'Chiudi tutte'))),
+    ordine.length ? h('div.oi-pb-grid', ordine.map(scheda)) : h('div.card.empty', 'Nessuna persona trovata.'),
+    h('p.cv-small.cv-muted.oi-hint', 'Ogni persona sta sotto la sua Business Unit come la manda BOSS; chi ne ha due sta sotto la prima. Nessuna linea: qui non ci sono riporti, solo chi fa parte di quale BU.'));
 }
 
 // ── scheda di un incarico ────────────────────────────────────────────────────────────────────────────

@@ -241,5 +241,11 @@ test('puro: più BU in una stringa — principale la prima, le altre secondarie,
   assert.equal(m.persone.get('due@almacis.it').area_id, 1);
   assert.deepEqual(m.persone.get('due@almacis.it').buSecondarie, [2]);
   assert.equal(m.persone.get('cap@almacis.it').area_id, null, 'chi ha un incarico non cambia');
+  // «Persone per BU»: la BU la hanno tutti, anche chi ha un incarico; il resto del modello non cambia
+  assert.equal(m.persone.get('cap@almacis.it').buVista, 1);
+  assert.deepEqual(m.persone.get('cap@almacis.it').buVistaSecondarie, [2]);
+  assert.equal(m.persone.get('due@almacis.it').buVista, 1);
+  assert.equal(m.persone.get('no@almacis.it').buVista, null);
+  assert.equal(O.build({ ...{ fonte: 'microsoft' }, aree: [], livelli: [], incarichi: [], entra: [{ oid: 'x', name: 'X', email: 'x@almacis.it', department: 'Impianti' }], persone: [], accounts: new Set() }).persone.get('x@almacis.it').buVista, undefined, 'da Microsoft nulla');
   assert.deepEqual(O.daSistemare(m).filter(d => d.tipo === 'persona').map(d => d.testo), ['Business Unit non riconosciuta']);
 });
