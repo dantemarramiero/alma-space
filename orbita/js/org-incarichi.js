@@ -343,10 +343,10 @@ function perArea(box, f) {
 }
 
 // Persone per BU (da BOSS): tutte le persone, operai e impiegati, sotto la loro Business Unit: una scheda per BU, chiusa con i numeri,
-// aperta con le persone. Non disegna riporti: non ce n'è una catena da mostrare. Operaio = qualifica «Worker», come in Persone.
+// aperta con le persone. Non disegna riporti: non ce n'è una catena da mostrare. Operaio = chi non ha incarico né responsabile in BOSS (la regola che lo mette sotto la BU), o ha qualifica «Worker».
 let tipoBu = 'tutti';
 const buAperte = new Set();
-const eOperaio = p => norm(p.jobTitle) === 'worker';
+const eOperaio = p => p.senzaCatena || norm(p.jobTitle) === 'worker';
 function personePerBu(box, f) {
   const filtrate = M.persone.filter(p => p.inEntra
     && (!f.filtroArea || (f.filtroArea === 'none' ? p.buVista == null : String(p.buVista) === String(f.filtroArea)))
