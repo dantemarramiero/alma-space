@@ -217,7 +217,36 @@ function layout(radice, filtro) {
       riquadri.push({ areaId: i.businessUnitId, x: Math.min(...xs) - 12, y: Math.min(...ys) - 28, w: Math.max(...xs) - Math.min(...xs) + NODO_L + 24, h: Math.max(...ys) - Math.min(...ys) + NODO_A + 40 });
     }
   }
-  let larghezza = Math.max(0, ...[...pos.values()].map(p => p.x + NODO_L)) + 40;
+  // Persone senza incarico (da BOSS): un nodo chiuso in fondo al riquadro della loro BU; le BU senza riquadro ne hanno uno proprio, in una riga sotto l'albero
+  const persone = [];
+  const sp = personeSenzaIncarico(filtro);
+  if (sp.length) {
+    const perBu = new Map();
+    for (const p of sp) perBu.set(p.buVista ?? null, [...(perBu.get(p.buVista ?? null) || []), p]);
+    const nodo = (areaId, lista, x, y) => {
+      const key = String(areaId ?? null), aperto = alAperte.has(key);
+      const gruppi = GRUPPI.map(([k, l]) => ({ k, l, g: lista.filter(p => categoria(p) === k) })).filter(g => g.g.length);
+      const h = aperto ? PN_TESTA + 8 + gruppi.reduce((t, g) => t + PN_GT + Math.min(g.g.length, alTutti.has(`${key}:${g.k}`) ? g.g.length : 8) * PN_TESSERA + (g.g.length > 8 ? PN_PIU : 0) + 8, 0) : PN_TESTA;
+      persone.push({ areaId, key, lista, gruppi, aperto, x, y, w: NODO_L, h });
+      return h;
+    };
+    for (const r of riquadri) {
+      const lista = perBu.get(r.areaId);
+      if (!lista) continue;
+      perBu.delete(r.areaId);
+      const y = r.y + r.h + 2, hh = nodo(r.areaId, lista, r.x + 12, y);
+      r.h = y + hh + 12 - r.y;
+    }
+    let fondo = Math.max(altezza, ...riquadri.map(r => r.y + r.h + 40)), rx = 24, rh = 0;
+    const riga = [...perBu.entries()];
+    for (const [areaId, lista] of riga) {
+      const y = fondo + 40 + 28, hh = nodo(areaId, lista, rx + 12, y);
+      riquadri.push({ areaId, titolo: areaId == null ? 'Senza BU riconosciuta' : null, x: rx, y: y - 28, w: NODO_L + 24, h: 28 + hh + 12 });
+      rx += NODO_L + 24 + 20; rh = Math.max(rh, 28 + hh + 12);
+    }
+    altezza = Math.max(altezza, fondo + (riga.length ? 40 + rh + 40 : 0), ...riquadri.map(r => r.y + r.h + 40));
+  }
+  let larghezza = Math.max(0, ...[...pos.values()].map(p => p.x + NODO_L), ...riquadri.map(r => r.x + r.w)) + 40;
   // «da sistemare»: gli incarichi fuori dalla catena (radici che non sono il vertice), in colonna a destra
   const fuori = M.incarichi.filter(i => i.id !== M.vertice && (!i.riportaAIncaricoId || !incarico(i.riportaAIncaricoId)) && match(i, filtro));
   let dsBox = null;
@@ -228,7 +257,21 @@ function layout(radice, filtro) {
     larghezza = bx + NODO_L + 72;
     altezza = Math.max(altezza, dsBox.y + dsBox.h + 40);
   }
-  return { pos, linee, riquadri, impilati, larghezza, altezza, dsBox, fuori: fuori.length };
+  return { pos, linee, riquadri, persone, impilati, larghezza, altezza, dsBox, fuori: fuori.length };
+}
+function nodoPersone(box, f, n) {
+  const per = Object.fromEntries(n.gruppi.map(g => [g.k, g.g.length]));
+  const riassunto = n.gruppi.map(g => `${g.g.length} ${g.g.length === 1 ? g.k : g.l.toLowerCase()}`).join(' · ');
+  const tessera = p => h('div.oi-pb-t.oi-pn-t', { title: [p.nome, mestiere(p)].filter(Boolean).join(' · ') }, foto(p.email, 22), h('span.oi-pb-n', h('b', p.nome), h('small', mestiere(p) || ' ')));
+  const rifa = () => albero(box, f);
+  return h('div.oi-pn', { style: { left: `${n.x}px`, top: `${n.y}px`, width: `${n.w}px`, height: `${n.h}px` } },
+    h('button.oi-pn-head', { type: 'button', 'data-cmd': '1', 'aria-expanded': String(n.aperto), on: { click: () => { if (n.aperto) alAperte.delete(n.key); else alAperte.add(n.key); rifa(); } } },
+      h('span.oi-pn-tt', h('b', `Persone · ${n.lista.length}`), h('small', riassunto)), h('span.oi-pb-plus', n.aperto ? '−' : `+${n.lista.length}`)),
+    n.aperto ? h('div.oi-pn-body', n.gruppi.map(g => {
+      const gk = `${n.key}:${g.k}`, tutti = alTutti.has(gk), vis = tutti ? g.g : g.g.slice(0, 8);
+      return h('div.oi-pn-g', h('div.oi-mxp-gt', `${g.l} · ${g.g.length}`), vis.map(tessera),
+        g.g.length > 8 ? h('button.oi-mxp-more', { type: 'button', 'data-cmd': '1', on: { click: () => { if (tutti) alTutti.delete(gk); else alTutti.add(gk); rifa(); } } }, tutti ? 'Mostra meno' : `Mostra tutte e ${g.g.length}`) : null);
+    })) : null);
 }
 function albero(box, f) {
   const ds = dsIds();
@@ -237,7 +280,8 @@ function albero(box, f) {
   const L = layout(M.vertice, f);
   const path = sel ? new Set([...antenati(sel), sel]) : new Set();
   const world = h('div.oi-world', { style: { width: `${L.larghezza}px`, height: `${L.altezza}px` } });
-  for (const r of L.riquadri) { const a = area(r.areaId); world.append(h('div.oi-box', { style: { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }, 'aria-hidden': 'true' }, h('span', sq(a), a?.nome))); }
+  for (const r of L.riquadri) { const a = r.areaId == null ? null : area(r.areaId); world.append(h('div.oi-box', { style: { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }, 'aria-hidden': 'true' }, h('span', sq(a), a?.nome || r.titolo))); }
+  for (const n of L.persone) world.append(nodoPersone(box, f, n));
   if (L.dsBox) world.append(h('div.oi-dsbox', { style: { left: `${L.dsBox.x}px`, top: `${L.dsBox.y}px`, width: `${L.dsBox.w}px`, height: `${L.dsBox.h}px` }, 'aria-hidden': 'true' }, h('b', ic('alert-triangle', 13), `Da sistemare · ${L.fuori}`), h('span', 'Fuori dalla catena dei riporti')));
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
@@ -350,6 +394,8 @@ function perArea(box, f) {
 
 // Matrice: le persone senza incarico (operai, impiegati…) in una riga a parte, per BU. Solo da BOSS: serve la BU delle persone.
 const mxAperte = new Set(), mxTutti = new Set();
+const alAperte = new Set(), alTutti = new Set();  // Albero: nodi «Persone» aperti, e gruppi mostrati per intero
+const PN_TESTA = 54, PN_GT = 22, PN_TESSERA = 34, PN_PIU = 26;  // altezze fisse: il riquadro d'area le somma
 const GRUPPI = [['dirigente', 'Dirigenti', 'dirigente'], ['quadro', 'Quadri', 'quadro'], ['impiegato', 'Impiegati', 'impiegato'], ['operaio', 'Operai', 'operaio'], ['tirocinante', 'Tirocinanti', 'tirocinante'], ['altro', 'Altri', 'altro']];
 function personeSenzaIncarico(f) {
   if (!M.persone.some(p => p.buVista != null)) return [];
