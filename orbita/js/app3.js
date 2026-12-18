@@ -14,6 +14,7 @@ import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, s
 import { getMic, releaseMic } from './microfono.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
 import { armCall } from './crm-chiamate.js';
+import { climaFaces } from './clima.js'; // ALM2-201: «Come stai oggi?»
 import { buCell, buName } from './crm-bu.js'; // ALM2-192: BU colorate sotto il nome // ALM2-190: dopo «Chiama», al rientro «Com'è andata?»
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -101,7 +102,7 @@ export function agoraView(view, params) {
   view.querySelector('.composer-v2')?.remove(); // per scrivere c'è il + («Post in Agorà»)
   const date = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
   const head = h('header.a3-head',
-    h('div.a3-head-t', h('span.a3-eyebrow', `ALMA AGORÀ · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)))),
+    h('div.a3-head-t', h('span.a3-eyebrow', `ALMA AGORÀ · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)), '!')),
     h('div.a3-head-r', store.me.posta_voce ? roundLink('#/posta-voce', 'Posta in macchina', 'car') : null, roundLink('#/biglietto', 'Il mio biglietto da visita', 'qr-code'), meBtn()));
   const today = h('section.a3-day',
     h('span.a3-day-k', 'LA TUA GIORNATA'),
@@ -116,7 +117,8 @@ export function agoraView(view, params) {
   const stories = col?.querySelector('.stories, .stories-bar, .story-bar') || null;
   // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata e «Foto dal cantiere» (storie dai cantieri, C1)
   const foto = fotoButton();
-  col?.prepend(head, ...(stories ? [stories] : []), today, foto);
+  const clima = h('section.a3-clima', h('span.clima-q', 'Come stai oggi?'), climaFaces({ phone: true })); // ALM2-201
+  col?.prepend(head, clima, ...(stories ? [stories] : []), today, foto);
   siteStories(stories); // le storie dei cantieri davanti a quelle delle persone
   foto.after(pills);
   pills.after(top);
