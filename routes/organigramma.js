@@ -83,7 +83,7 @@ function vista(state) {
   const persone = [...m.persone.values()].filter(p => p.inEntra || p.esterno || p.incarichi.length).map(p => ({
     email: p.email, nome: p.nome, esterno: p.esterno, inEntra: p.inEntra, account: p.account, jobTitle: p.jobTitle || null, department: p.department || null,
     oid: p.oid && !String(p.oid).startsWith('boss:') ? p.oid : null, foto: p.foto || null, bossUrl: p.bossUrl || null,
-    incarichi: p.incarichi, incaricoPrincipaleId: m.principaleDi(p), riportaAIncaricoId: p.riporta_a_incarico_id, businessUnitId: p.area_id, buDaBoss: !!p.areaDaBoss,
+    incarichi: p.incarichi, incaricoPrincipaleId: m.principaleDi(p), riportaAIncaricoId: p.riporta_a_incarico_id, businessUnitId: p.area_id, buDaBoss: !!p.areaDaBoss, buSecondarie: p.buSecondarie || [],
     chiApprova: O.chiApprova(m, p.email),
   })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
   return {

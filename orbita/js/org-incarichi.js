@@ -318,7 +318,7 @@ function perArea(box, f) {
   }
   // chi sta sotto la Business Unit senza incarico (operai): niente responsabile, si mostra la qualifica
   const persRow = p => h('div.oi-li', h('span.cv-row', foto(p.email, 28), p.nome),
-    h('span.cv-small.cv-muted', p.incarichi.length ? `${p.incarichi.length} incarichi` : p.buDaBoss ? (p.jobTitle || 'Senza incarico') : p.riportaAIncaricoId ? `riporta a ${incarico(p.riportaAIncaricoId)?.nome}` : 'non riporta a nessuno'));
+    h('span.cv-small.cv-muted', p.incarichi.length ? `${p.incarichi.length} incarichi` : p.buDaBoss ? [p.jobTitle || 'Senza incarico', p.buSecondarie?.length ? `anche ${p.buSecondarie.map(id => area(id)?.nome).filter(Boolean).join(', ')}` : null].filter(Boolean).join(' · ') : p.riportaAIncaricoId ? `riporta a ${incarico(p.riportaAIncaricoId)?.nome}` : 'non riporta a nessuno'));
   const areaBox = a => {
     const incs = M.incarichi.filter(i => (i.businessUnitId ?? null) === (a?.id ?? null) && match(i, f));
     const pers = M.persone.filter(p => (p.businessUnitId ?? null) === (a?.id ?? null) && a);
