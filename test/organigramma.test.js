@@ -175,3 +175,40 @@ test('puro: chi approva salta chi ricopre più incarichi nella stessa catena', (
   assert.equal(O.chiApprova(m, 'c@x.it').nome, 'B');
   assert.equal(O.chiApprova(m, 'b@x.it').nome, 'A');
 });
+
+// gli operai (nessun incarico, nessun «riporta a») stanno sotto la loro Business Unit, senza responsabile inventato
+test('puro: da BOSS chi non ha catena sta sotto la sua Business Unit; chi ha la catena non cambia', () => {
+  const st = fonte => ({
+    fonte,
+    aree: [{ id: 1, nome: 'Reti BP/MP', tipo: 'operativa', attiva: true }, { id: 2, nome: 'Fibra', tipo: 'operativa', attiva: true }],
+    livelli: [{ id: 1, nome: 'Direzione', ordine: 1, approva: true, attivo: true }],
+    incarichi: [{ id: 10, nome: 'Responsabile Reti', area_id: 1, livello_id: 1, riporta_a_id: null, ricoperto_da: 'cap@almacis.it', attivo: true }],
+    entra: [
+      { oid: 'a', name: 'Capo', email: 'cap@almacis.it', job_title: 'Responsabile Reti', department: 'Reti BP/MP' },
+      { oid: 'b', name: 'Operaio Uno', email: 'op1@almacis.it', job_title: 'Worker', department: 'reti bp/mp ' },
+      { oid: 'c', name: 'Operaio Due', email: 'op2@almacis.it', job_title: 'Worker', department: null },
+      { oid: 'd', name: 'Operaio Tre', email: 'op3@almacis.it', job_title: 'Worker', department: 'Unità che non c\'è' },
+      { oid: 'e', name: 'A mano', email: 'man@almacis.it', job_title: 'Worker', department: 'Reti BP/MP' },
+    ],
+    persone: [{ email: 'man@almacis.it', nome: null, esterno: false, riporta_a_incarico_id: null, incarico_principale_id: null, area_id: 2 }],
+    accounts: new Set(),
+  });
+  const m = O.build(st('boss'));
+  const p = e => m.persone.get(e);
+  assert.equal(p('op1@almacis.it').area_id, 1, 'nome della BU uguale a meno di maiuscole e spazi');
+  assert.equal(p('op1@almacis.it').areaDaBoss, true);
+  assert.equal(p('op2@almacis.it').area_id, null);
+  assert.equal(p('op3@almacis.it').area_id, null, 'BU che BOSS non elenca: non si indovina');
+  assert.equal(p('man@almacis.it').area_id, 2, 'l\'area scelta a mano vince');
+  assert.equal(p('cap@almacis.it').area_id, null, 'chi ha un incarico non cambia');
+  assert.equal(p('cap@almacis.it').areaDaBoss, undefined);
+  const ds = O.daSistemare(m).filter(d => d.tipo === 'persona');
+  assert.deepEqual(ds.map(d => d.email).sort(), ['man@almacis.it', 'op2@almacis.it', 'op3@almacis.it']);
+  assert.equal(ds.find(d => d.email === 'man@almacis.it').motivo, 'persona_senza_riporto', 'area scelta a mano: come prima');
+  assert.equal(ds.find(d => d.email === 'op2@almacis.it').testo, 'senza Business Unit in BOSS');
+  assert.equal(ds.find(d => d.email === 'op3@almacis.it').testo, 'Business Unit non riconosciuta');
+  // da Microsoft nulla cambia: tutti «non riportano a nessun incarico», nessuna area derivata
+  const ms = O.build(st('microsoft'));
+  assert.equal(ms.persone.get('op1@almacis.it').area_id, null);
+  assert.ok(O.daSistemare(ms).filter(d => d.tipo === 'persona').every(d => d.motivo === 'persona_senza_riporto'));
+});

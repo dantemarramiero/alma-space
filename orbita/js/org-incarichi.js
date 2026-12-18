@@ -316,6 +316,9 @@ function perArea(box, f) {
         d.tipo === 'persona' ? (RO ? pill('da sistemare su BOSS', 'am') : h('button.btn.btn-sm', { type: 'button', on: { click: () => riportoPersonaDialog(d.email, () => location.reload()) } }, 'Scegli a chi riporta'))
           : d.motivo === 'esterno_senza_account' ? pill('invitalo da Utenti', 'am') : h('button.btn.btn-sm', { type: 'button', on: { click: () => f.select(d.id) } }, 'Apri')))))));
   }
+  // chi sta sotto la Business Unit senza incarico (operai): niente responsabile, si mostra la qualifica
+  const persRow = p => h('div.oi-li', h('span.cv-row', foto(p.email, 28), p.nome),
+    h('span.cv-small.cv-muted', p.incarichi.length ? `${p.incarichi.length} incarichi` : p.buDaBoss ? (p.jobTitle || 'Senza incarico') : p.riportaAIncaricoId ? `riporta a ${incarico(p.riportaAIncaricoId)?.nome}` : 'non riporta a nessuno'));
   const areaBox = a => {
     const incs = M.incarichi.filter(i => (i.businessUnitId ?? null) === (a?.id ?? null) && match(i, f));
     const pers = M.persone.filter(p => (p.businessUnitId ?? null) === (a?.id ?? null) && a);
@@ -326,8 +329,8 @@ function perArea(box, f) {
       h('div.oi-acc-b', resp ? h('div.cv-small', 'Responsabile dell\'area: ', h('b', `${resp.nome} · ${nomeP(resp.ricopertoDaPersonaleId) || 'vacante'}`)) : null,
         incs.length ? h('div.cv-small.cv-muted', 'Incarichi') : null, incs.map(incRow),
         pers.length ? h('div.cv-small.cv-muted', 'Persone dell\'area (costo e commesse)') : null,
-        pers.slice(0, 12).map(p => h('div.oi-li', h('span.cv-row', foto(p.email, 28), p.nome), h('span.cv-small.cv-muted', p.incarichi.length ? `${p.incarichi.length} incarichi` : p.riportaAIncaricoId ? `riporta a ${incarico(p.riportaAIncaricoId)?.nome}` : 'non riporta a nessuno'))),
-        pers.length > 12 ? h('span.cv-small.cv-muted', `e altre ${pers.length - 12} persone (scheda Persone)`) : null));
+        pers.slice(0, 12).map(persRow),
+        pers.length > 12 ? h('details.oi-more', h('summary.cv-small', `Mostra le altre ${pers.length - 12} persone`), pers.slice(12).map(persRow)) : null));
   };
   out.push(h('div.oi-grp', 'Senza area'), h('section.cv-card', areaBox(null)));
   for (const [tipo, t] of [['operativa', 'Area Lavori'], ['funzionale', 'Funzionali'], ['altro', 'Altro']]) {

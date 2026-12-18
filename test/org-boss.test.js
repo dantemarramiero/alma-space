@@ -210,3 +210,27 @@ test('regola «Livello in BOSS» si crea e si valida da Impostazioni', async () 
   assert.equal(gov.roleOf('luca@almacis.it').key, ok.body.key, 'livello 3 ≤ 3, prima di «Responsabile di BU»');
   assert.equal(gov.roleOf('elisa@almacis.it').key, 'collaboratore', 'livello 4');
 });
+
+test('puro: operai senza incarico, conteggi per Business Unit e nessun responsabile inventato', () => {
+  const data = {
+    businessUnits: [{ id: 1, nome: 'Reti BP/MP', tipo: 'operativa', attiva: true }, { id: 2, nome: 'Fibra', tipo: 'operativa', attiva: true }, { id: 3, nome: 'Vecchia', tipo: 'operativa', attiva: false }],
+    livelli: [{ id: 1, nome: 'Direzione', ordine: 1 }],
+    incarichi: [{ id: 10, nome: 'Responsabile Reti', businessUnitId: 1, livelloOrganigrammaId: 1, ricopertoDaPersonaleId: 1, attivo: true }],
+    personale: [
+      { id: 1, nome: 'A', cognome: 'Capo', email: 'a@almacis.it', businessUnit: 'Reti BP/MP', attivo: true },
+      { id: 2, nome: 'B', cognome: 'Op', email: 'b@almacis.it', businessUnit: 'Reti BP/MP', qualifica: 'Worker', attivo: true },
+      { id: 3, nome: 'C', cognome: 'Op', email: 'c@almacis.it', businessUnit: 'Fibra', qualifica: 'Worker', attivo: true },
+      { id: 4, nome: 'D', cognome: 'Op', email: 'd@almacis.it', businessUnit: null, qualifica: 'Worker', attivo: true },
+      { id: 5, nome: 'E', cognome: 'Op', email: 'e@almacis.it', businessUnit: 'Vecchia', qualifica: 'Worker', attivo: true },
+      { id: 6, nome: 'F', cognome: 'Op', email: null, businessUnit: 'Fibra', qualifica: 'Worker', attivo: true },
+    ],
+  };
+  const rows = OB.peopleFromBoss(data);
+  assert.equal(rows.length, 5, 'senza email non compare');
+  const by = Object.fromEntries(rows.map(r => [r.email, r]));
+  assert.equal(by['b@almacis.it'].manager_email, null);
+  assert.equal(by['b@almacis.it'].department, 'Reti BP/MP');
+  assert.equal(by['b@almacis.it'].con_incarico, false);
+  assert.equal(by['a@almacis.it'].con_incarico, true);
+  assert.deepEqual(OB.riepilogoBu(rows, data.businessUnits), { perBu: { 'Reti BP/MP': 1, Fibra: 1 }, senzaBu: 1, buNonRiconosciuta: 1, sottoBu: 2, conIncarico: 1 });
+});
