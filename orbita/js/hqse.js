@@ -55,7 +55,9 @@ async function suppliersPage(box, cfg) {
   search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { q = search.value.trim(); load(); }, 250); });
   fill(box,
     top('Fornitori', 'in qualifica', 'Le aziende del CRM che lavorano con noi: documenti, dipendenti e cantieri.',
-      [h('button.btn.btn-primary', { type: 'button', on: { click: () => addSupplier(cfg) } }, ic('plus', 16), 'Metti in qualifica')]),
+      [h('div.hq-acts',
+        h('button.btn.btn-primary', { type: 'button', on: { click: () => addSupplier(cfg) } }, ic('plus', 16), 'Metti in qualifica'),
+        h('button.btn', { type: 'button', on: { click: () => uploadDialog() } }, ic('upload', 16), 'Carica'))]),
     h('div.hq-bar', search, seg([['', 'Tutti'], ...Object.entries(cfg.status).map(([k, l]) => [k, l])], '', k => { status = k; load(); }, { label: 'Stato' })),
     list);
   await load();
@@ -116,6 +118,82 @@ function addSupplier(cfg) {
     title: 'Metti un fornitore in qualifica',
     body: h('div.hq-form', fld('Azienda del CRM', q, 'Un\'anagrafica sola: il fornitore si prende dal CRM.'), results, picked,
       h('div.cv-fld', h('span', 'Tipo di appalto'), tipi)),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
+  });
+}
+
+// «Carica» (canvas approvato il 18/12/2026): un documento arrivato a HQSE via email o a mano, caricato al posto del fornitore.
+// Entra in «Da verificare» come quelli del portale: l'AI lo legge, decide una persona.
+const DATE_RULE = { firma: 'Data della firma', rilascio: 'Data del rilascio', attestato: 'Data dell\'attestato' };
+const MAX_UPLOAD = 8 * 1024 * 1024;
+const readBase64 = file => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ko(new Error('File non leggibile')); r.readAsDataURL(file); });
+async function uploadDialog(presetId = null) {
+  const sups = await get('/api/hqse/fornitori');
+  let opts = { workers: [], docs: [] };
+  let file = null;
+  const sup = h('select.input', { 'aria-label': 'Fornitore' }, h('option', { value: '' }, 'Scegli il fornitore…'), sups.map(x => h('option', { value: x.id, selected: x.id === presetId }, x.name)));
+  const who = h('select.input', { 'aria-label': 'Di chi è' });
+  const type = h('select.input', { 'aria-label': 'Documento' });
+  const dateBox = h('div');
+  const dateIn = input({ type: 'date' });
+  const drop = h('label.hq-drop', h('input', { type: 'file', accept: '.pdf,.doc,.docx,image/png,image/jpeg,image/webp,image/heic', hidden: true,
+    on: { change: e => pickFile(e.target.files[0]) } }));
+  const avvisa = h('input', { type: 'checkbox', checked: true });
+  const drawDrop = () => {
+    [...drop.childNodes].filter(n => n.tagName !== 'INPUT').forEach(n => n.remove());
+    drop.append(ic(file ? 'file-text' : 'upload', 22), h('b', file ? file.name : 'Trascina qui il file'),
+      h('span.hq-sub', file ? `${Math.max(1, Math.round(file.size / 1024))} KB · clicca per cambiarlo` : 'oppure clicca per sceglierlo · PDF, Word o immagine, fino a 8 MB'));
+  };
+  const pickFile = f => { if (!f) return; if (f.size > MAX_UPLOAD) return toast('Il file supera 8 MB', 'err'); file = f; drawDrop(); };
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('on'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('on'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('on'); pickFile(e.dataTransfer.files[0]); });
+  const drawTypes = () => {
+    const wid = Number(who.value) || null;
+    const list = opts.docs.filter(d => (d.worker_id || null) === wid);
+    fill(type, list.length ? list.map(d => h('option', { value: d.type_id }, d.name)) : h('option', { value: '' }, 'Nessun documento richiesto'));
+    drawDate();
+  };
+  const drawDate = () => {
+    const t = opts.docs.find(d => d.type_id === Number(type.value));
+    dateIn.value = '';
+    fill(dateBox, !t || t.validity_rule === 'nessuna' ? null
+      : fld(t.validity_rule === 'documento' ? 'Valido fino al' : DATE_RULE[t.validity_rule] || 'Data del documento', dateIn,
+        t.validity_rule === 'documento' ? 'La data di scadenza scritta sul documento.' : `Vale ${t.validity}: la scadenza la calcoliamo noi.`));
+  };
+  const loadSupplier = async () => {
+    opts = sup.value ? await get(`/api/hqse/fornitori/${sup.value}/caricabili`) : { workers: [], docs: [] };
+    fill(who, h('option', { value: '' }, 'L\'azienda'), opts.workers.map(w => h('option', { value: w.id }, `${w.name} (dipendente)`)));
+    drawTypes();
+  };
+  sup.addEventListener('change', loadSupplier);
+  who.addEventListener('change', drawTypes);
+  type.addEventListener('change', drawDate);
+  drawDrop();
+  await loadSupplier();
+  const ok = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    const t = opts.docs.find(d => d.type_id === Number(type.value));
+    if (!sup.value) return toast('Scegli il fornitore', 'err');
+    if (!t) return toast('Scegli il documento', 'err');
+    if (!file) return toast('Scegli il file', 'err');
+    ok.disabled = true;
+    try {
+      const body = { worker_id: Number(who.value) || null, doc_type_id: t.type_id, avvisa: avvisa.checked,
+        file: { nome: file.name, mime: file.type, base64: await readBase64(file) } };
+      if (t.validity_rule === 'documento') body.valid_to = dateIn.value || null;
+      else if (t.validity_rule !== 'nessuna') body.issued_on = dateIn.value || null;
+      await post(`/api/hqse/fornitori/${sup.value}/documenti`, body);
+      m.close();
+      toast('Caricato: lo trovi in «Da verificare»');
+    } catch (e) { ok.disabled = false; toast(e.message, 'err'); }
+  } } }, 'Carica');
+  const m = cvModal({
+    title: 'Carica un documento',
+    body: h('div.hq-form',
+      h('p.hq-sub', 'Per un documento arrivato a HQSE via email o a mano. Entra in «Da verificare» come se l\'avesse caricato il fornitore: l\'AI lo legge e decide sempre una persona.'),
+      fld('Fornitore', sup), fld('Di chi è', who),
+      fld('Documento', type, 'Solo i documenti richiesti dalle sue checklist; se ce n\'è già uno approvato, questo diventa il rinnovo.'),
+      dateBox, drop, h('label.hq-check', avvisa, 'Avvisa il fornitore che l\'abbiamo caricato noi')),
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
   });
 }
