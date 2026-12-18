@@ -574,6 +574,7 @@ export async function ioView(view) {
   const today = todayISO();
   const dow = (new Date(`${today}T12:00:00`).getDay() + 6) % 7;
   const mon = addDays(today, -dow), sun = addDays(mon, 6);
+  const foto = await import('./foto-anno.js');
   const [home, cal, push] = await Promise.all([
     get('/api/welcome/home'),
     get(`/api/calendar?start=${mon}T00:00:00&end=${sun}T23:59:59`, { quiet: true }).catch(() => null),
@@ -602,6 +603,7 @@ export async function ioView(view) {
       h('a', { href: '#/lavoro' }, h('strong', String(home.my.open)), h('small', 'ticket aperti')),
       h('a', { href: '#/settimana' }, h('strong', cal ? String(meets) : '–'), h('small', 'incontri questa settimana')),
       h('span', h('strong.orange', String(grazie)), h('small', 'grazie in 30 giorni'))),
+    foto.vistaCard(), // ALM2-202: gli amministratori guardano l'app come un operaio (tavola 16)
     h('nav.a2-card.a2-lines',
       line('#/esplora', 'Tutte le funzioni', 'grid-3x3'), // app 3.0: Esplora non è più nella barra in basso
       line('#/almacis', 'Almacis: cultura, documenti, link', 'building'), // ALM2-123
@@ -614,6 +616,7 @@ export async function ioView(view) {
       line('#/notifiche/impostazioni', 'Le mie notifiche', 'bell'),
       store.me.is_admin ? line('#/impostazioni', 'Impostazioni di Alma Space', 'settings') : null,
       line('#/impostazioni/manuali', 'Manuali d\'uso', 'book-open'),
+      h('button.a2-line', { type: 'button', on: { click: () => foto.openInformativa() } }, h('span.a2-line-ico', icon('shield-check', { size: 18 })), h('span', 'Privacy e foto'), h('span.a2-muted', '›')), // ALM2-202
       line('#/notifiche/impostazioni', 'Il mio telefono', 'phone', h('span', { class: `a2-st ${pushCls === 'ok' ? 'green' : pushCls === 'ko' ? 'red' : 'grey'}` }, pushLabel)),
       themeBtn),
     // feedback su Alma Space (ALM2-56): la finestra e «I miei feedback»
@@ -636,7 +639,7 @@ export function placeOfSection(section) {
   return '';
 }
 // pagine del telefono con la loro intestazione (niente barra in alto)
-const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno)/;
+const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno|foto-anno|racconta|bacheca)/;
 export const isRoot = section => section in ROOTS;
 
 // ALM2-160: gli operai (o un amministratore che prova la loro vista) hanno la barra Agorà · Cantieri · + · Mezzi · Io
@@ -649,7 +652,7 @@ export function drawBar() {
     if (op) m.drawBarOperai(); else drawBarUfficio(bar);
   });
 }
-const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'agora', idee: 'agora', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', cantieri: 'cantieri', mezzi: 'mezzi', io: 'io' };
+const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'agora', idee: 'agora', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'agora', racconta: 'agora', cantieri: 'cantieri', bacheca: 'bacheca', io: 'io' };
 function drawBarUfficio(bar) {
   if (bar.dataset.v3 === '1') return;
   bar.dataset.v3 = '1';

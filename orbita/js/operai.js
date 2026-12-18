@@ -13,6 +13,7 @@ import { siteStories } from './cantieri.js';
 import { progressAt } from './welcome.js';
 import { sheet } from './app2.js';
 import { climaFaces } from './clima.js'; // ALM2-201: «Come stai oggi?»
+import { fotoAnno, bannerFotoAnno } from './foto-anno.js'; // ALM2-202
 
 const ic = (name, size = 22) => icon(name, { size });
 const BOSS_URL = 'https://app.bossai.build';
@@ -54,11 +55,12 @@ export function openRacconta() {
 export async function operaiHome(view) {
   fill(view, loading());
   const year = new Date().getFullYear();
-  const [ag, wl, hk, home] = await Promise.all([
+  const [ag, wl, hk, home, fa] = await Promise.all([
     get('/api/agora/home', { quiet: true }).catch(() => null),
     get('/api/welcome', { quiet: true }).catch(() => null),
     get(`/api/strategy?year=${year}`, { quiet: true }).catch(() => null),
     get('/api/welcome/home', { quiet: true }).catch(() => null),
+    fotoAnno(true),
   ]);
   const date = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
 
@@ -69,7 +71,7 @@ export async function operaiHome(view) {
   const stories = storiesBar({});
   loadStories().then(() => { stories.refresh(); siteStories(stories.el); }).catch(() => {});
 
-  const racconta = h('button.op-racconta', { type: 'button', on: { click: openRacconta } },
+  const racconta = h('a.op-racconta', { href: '#/racconta' }, // ALM2-202: la pagina con cantiere e autori (tavola 2)
     h('span.op-racconta-ico', ic('camera', 24)),
     h('span.op-racconta-t', h('strong', 'Racconta il cantiere'), h('small', 'Una foto, una storia o un post')));
 
@@ -102,7 +104,7 @@ export async function operaiHome(view) {
     tile('#/benvenuto?filtro=mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
-  fill(view, h('div.a3-page.op-page', top, h('section.a3-clima', h('span.clima-q', 'Come stai oggi?'), climaFaces({ phone: true })), stories.el, racconta, comCard, boss, grid, annoCard(hk, home)));
+  fill(view, h('div.a3-page.op-page', top, h('section.a3-clima', h('span.clima-q', 'Come stai oggi?'), climaFaces({ phone: true })), stories.el, racconta, bannerFotoAnno(fa), comCard, boss, grid, annoCard(hk, home)));
 }
 
 // numeri dell'anno dagli A3 dell'Hoshin Kanri (gli stessi della Home del computer)
@@ -245,7 +247,7 @@ export async function portaAmicoPage(view) {
     send));
 }
 
-// ── barra in basso degli operai: Agorà · Cantieri · + · Mezzi · Io (canvas del 02/12 e del 12/12) ──
+// ── barra in basso degli operai: Agorà · Cantieri · + · Bacheca · Io (ALM2-202: Bacheca al posto di Mezzi, 18/12) ──
 export function drawBarOperai() {
   const bar = document.getElementById('m-tabs');
   if (!bar || bar.dataset.v3 === 'operai') return;
@@ -259,7 +261,7 @@ export function drawBarOperai() {
   bar.replaceChildren(
     tab('#/benvenuto', 'agora', 'users', 'Agorà'),
     tab('#/cantieri', 'cantieri', 'hard-hat', 'Cantieri'),
-    h('button.m-tab.m-plus2', { type: 'button', 'aria-label': 'Racconta il cantiere', on: { click: openRacconta } }, h('span', icon('plus', { size: 26 }))),
-    tab('#/mezzi', 'mezzi', 'car', 'Mezzi'),
+    h('a.m-tab.m-plus2', { href: '#/racconta', 'aria-label': 'Racconta il cantiere' }, h('span', icon('plus', { size: 26 }))),
+    tab('#/bacheca', 'bacheca', 'layout-dashboard', 'Bacheca'),
     tab('#/io', 'io', 'user', 'Io'));
 }

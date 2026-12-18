@@ -41,6 +41,7 @@ import { notifSettingsView } from './notif-settings.js';
 import { renderImpostazioni } from './impostazioni.js';
 import { lavoroView, inboxView, esploraView, ioView, markPlace, trackRecent, isRoot, drawBar } from './app2.js';
 import { vistaOperai, operaiHome, annoPage, portaAmicoPage } from './operai.js';
+import { fotoAnnoPage, raccontaPage, bachecaOperai, consensoGate, vistaStrip } from './foto-anno.js'; // ALM2-202
 import { agoraView, crmHome, contactPage as contactPage3, scanPage, mioBiglietto, compitiView } from './app3.js';
 import { fotoPage, diarioPage, cantieriPage } from './cantieri.js';
 import { isMobile } from './ui.js';
@@ -295,6 +296,7 @@ async function route() {
   navTrack(location.hash || '#/', MODULES.find(m => m.key === moduleOf(section)) || MODULES[0]);
   drawModule(section);
   markPlace(section); // telefono: posto acceso nella barra in basso
+  vistaStrip(); // ALM2-202: un amministratore che guarda l'app come un operaio ha la striscia «Torna ufficio»
   cleanup?.();
   cleanup = null;
   const view = document.createElement('div');
@@ -385,6 +387,17 @@ async function route() {
         if (operai && !params.get('filtro') && params.get('tutto') !== '1') await operaiHome(view);
         else cleanup = keep(seq, agoraView(view, params));
       } else await welcomeView(view);
+      break;
+    case 'foto-anno': // ALM2-202: concorso «Foto dell'anno» (telefono: concorso e vincitori; computer: vista dell'ufficio)
+      await fotoAnnoPage(view);
+      break;
+    case 'racconta': // ALM2-202: «Racconta il cantiere» con cantiere e autori della foto
+      if (!isMobile()) { location.replace('#/'); return; }
+      await raccontaPage(view);
+      break;
+    case 'bacheca': // ALM2-202: la Bacheca degli operai (al posto di Mezzi nella barra in basso)
+      if (!isMobile()) { location.replace('#/'); return; }
+      await bachecaOperai(view, params);
       break;
     case 'porta-amico': // ALM2-160: segnala una persona all'ufficio personale
       await portaAmicoPage(view);
@@ -556,6 +569,7 @@ async function start() {
   setupRail();
   setupModules();
   store.me = await get('/api/me');
+  if (!store.me.consenso) await consensoGate(); // ALM2-202: termini e informativa privacy al primo accesso, per tutti
   await Promise.all([loadUsers(), loadProjects()]);
   drawMe();
   setupMobile();

@@ -29,6 +29,7 @@ export function sentence(n) {
     case 'it': return n.body || '';
     case 'evento': return n.body || ''; // eventi di Alma Agorà (ALM2-102)
     case 'feedback': return n.body || ''; // esito di un feedback su Alma Space
+    case 'foto_anno': return n.body || ''; // ALM2-202: foto esclusa o riammessa nella Foto dell'anno
     case 'new_post': case 'ticket_assigned': case 'a3_update': return n.body || ''; // avvisi scelti in Profilo → Notifiche // Alma IT: richieste al team IT e risposte // Alma Strategy: modifiche della scheda da approvare, decisioni, revisioni
     case 'ticket_reminder': return `ti manda un promemoria su${quote(n.ticket_title)}:${quote(n.body)}`;
     case 'due_tomorrow': return `Promemoria:${quote(n.ticket_title)} scade il prossimo giorno lavorativo.`;

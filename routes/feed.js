@@ -1,6 +1,7 @@
 // Bacheca dell'intranet: post con testo e foto, «mi piace», commenti con risposte, menzioni, hashtag e post in evidenza.
 const { HttpError, v } = require('../lib/http');
 const { checkOwnMedia } = require('../lib/media');
+const fotoAnno = require('../lib/foto-anno');
 
 const PAGE = 10;
 const MAX_PHOTOS = 10;
@@ -8,7 +9,8 @@ const TAG_RE = /^[\p{L}\p{N}_]{1,50}$/u;
 
 // $1 = utente che guarda.
 const POST_SELECT = `
-  SELECT p.id, p.author_id, p.title, p.body, p.pinned_at, p.created_at, p.kind, p.thanked_id, p.pillar, p.cantiere_id, p.cantiere_day,
+  SELECT p.id, p.author_id, p.title,
+         ARRAY(SELECT a.user_id FROM post_autori a WHERE a.post_id = p.id ORDER BY a.user_id) AS autori, p.gara_esclusa_at IS NOT NULL AS gara_esclusa, p.body, p.pinned_at, p.created_at, p.kind, p.thanked_id, p.pillar, p.cantiere_id, p.cantiere_day,
          (SELECT c.name FROM cantieri c WHERE c.id = p.cantiere_id) AS cantiere_name,
          (SELECT COUNT(DISTINCT f.author_id)::int FROM cantiere_foto f WHERE f.post_id = p.id AND f.hidden_at IS NULL) AS cantiere_people,
          COALESCE((SELECT json_agg(json_build_object('id', m.id, 'w', m.width, 'h', m.height) ORDER BY pm.position)
@@ -118,9 +120,16 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     if (kind === 'forum' && !title) throw new HttpError(400, 'Dai un titolo alla discussione');
     if (!body && !mediaIds.length && !title) throw new HttpError(400, 'Scrivi qualcosa o aggiungi una foto');
     if (mediaIds.length > MAX_PHOTOS) throw new HttpError(400, `Al massimo ${MAX_PHOTOS} foto per post`);
+    // ALM2-202: il cantiere della foto e chi l'ha fatta (per la Foto dell'anno)
+    const cantiereId = kind === 'post' ? v.int(b.cantiere_id, 'cantiere', { min: 1, nullable: true }) || null : null;
+    const autori = (v.ids(b.autori, 'autori') || []).filter(u => u !== req.user.id);
+    if (autori.length > 9) throw new HttpError(400, 'Al massimo 10 autori per foto');
     const id = await db.tx(async q => {
       await checkOwnMedia(q, mediaIds, req.user.id);
-      const { rows } = await q.query('INSERT INTO posts (author_id, body, kind, title) VALUES ($1, $2, $3, $4) RETURNING id', [req.user.id, body, kind, title]);
+      if (cantiereId && !(await q.query('SELECT 1 FROM cantieri WHERE id = $1', [cantiereId])).rows.length) throw new HttpError(400, 'Cantiere non trovato');
+      if (autori.length && (await q.query('SELECT COUNT(*)::int AS n FROM users WHERE id = ANY($1::int[])', [autori])).rows[0].n !== autori.length) throw new HttpError(400, 'Uno dei colleghi non c\'è in Alma Space');
+      const { rows } = await q.query('INSERT INTO posts (author_id, body, kind, title, cantiere_id) VALUES ($1, $2, $3, $4, $5) RETURNING id', [req.user.id, body, kind, title, cantiereId]);
+      for (const u of autori) await q.query('INSERT INTO post_autori (post_id, user_id) VALUES ($1, $2)', [rows[0].id, u]);
       for (const [i, mid] of mediaIds.entries()) {
         await q.query('INSERT INTO post_media (post_id, media_id, position) VALUES ($1, $2, $3)', [rows[0].id, mid, i]);
       }
@@ -167,6 +176,8 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
   app.post('/api/posts/:id/like', async (req, res) => {
     const id = v.int(req.params.id, 'post', { min: 1 });
     const p = await getPost(id, req.user.id);
+    const gara = await fotoAnno.inGara(db, id);
+    if (gara?.autori.includes(req.user.id)) throw new HttpError(400, 'Sulle foto tue non puoi mettere il cuore');
     const { rowCount } = await db.query('INSERT INTO post_likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, req.user.id]);
     if (rowCount) await notifier.notify({ userIds: [p.author_id], actorId: req.user.id, kind: 'like', postId: id });
     const after = await getPost(id, req.user.id);
