@@ -17,7 +17,7 @@ const O = require('../lib/organigramma');
 const norm = O.norm;
 
 async function loadState(db) {
-  const [aree, livelli, incarichi, entra, persone, accounts] = await Promise.all([
+  const [aree, livelli, incarichi, entra, persone, accounts, sync] = await Promise.all([
     db.query('SELECT id, nome, tipo, ordine, attiva, centro_costo FROM org_aree ORDER BY ordine, nome'),
     db.query('SELECT id, nome, ordine, approva, attivo FROM org_livelli ORDER BY ordine, id'),
     db.query('SELECT id, nome, area_id, livello_id, riporta_a_id, ricoperto_da, responsabile_area, attivo, updated_at, boss_url FROM org_incarichi ORDER BY id'),
@@ -27,8 +27,10 @@ async function loadState(db) {
                 FROM org_people o WHERE o.email IS NOT NULL`),
     db.query('SELECT email, nome, esterno, riporta_a_incarico_id, incarico_principale_id, area_id FROM org_persone'),
     db.query('SELECT lower(email) AS email FROM users WHERE last_login IS NOT NULL AND suspended_at IS NULL'),
+    db.query('SELECT source FROM org_sync WHERE id = 1'),
   ]);
-  return { aree: aree.rows, livelli: livelli.rows, incarichi: incarichi.rows, entra: entra.rows, persone: persone.rows, accounts: new Set(accounts.rows.map(r => r.email)) };
+  return { aree: aree.rows, livelli: livelli.rows, incarichi: incarichi.rows, entra: entra.rows, persone: persone.rows, accounts: new Set(accounts.rows.map(r => r.email)),
+    fonte: sync.rows[0]?.source || 'microsoft' };
 }
 
 // Salva le differenze fra lo stato letto e quello nuovo. Gli incarichi nuovi hanno un id provvisorio: si inseriscono
@@ -81,7 +83,7 @@ function vista(state) {
   const persone = [...m.persone.values()].filter(p => p.inEntra || p.esterno || p.incarichi.length).map(p => ({
     email: p.email, nome: p.nome, esterno: p.esterno, inEntra: p.inEntra, account: p.account, jobTitle: p.jobTitle || null, department: p.department || null,
     oid: p.oid && !String(p.oid).startsWith('boss:') ? p.oid : null, foto: p.foto || null, bossUrl: p.bossUrl || null,
-    incarichi: p.incarichi, incaricoPrincipaleId: m.principaleDi(p), riportaAIncaricoId: p.riporta_a_incarico_id, businessUnitId: p.area_id,
+    incarichi: p.incarichi, incaricoPrincipaleId: m.principaleDi(p), riportaAIncaricoId: p.riporta_a_incarico_id, businessUnitId: p.area_id, buDaBoss: !!p.areaDaBoss,
     chiApprova: O.chiApprova(m, p.email),
   })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
   return {

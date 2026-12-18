@@ -168,3 +168,4 @@
 .oi-prev li { padding: 2px 0; }
 .oi-alma { display: flex; flex-direction: column; gap: 3px; background: var(--cv-head); border-radius: 14px; padding: 10px 14px; font-size: 13px; color: var(--cv-text); }
 .oi-alma b { font-weight: 500; color: var(--cv-ink); }
+.oi-more > summary { cursor: pointer; padding: 8px 0; color: var(--cv-muted, inherit); }
