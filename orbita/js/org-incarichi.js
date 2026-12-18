@@ -126,7 +126,8 @@ function matrice(box, f) {
     ...M.aree.filter(a => a.attiva && a.tipo === 'funzionale').map((a, n) => ({ ...a, grp: n === 0 ? 'Funzionali' : '' })),
     ...M.aree.filter(a => a.attiva && a.tipo === 'operativa').map((a, n) => ({ ...a, grp: n === 0 ? 'Area Lavori' : '' })),
     ...M.aree.filter(a => a.attiva && a.tipo === 'altro').map((a, n) => ({ ...a, grp: n === 0 ? 'Altro' : '' }))];
-  const usate = new Set(M.incarichi.map(i => i.businessUnitId ?? null));
+  const senzaInc = personeSenzaIncarico(f);
+  const usate = new Set([...M.incarichi.map(i => i.businessUnitId ?? null), ...senzaInc.map(p => p.buVista ?? null)]);
   const cols = colonne.filter(c => usate.has(c.id ?? null) || c.id === null);
   const chip = i => {
     const cls = [i.id === sel ? 'sel' : path.has(i.id) ? 'path' : figli.has(i.id) ? 'rep' : '', !i.ricopertoDaPersonaleId ? 'vac' : '', ds.has(i.id) ? 'bad' : ''].join(' ');
@@ -149,6 +150,11 @@ function matrice(box, f) {
   }
   const senzaLiv = M.incarichi.filter(i => !i.livelloOrganigrammaId && !fuori.has(i.id) && match(i, f));
   if (senzaLiv.length) rows.push(h('tr', h('th.oi-lv', { scope: 'row' }, 'Senza livello'), cols.map(c => h('td', senzaLiv.filter(i => (i.businessUnitId ?? null) === (c.id ?? null)).map(chip))), h('td.oi-dsc')));
+  // Da BOSS: chi non ha un incarico non ha un livello e non ha una cella; sta in una riga a parte, per BU, chiusa con i numeri
+  if (senzaInc.length) {
+    rows.push(h('tr.oi-sep', h('td', { colspan: cols.length + 2 }, 'Persone senza incarico')));
+    rows.push(h('tr', h('th.oi-lv', { scope: 'row' }, 'Persone'), cols.map(c => h('td', cellaPersone(box, f, c, senzaInc.filter(p => (p.buVista ?? null) === (c.id ?? null))))), h('td.oi-dsc')));
+  }
   fill(box, h('section.cv-card.oi-mx-card', h('div.oi-mx-wrap', h('table.oi-mx',
     h('thead', h('tr', h('th.oi-corner', 'Livello'), cols.map(c => h('th', h('span.oi-grp', c.grp || ' '), h('span.oi-row', sq(c.id ? c : null), c.nome))), h('th.oi-dsh', 'Da sistemare'))),
     h('tbody', rows))),
@@ -340,6 +346,35 @@ function perArea(box, f) {
     if (items.length) out.push(h('div.oi-grp', t), h('section.cv-card', items));
   }
   fill(box, h('div.oi-pa', out));
+}
+
+// Matrice: le persone senza incarico (operai, impiegati…) in una riga a parte, per BU. Solo da BOSS: serve la BU delle persone.
+const mxAperte = new Set(), mxTutti = new Set();
+const GRUPPI = [['dirigente', 'Dirigenti', 'dirigente'], ['quadro', 'Quadri', 'quadro'], ['impiegato', 'Impiegati', 'impiegato'], ['operaio', 'Operai', 'operaio'], ['tirocinante', 'Tirocinanti', 'tirocinante'], ['altro', 'Altri', 'altro']];
+function personeSenzaIncarico(f) {
+  if (!M.persone.some(p => p.buVista != null)) return [];
+  return M.persone.filter(p => p.inEntra && !(p.incarichi || []).length
+    && (!f.filtroArea || (f.filtroArea === 'none' ? p.buVista == null : String(p.buVista) === String(f.filtroArea)))
+    && (!f.cerca || [p.nome, p.jobTitle, mestiere(p), p.department].some(x => norm(x).includes(f.cerca))));
+}
+function cellaPersone(box, f, col, lista) {
+  if (!lista.length) return null;
+  const key = String(col.id ?? null);
+  const aperta = mxAperte.has(key);
+  const per = Object.fromEntries(GRUPPI.map(([k]) => [k, lista.filter(p => categoria(p) === k)]));
+  const riassunto = GRUPPI.filter(([k]) => per[k].length).map(([k, l, un]) => `${per[k].length} ${per[k].length === 1 ? un : l.toLowerCase()}`).join(' · ');
+  const tessera = p => h('div.oi-pb-t', { title: [p.nome, mestiere(p)].filter(Boolean).join(' · ') },
+    foto(p.email, 24), h('span.oi-pb-n', h('b', p.nome), h('small', mestiere(p) || ' ')));
+  const gruppo = ([k, l]) => {  // etichetta del gruppo, sempre al plurale
+    const g = per[k]; if (!g.length) return null;
+    const gk = `${key}:${k}`, tutti = mxTutti.has(gk), vis = tutti ? g : g.slice(0, 8);
+    return h('div.oi-mxp-g', h('div.oi-mxp-gt', `${l} · ${g.length}`), vis.map(tessera),
+      g.length > 8 ? h('button.oi-mxp-more', { type: 'button', on: { click: () => { if (tutti) mxTutti.delete(gk); else mxTutti.add(gk); matrice(box, f); } } }, tutti ? 'Mostra meno' : `Mostra tutte e ${g.length}`) : null);
+  };
+  return h('div.oi-mxp',
+    h('button.oi-mxp-head', { type: 'button', 'aria-expanded': String(aperta), on: { click: () => { if (aperta) mxAperte.delete(key); else mxAperte.add(key); matrice(box, f); } } },
+      h('b', `${lista.length} ${lista.length === 1 ? 'persona' : 'persone'}`), h('small', riassunto), h('span.oi-pb-plus', aperta ? '−' : `+${lista.length}`)),
+    aperta ? h('div.oi-mxp-body', GRUPPI.map(gruppo)) : null);
 }
 
 // Persone per BU (da BOSS): tutte le persone, operai e impiegati, sotto la loro Business Unit: una scheda per BU, chiusa con i numeri,
