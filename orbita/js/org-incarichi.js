@@ -117,7 +117,22 @@ const match = (i, { filtroArea, cerca }) => (!filtroArea || (filtroArea === 'non
   && (!cerca || norm(i.nome).includes(cerca) || norm(nomeP(i.ricopertoDaPersonaleId)).includes(cerca));
 
 // Matrice livello × area (vista iniziale): righe per livello divise in «approvano» / «non approvano», colonne per area.
+// Ridisegnando la Matrice (apri una cella, cambia un filtro) la pagina tornava in cima: si ricorda dove si era, nella tabella e nella pagina.
+function scorrevoli(box) {
+  const lista = [document.scrollingElement];
+  for (let n = box.parentElement; n; n = n.parentElement) if (/(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) lista.push(n);
+  return lista.filter(Boolean);
+}
 function matrice(box, f) {
+  const wrapPrima = box.querySelector('.oi-mx-wrap');
+  const dove = wrapPrima ? { wrap: [wrapPrima.scrollTop, wrapPrima.scrollLeft], pagina: scorrevoli(box).map(n => [n, n.scrollTop]) } : null;
+  disegnaMatrice(box, f);
+  if (!dove) return;
+  const wrap = box.querySelector('.oi-mx-wrap');
+  if (wrap) [wrap.scrollTop, wrap.scrollLeft] = dove.wrap;
+  for (const [n, top] of dove.pagina) n.scrollTop = top;
+}
+function disegnaMatrice(box, f) {
   const ds = dsIds();
   const fuori = fuoriIds();
   const path = sel ? new Set(antenati(sel)) : new Set();
