@@ -146,7 +146,8 @@ test('conferma: org_people da BOSS, id Microsoft tenuti, ruoli dal livello, Alma
   const inc = (await db.query('SELECT nome, ricoperto_da, boss_url FROM org_incarichi WHERE attivo AND boss_id IS NOT NULL ORDER BY nome')).rows;
   assert.equal(inc.length, 6);
   assert.equal(inc.find(i => i.nome === 'Project Manager Impianti').ricoperto_da, null);
-  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM hr_people WHERE attivo AND source = \'boss\'')).rows[0].n, 6);
+  // l'organigramma non crea più persone in Alma HR (contratto, CCNL e date non arrivano da questo export): le persone di HR vengono solo dalla lettura HR
+  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM hr_people WHERE source = \'boss\'')).rows[0].n, 0);
 });
 
 test('dopo il passaggio: aggiorna da BOSS; elenco sospetto e BOSS giù non toccano l\'ultima lettura', async () => {
@@ -245,4 +246,20 @@ test('puro: BOSS manda tutte le BU unite da «, »: la principale è la prima, n
   assert.equal(r.senzaBu, 1);
   assert.equal(r.sottoBu, 7);
   assert.equal(r.conPiuBu, 5, 'con almeno due BU riconosciute; «Altro, Impianti» ne ha una sola');
+});
+
+// L'export dell'organigramma non ha contratto, CCNL, date, sesso né RAL, e chi non ha l'email aziendale non c'è:
+// la lettura dell'organigramma non deve riscrivere né disattivare le persone di Alma HR.
+test('la lettura dell\'organigramma non tocca i dati di Alma HR (contratto, CCNL, date, attivo)', async () => {
+  connect(); bossStatus = 200; // bossData resta quello del test precedente: con meno di metà delle persone la lettura verrebbe rifiutata (boss_suspicious)
+  await db.query(`INSERT INTO hr_people (key, boss_id, nome, cognome, email, societa, bu, qualifica, ccnl, livello, contratto, part_time_pct, data_assunzione, scadenza, sesso, attivo, source)
+    VALUES ('boss:p1', 'p1', 'Giulia', 'Ferri', 'giulia@almacis.it', 'Soc', 'Impianti', 'CEO', 'COMMERCIO', '1', 'indeterminato', 80, '2020-01-15', NULL, 'F', true, 'import'),
+           ('boss:zz', 'zz', 'Senza', 'Mail', NULL, 'Soc', 'Impianti', 'Operaio', 'EDILE', '3', 'determinato', 100, '2024-03-01', '2026-12-31', 'M', true, 'import')`);
+  const prima = (await db.query("SELECT key, ccnl, livello, contratto, part_time_pct::text AS pt, data_assunzione::text AS dal, scadenza::text AS al, sesso, attivo, bu, qualifica FROM hr_people ORDER BY key")).rows;
+  const r = await api(ADMIN, 'POST', '/api/impostazioni/organigramma/sync');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const dopo = (await db.query("SELECT key, ccnl, livello, contratto, part_time_pct::text AS pt, data_assunzione::text AS dal, scadenza::text AS al, sesso, attivo, bu, qualifica FROM hr_people ORDER BY key")).rows;
+  assert.deepEqual(dopo, prima, 'nessuna persona di HR riscritta, creata o disattivata');
+  // l'organigramma invece è aggiornato (incarichi e aree da BOSS)
+  assert.ok((await db.query('SELECT 1 FROM org_incarichi WHERE boss_id IS NOT NULL AND attivo')).rows.length > 0);
 });
