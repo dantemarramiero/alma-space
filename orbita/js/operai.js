@@ -12,6 +12,7 @@ import { storiesBar, loadStories, addStory } from './stories.js';
 import { siteStories } from './cantieri.js';
 import { progressAt } from './welcome.js';
 import { sheet } from './app2.js';
+import { climaFaces } from './clima.js'; // ALM2-201: «Come stai oggi?»
 
 const ic = (name, size = 22) => icon(name, { size });
 const BOSS_URL = 'https://app.bossai.build';
@@ -62,7 +63,7 @@ export async function operaiHome(view) {
   const date = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
 
   const top = h('header.a3-head',
-    h('div.a3-head-t', h('span.op-eyebrow', date), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)))),
+    h('div.a3-head-t', h('span.op-eyebrow', date), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)), '!')),
     h('div.a3-head-r', h('a.a3-me', { href: '#/io', 'aria-label': 'Io: profilo e impostazioni' }, avatar(store.me, 44))));
 
   const stories = storiesBar({});
@@ -101,7 +102,7 @@ export async function operaiHome(view) {
     tile('#/benvenuto?filtro=mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
-  fill(view, h('div.a3-page.op-page', top, stories.el, racconta, comCard, boss, grid, annoCard(hk, home)));
+  fill(view, h('div.a3-page.op-page', top, h('section.a3-clima', h('span.clima-q', 'Come stai oggi?'), climaFaces({ phone: true })), stories.el, racconta, comCard, boss, grid, annoCard(hk, home)));
 }
 
 // numeri dell'anno dagli A3 dell'Hoshin Kanri (gli stessi della Home del computer)

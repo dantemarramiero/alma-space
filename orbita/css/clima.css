@@ -1,0 +1,103 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap');
+/* ALM2-201 · «Come stai oggi?» (canvas FRvcPgTBN35hCvA2CxUooN): faccine in bollicine bianche, nome al passaggio del mouse,
+   «Grazie» con la nota facoltativa. Le emoji sono una scelta di Dante (18/12/2026). */
+.clima { position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.clima-emo { font-family: 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif; line-height: 1; display: inline-block; }
+.clima-faces { display: flex; align-items: center; gap: 10px; }
+.clima-face { position: relative; border: 0; background: none; padding: 0; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.clima-bubble { width: 56px; height: 56px; border-radius: 50%; background: var(--ap-white, #fff); box-shadow: 0 2px 8px rgba(30, 28, 26, .08); display: grid; place-items: center; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s; }
+.clima-bubble .clima-emo { font-size: 36px; }
+.clima-face:hover .clima-bubble, .clima-face:focus-visible .clima-bubble { transform: translateY(-6px) scale(1.16); box-shadow: 0 10px 22px rgba(255, 138, 38, .28); }
+.clima-face:hover .clima-emo { animation: clima-wig .5s ease-in-out; }
+.clima-face:focus-visible { outline: none; }
+.clima-face:focus-visible .clima-bubble { outline: 2px solid var(--orange, #FF8A26); outline-offset: 3px; }
+.clima-face.on .clima-bubble { box-shadow: 0 0 0 3px var(--orange, #FF8A26); }
+.clima-anon { font-size: 12px; color: var(--muted); }
+.clima-muted { color: var(--a2-muted, #6B6B6B); }
+
+/* sul computer il nome compare sotto la faccina al passaggio del mouse */
+.clima-desk .clima-lbl { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 500; color: #fff; background: var(--ink, #1E1C1A); border-radius: 999px; padding: 3px 9px; opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 3; }
+.clima-desk .clima-face:hover .clima-lbl, .clima-desk .clima-face:focus-visible .clima-lbl { opacity: 1; }
+
+.clima-picked { display: flex; align-items: center; gap: 10px; }
+.clima-picked .clima-bubble { width: 48px; height: 48px; }
+.clima-picked .clima-emo { font-size: 32px; }
+.clima-picked-t { font-size: 16px; color: var(--a2-ink, #1E1C1A); }
+.clima-change { border: 0; background: var(--a2-line, #ECEAE6); font: inherit; font-size: 13px; color: var(--a2-ink, #1E1C1A); border-radius: 999px; padding: 0 14px; min-height: 36px; cursor: pointer; }
+.clima-change:hover { filter: brightness(.95); }
+.pop { animation: clima-pop .45s cubic-bezier(.34, 1.56, .64, 1); }
+
+.clima-thanks { box-sizing: border-box; background: var(--a2-card, #fff); color: var(--a2-ink, #1E1C1A); border: 1px solid var(--a2-line, #ECEAE6); border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.clima-desk .clima-thanks { position: absolute; top: calc(100% + 10px); left: 0; z-index: 20; width: 520px; box-shadow: 0 12px 32px rgba(30, 28, 26, .12); }
+.clima-thanks-t { font-size: 17px; font-weight: 500; color: var(--a2-ink, #1E1C1A); }
+.clima-why { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--a2-text, #3F3F3F); }
+.clima-why textarea { resize: none; font-size: 14px; }
+.clima-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* telefono: faccine sotto la domanda, nome sempre visibile, «Grazie» nel flusso */
+.clima-q { font-size: 18px; font-weight: 300; color: var(--a2-ink, #1E1C1A); }
+.clima-phone { flex-direction: column; align-items: stretch; gap: 12px; }
+.clima-phone .clima-faces { justify-content: space-between; gap: 0; }
+.clima-phone .clima-face { width: 62px; }
+.clima-phone .clima-lbl { font-size: 11px; color: var(--muted); }
+.clima-phone .clima-face:active .clima-bubble { transform: scale(1.2); }
+.clima-phone .clima-picked-t { flex: 1; }
+.clima-phone .clima-actions .btn { flex: 1; min-height: 46px; }
+.a3-clima { display: flex; flex-direction: column; gap: 10px; padding: 0 2px 6px; }
+
+/* sul computer: saluto e faccine sulla stessa riga */
+.ag-hello-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.ag-hello { position: relative; }
+.ag-hello .clima-desk { position: static; } /* il «Grazie» si apre sotto il saluto, a sinistra, non sotto le faccine */
+
+@keyframes clima-wig { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+@keyframes clima-pop { from { transform: scale(.4); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .clima-bubble, .clima-emo, .pop { animation: none !important; transition: none !important; }
+}
+
+/* ── Alma HR › Clima (tavola 3 del canvas) ── */
+.hc-page { display: flex; flex-direction: column; gap: 18px; }
+.hc-head { flex-wrap: wrap; gap: 14px; }
+.hc-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.hc-pills { display: flex; background: var(--ap-white, #fff); border: 1px solid var(--rf-line, #ECEAE6); border-radius: 999px; padding: 3px; }
+.hc-pills button { font: inherit; font-size: 13px; border: 0; background: none; border-radius: 999px; padding: 0 14px; min-height: 34px; color: var(--ink); cursor: pointer; }
+.hc-pills button.on { background: var(--ink, #1E1C1A); color: #fff; }
+.hc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.hc-kpi { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; }
+.hc-k { font-size: 13px; color: var(--muted); }
+.hc-v { font-size: 32px; font-weight: 500; color: var(--ink); }
+.hc-v small { font-size: 15px; font-weight: 400; color: var(--muted); }
+.hc-delta { font-size: 13px; }
+.hc-delta.ok { color: #1F6A41; }
+.hc-delta.ko { color: #A23A26; }
+.hc-delta.flat { color: var(--muted); }
+.hc-two { display: flex; flex-wrap: wrap; gap: 14px; }
+.hc-chart { flex: 999 1 520px; min-width: 0; margin: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.hc-dist { flex: 1 1 320px; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.hc-card-h { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.hc-card-h strong, .hc-dist > strong { font-size: 16px; font-weight: 500; }
+.hc-muted { font-size: 12px; color: var(--muted); }
+.hc-legend { font-size: 12px; color: var(--muted); }
+.hc-legend i { display: inline-block; width: 14px; vertical-align: middle; }
+.hc-l1 { height: 3px; background: #E0700F; }
+.hc-l2 { height: 0; border-top: 2px dashed #9A958E; }
+.hc-bar { display: flex; height: 18px; border-radius: 999px; overflow: hidden; background: var(--rf-line, #ECEAE6); }
+.hc-dist-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.hc-dist-l li { display: flex; justify-content: space-between; }
+.hc-dist-l i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+.hc-dist-l strong { font-weight: 500; }
+.hc-areas, .hc-notes { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.hc-scroll { overflow-x: auto; }
+.hc-table { width: 100%; min-width: 720px; }
+.hc-table th { text-align: left; }
+.hc-table th[scope="row"] { font-weight: 500; }
+.hc-table .num { text-align: right; }
+.hc-hidden th, .hc-hidden td { color: var(--muted); }
+.hc-mini { display: flex; align-items: center; gap: 8px; }
+.hc-mini > span { width: 84px; height: 6px; border-radius: 999px; background: var(--rf-line, #ECEAE6); overflow: hidden; }
+.hc-mini i { display: block; height: 6px; }
+.hc-note-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.hc-note { background: #FAF8F5; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.hc-note-k { font-size: 12px; font-weight: 500; }
+.hc-empty { padding: 24px; display: flex; flex-direction: column; gap: 6px; }

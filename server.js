@@ -103,6 +103,7 @@ const { registerHrOrg } = require('./routes/hr-org');
 const { registerHrRec, purgeCandidates, remindApprovals } = require('./routes/hr-rec');
 const { registerHrOnb, remindOnboarding } = require('./routes/hr-onb');
 const { registerHrPerf } = require('./routes/hr-perf');
+const { registerClima } = require('./routes/clima');
 const { registerFeedback } = require('./routes/feedback');
 const { registerManuali } = require('./routes/manuali');
 
@@ -359,6 +360,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerHrOrg(app, deps); // Alma HR fase 2: organigramma in sola lettura (dati da BOSS), costo, scenari, cambi da BOSS, Strategy
   registerHrRec(app, deps); // Alma HR fase 3: richieste di personale, annunci, «Lavora con noi», candidati, offerte, pre-boarding
   registerHrOnb(app, deps); // Alma HR fase 4: inserimento, formazione obbligatoria, incontri 30/60/90, fine prova, modelli
+  registerClima(app, deps); // ALM2-201: «Come stai oggi?» nella Home (tutti) e Alma HR › Clima (solo team HR), anonimo
   registerHrPerf(app, deps); // Alma HR fase 5: valutazione annuale 1–10, check di luglio, calibrazione, revisione retributiva, lettere
   registerOrganigramma(app, deps); // organigramma a incarichi, come BOSS (Impostazioni → Organigramma e ruoli)
   registerImpostazioni(app, deps); // Impostazioni uniche: organigramma e ruoli, utenti, costi AI, privacy, registro, integrazioni

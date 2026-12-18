@@ -44,12 +44,13 @@ const notHr = c => fill(c, head('Riservato al team HR'), h('div.card.empty', 'Qu
 
 export async function hrView(c, parts, params) {
   const page = parts[1] || 'percorso';
-  const hrPages = ['persone', 'persona', 'ruoli', 'mappatura', 'pannello', 'insieme', 'registro', 'costo', 'strategia', 'preboarding-lista', 'recruitment', 'modelli', 'matrice'];
+  const hrPages = ['clima', 'persone', 'persona', 'ruoli', 'mappatura', 'pannello', 'insieme', 'registro', 'costo', 'strategia', 'preboarding-lista', 'recruitment', 'modelli', 'matrice'];
   // ALM2-179: «Ruoli di Strategy» anche agli amministratori (da lì si collegano i ruoli da rivedere)
   if (hrPages.includes(page) && !store.me.hr && !(page === 'strategia' && store.me.is_admin)) return notHr(c);
   fill(c, loading());
   try {
     switch (page) {
+      case 'clima': return (await import('./hr-clima.js')).climaView(c, params); // ALM2-201: le faccine della Home, anonime
       case 'griglia': return await grigliaView(c);
       case 'mansionario': return await mansionarioView(c, params);
       case 'competenze': return (await import('./pm-skills.js')).competenzePage(c); // ALM2-179: il catalogo delle competenze, da Alma Strategy
