@@ -590,7 +590,10 @@ async function syncPeopleFromBoss(db, { url = process.env.BOSS_PERSONALE_URL, to
 
 // Applica l'export di BOSS già letto ad Alma HR: persone, incarichi, aree, livelli. Lo usa anche l'organigramma
 // (lib/org-boss.js, ALM2-124), che legge BOSS una volta sola per entrambi.
-async function applyBossData(db, data) {
+// soloOrganigramma: l'export dell'organigramma non ha contratto, CCNL, date, sesso né RAL, e chi non ha l'email aziendale
+// non c'è. Quindi non si toccano le persone di Alma HR (niente dati riscritti vuoti, nessuno disattivato): si aggiornano
+// solo aree, livelli e incarichi (e il collegamento a BOSS). Le persone di Alma HR le aggiorna la lettura del personale.
+async function applyBossData(db, data, { soloOrganigramma = false } = {}) {
   const people = (data.personale || []).filter(p => p.attivo !== false).map(p => {
     const contratto = H.contractOf(p.contratto);
     const x = { boss_id: String(p.id), nome: p.nome || '', cognome: p.cognome || '', email: p.email ? String(p.email).toLowerCase() : null, societa: p.societa || null,
@@ -605,8 +608,10 @@ async function applyBossData(db, data) {
   const org = require('./hr-org');
   const before = await org.snapshot(db);
   await db.tx(async q => {
-    await savePeople(q, people, 'boss');
-    await deactivateMissing(q, people.map(p => p.key));
+    if (!soloOrganigramma) {
+      await savePeople(q, people, 'boss');
+      await deactivateMissing(q, people.map(p => p.key));
+    }
     if (Array.isArray(data.incarichi)) await org.saveOrgFromBoss(q, data, people);
     for (const p of people) if (p.boss_url) await q.query('UPDATE hr_people SET boss_url = $1 WHERE key = $2', [p.boss_url, p.key]);
   });
