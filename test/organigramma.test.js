@@ -197,11 +197,13 @@ test('puro: da BOSS chi non ha catena sta sotto la sua Business Unit; chi ha la 
   const p = e => m.persone.get(e);
   assert.equal(p('op1@almacis.it').area_id, 1, 'nome della BU uguale a meno di maiuscole e spazi');
   assert.equal(p('op1@almacis.it').areaDaBoss, true);
+  assert.equal(p('op1@almacis.it').senzaCatena, true, 'chi non ha incarico né responsabile è senza catena: la vista per BU lo conta tra gli operai');
   assert.equal(p('op2@almacis.it').area_id, null);
   assert.equal(p('op3@almacis.it').area_id, null, 'BU che BOSS non elenca: non si indovina');
   assert.equal(p('man@almacis.it').area_id, 2, 'l\'area scelta a mano vince');
   assert.equal(p('cap@almacis.it').area_id, null, 'chi ha un incarico non cambia');
   assert.equal(p('cap@almacis.it').areaDaBoss, undefined);
+  assert.notEqual(p('cap@almacis.it').senzaCatena, true, 'chi ha una catena non è senza catena');
   const ds = O.daSistemare(m).filter(d => d.tipo === 'persona');
   assert.deepEqual(ds.map(d => d.email).sort(), ['man@almacis.it', 'op2@almacis.it', 'op3@almacis.it']);
   assert.equal(ds.find(d => d.email === 'man@almacis.it').motivo, 'persona_senza_riporto', 'area scelta a mano: come prima');
@@ -241,5 +243,20 @@ test('puro: più BU in una stringa — principale la prima, le altre secondarie,
   assert.equal(m.persone.get('due@almacis.it').area_id, 1);
   assert.deepEqual(m.persone.get('due@almacis.it').buSecondarie, [2]);
   assert.equal(m.persone.get('cap@almacis.it').area_id, null, 'chi ha un incarico non cambia');
+  // «Persone per BU»: la BU la hanno tutti, anche chi ha un incarico; il resto del modello non cambia
+  assert.equal(m.persone.get('cap@almacis.it').buVista, 1);
+  assert.deepEqual(m.persone.get('cap@almacis.it').buVistaSecondarie, [2]);
+  assert.equal(m.persone.get('due@almacis.it').buVista, 1);
+  assert.equal(m.persone.get('no@almacis.it').buVista, null);
+  assert.equal(O.build({ ...{ fonte: 'microsoft' }, aree: [], livelli: [], incarichi: [], entra: [{ oid: 'x', name: 'X', email: 'x@almacis.it', department: 'Impianti' }], persone: [], accounts: new Set() }).persone.get('x@almacis.it').buVista, undefined, 'da Microsoft nulla');
   assert.deepEqual(O.daSistemare(m).filter(d => d.tipo === 'persona').map(d => d.testo), ['Business Unit non riconosciuta']);
+});
+
+test('la persona porta il codice qualifica di BOSS (e null se manca)', () => {
+  const m = O.build({ fonte: 'boss', aree: [], livelli: [], incarichi: [], entra: [
+    { oid: 'a', name: 'A', email: 'a@almacis.it', job_title: 'Operaio qualificato', qualifica: 'Oq', department: 'Impianti' },
+    { oid: 'b', name: 'B', email: 'b@almacis.it', job_title: 'X', department: 'Impianti' },
+  ], persone: [], accounts: new Set() });
+  assert.equal(m.persone.get('a@almacis.it').qualifica, 'Oq');
+  assert.equal(m.persone.get('b@almacis.it').qualifica, null);
 });

@@ -6,11 +6,13 @@
 const { HttpError, v } = require('../lib/http');
 const H = require('../lib/hqse');
 const S = require('../lib/hqse-stato');
+const P = require('../lib/hqse-portale');
+const C = require('../lib/hqse-carica');
 
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 
-function registerHqse(app, { db, hqsePortale }) {
+function registerHqse(app, { db, config, hqsePortale }) {
 
   app.use(BASE, (req, _res, next) => next(req.user && H.canSee(req.user.email) ? undefined : new HttpError(403, 'HQSE non è ancora aperto a te')));
   app.use(BASE, (_req, _res, next) => H.ready(db).then(() => next(), next));
@@ -243,6 +245,38 @@ function registerHqse(app, { db, hqsePortale }) {
     await assign(s.id, [cl.id], 'manuale', req.user.id);
     await event(s.id, `Aggiunta la checklist «${cl.name}»`, req.user.id);
     res.status(201).json({ ok: true });
+  });
+
+  // «Carica» (canvas approvato il 18/12/2026): documenti arrivati a HQSE via email o a mano, caricati al posto del fornitore.
+  // Si possono caricare solo i documenti richiesti dalle checklist dell'azienda o dei suoi dipendenti attivi.
+  app.get(`${BASE}/fornitori/:id/caricabili`, async (req, res) => {
+    const s = await supplierOr404(Number(req.params.id));
+    const [{ rows: workers }, { rows: docs }] = await Promise.all([
+      db.query(`SELECT w.id, trim(concat(c.first_name, ' ', c.last_name)) AS name FROM hqse_workers w JOIN crm_contacts c ON c.id = w.contact_id
+                 WHERE w.supplier_id = $1 AND w.ended_on IS NULL ORDER BY c.last_name, c.first_name`, [s.id]),
+      db.query(`SELECT DISTINCT a.worker_id, t.id AS type_id, t.name, t.validity_rule, t.validity_months FROM hqse_assignments a
+                 JOIN hqse_checklist_docs d ON d.checklist_id = a.checklist_id JOIN hqse_doc_types t ON t.id = d.doc_type_id AND NOT t.archived
+                 LEFT JOIN hqse_workers w ON w.id = a.worker_id
+                 WHERE a.supplier_id = $1 AND a.vehicle_id IS NULL AND (a.worker_id IS NULL OR w.ended_on IS NULL) ORDER BY t.name`, [s.id]),
+    ]);
+    res.json({ workers, docs: docs.map(d => ({ ...d, validity: H.validityLabel(d.validity_rule, d.validity_months) })) });
+  });
+
+  app.post(`${BASE}/fornitori/:id/documenti`, async (req, res) => {
+    const s = await supplierOr404(Number(req.params.id));
+    const b = req.body || {};
+    const doc = await C.saveUpload(db, s.id, { ...b, vehicle_id: null }, {
+      uploadedBy: req.user.email, actorId: req.user.id, eventText: t => `HQSE ha caricato «${t.name}» al posto del fornitore` });
+    if (b.avvisa === true && hqsePortale?.mailer) {
+      const { rows } = await db.query('SELECT email FROM hqse_portal_users WHERE supplier_id = $1 AND active', [s.id]);
+      const baseUrl = config?.baseUrl || '';
+      for (const r of rows) {
+        await hqsePortale.mailer.send({ to: r.email, subject: `Abbiamo caricato noi: ${doc.type.name}`,
+          html: P.emailHtml(baseUrl, { saluto: 'Buongiorno,', righe: [`abbiamo ricevuto <b>${P.esc(doc.type.name)}</b> di ${P.esc(s.name)} e l'abbiamo caricato noi nel portale. Lo verifichiamo e vi avvisiamo se serve sistemare qualcosa.`], bottone: 'Apri il portale', link: `${baseUrl}/fornitori` }) })
+          .catch(e => console.warn('[hqse] email «Carica»:', e.message));
+      }
+    }
+    res.status(201).json({ id: doc.id, status: doc.status, valid_to: doc.valid_to });
   });
 
   app.delete(`${BASE}/fornitori/:id/checklists/:checklistId`, async (req, res) => {
