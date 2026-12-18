@@ -11,6 +11,7 @@ import { sheet } from './app2.js';
 
 const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
+const DANTE = 'dante.marramiero@almacis.it';
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const back = (href = '#/benvenuto', label = 'Agorà') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
 const head = (eyebrow, ...title) => h('div.op-title', h('span.op-eyebrow', eyebrow), h('h1.a3-hello', ...title));
@@ -424,7 +425,8 @@ export function openInformativa({ onRead } = {}) {
 }
 
 // schermata a tutto schermo prima di entrare: si risolve quando la persona ha messo la spunta e premuto «Entra»
-export function consensoGate() {
+// prova = true: solo per rivederla (Io › «Rivedi il primo accesso»): «Entra» chiude senza salvare nulla
+export function consensoGate({ prova = false } = {}) {
   return new Promise(resolve => {
     let letta = false;
     // la spunta non è «disabled»: un campo disabilitato non riceve il tocco, invece toccarla prima di aver letto apre l'informativa
@@ -440,7 +442,7 @@ export function consensoGate() {
     tick.addEventListener('change', () => { entra.disabled = !(letta && tick.checked); entra.classList.toggle('dark', !entra.disabled); });
     entra.addEventListener('click', async () => {
       entra.disabled = true;
-      try { await post('/api/consenso', { accetto: true }); gate.remove(); resolve(); } catch (err) { toast(err.message, 'err'); entra.disabled = false; }
+      try { if (!prova) await post('/api/consenso', { accetto: true }); gate.remove(); resolve(); } catch (err) { toast(err.message, 'err'); entra.disabled = false; }
     });
     const riga = (ico, k, v) => h('div.cs-row', h('span.cs-row-ico', ic(ico, 20)), h('span', h('strong', k), v));
     const gate = h('div.cs-gate', h('div.cs-box',
@@ -469,7 +471,11 @@ export function vistaCard() {
     h('div.op-row', h('span.op-k.or', 'SOLO PER GLI ADMIN'), h('small.a2-muted', 'non lo vede nessun altro')),
     h('strong', "Vedi l'app come"),
     h('div.fa-seg', { role: 'radiogroup', 'aria-label': "Vedi l'app come" }, opt('ufficio', 'Ufficio'), opt('operai', 'Operaio')),
-    h('small.a2-muted', 'Vedi menu, pagine e home esattamente come un operaio. I tuoi permessi da admin restano: cambia solo quello che vedi.'));
+    h('small.a2-muted', 'Vedi menu, pagine e home esattamente come un operaio. I tuoi permessi da admin restano: cambia solo quello che vedi.'),
+    // solo Dante (18/12): rivedere la schermata del primo accesso senza toccare il consenso già dato
+    store.me.email?.toLowerCase() === DANTE ? [
+      h('button.btn.fa-rivedi', { type: 'button', on: { click: () => consensoGate({ prova: true }) } }, ic('rotate-ccw', 18), h('span.grow', 'Rivedi il primo accesso'), h('span.fa-tag', 'solo Dante')),
+      h('small.a2-muted', "Riapre la schermata con spunta e informativa. Il consenso che hai già dato resta com'è.")] : null);
 }
 // la striscia in cima a ogni pagina finché un amministratore guarda l'app come un operaio
 export function vistaStrip() {
