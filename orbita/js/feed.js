@@ -5,6 +5,7 @@ import { get, post, del } from './api.js';
 import { store, userById, firstName } from './store.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { icon, richText, withMentions, popMenu, ringAvatar, userLink } from './social.js';
+import { icon as lucide } from './icons.js';
 import { storiesBar, loadStories, openStories } from './stories.js';
 import { onLive } from './live.js';
 import { ticketCard } from './tickets.js';
@@ -346,6 +347,7 @@ export function postCard(p, opts = {}) {
         h('div.post-meta', ['Grazie a…', p.pillar || null, timeAgo(p.created_at)].filter(Boolean).join(' · ')))
       : h('div.grow', h('div', userLink(author)), h('div.post-meta', [author?.job_title, timeAgo(p.created_at)].filter(Boolean).join(' · '))),
     p.pinned_at ? h('span.pinned', icon('pin', { size: 14 }), 'In evidenza') : null,
+    p.medaglia ? h('a.post-medal', { href: '#/foto-anno', title: `Medaglia del cantiere ${p.medaglia}: la foto con più cuori` }, lucide('badge-check', { size: 14 }), 'Medaglia') : null, // ALM2-202
     more);
 
   // comunicazione, discussione del forum, annuncio del mercatino (ALM2-123): etichetta e titolo sopra il testo

@@ -63,7 +63,12 @@ function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAc
               (SELECT COUNT(*)::int FROM post_likes l WHERE l.post_id = p.id) AS like_count,
               (SELECT COUNT(*)::int FROM post_comments c WHERE c.post_id = p.id) AS comment_count
          FROM posts p WHERE p.author_id = $1 ORDER BY p.id DESC LIMIT 90`, [id]);
-    res.json({ ...rows[0], posts: posts.rows });
+    // medaglie del cantiere vinte come autore (anche sulle foto pubblicate da un collega)
+    const foto = require('../lib/foto-anno');
+    const premi = await foto.medagliePerPost(db);
+    for (const x of posts.rows) x.medaglia = premi.get(x.id)?.cantiere || null;
+    const medaglie = [...premi].filter(([, m]) => m.autori.includes(id)).map(([post_id, m]) => ({ post_id, cantiere: m.cantiere }));
+    res.json({ ...rows[0], posts: posts.rows, medaglie });
   });
 
   // Cerca nella rubrica del tenant (per assegnare ticket a chi non è ancora entrato).

@@ -28,6 +28,7 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
   async function getPost(id, userId) {
     const { rows } = await db.query(`${POST_SELECT} WHERE p.id = $2`, [userId, id]);
     if (!rows[0]) throw new HttpError(404, 'Post non trovato');
+    await fotoAnno.segnaMedaglie(db, rows);
     return rows[0];
   }
 
@@ -95,6 +96,7 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     }
     const more = rows.length > PAGE;
     const posts = rows.slice(0, PAGE);
+    await fotoAnno.segnaMedaglie(db, [...pinned, ...posts]); // medaglia del cantiere (ALM2-202)
     res.json({ pinned, posts, next: more ? posts[posts.length - 1].id : null });
   });
 

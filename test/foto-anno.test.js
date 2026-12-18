@@ -95,6 +95,15 @@ test('Foto dell\'anno: autori, cuori, parità, esclusione, quote e consenso', as
   assert.equal((await ANNA('GET', '/api/foto-anno')).body.numeri.medaglie, 0);
   await db.query("UPDATE cantieri SET status = 'chiuso' WHERE id = $1", [c.id]);
   const med = (await ANNA("GET", "/api/foto-anno")).body.medaglie; assert.equal(med[0]?.medaglia, true, JSON.stringify(med));
+  const vincitrice = med[0].foto[0].id;
+  // la medaglia si vede sul post, nel profilo di chi l'ha pubblicata e del coautore
+  const feed = (await ANNA('GET', '/api/feed')).body;
+  assert.equal(feed.posts.find(p => p.id === vincitrice).medaglia, med[0].cantiere);
+  assert.equal(feed.posts.filter(p => p.medaglia).length, med[0].foto.length);
+  const autore = med[0].foto[0].autori[0], coautore = med[0].foto[0].autori.at(-1);
+  const prof = (await ANNA('GET', `/api/profiles/${autore}`)).body;
+  assert.equal(prof.posts.find(p => p.id === vincitrice).medaglia, med[0].cantiere);
+  assert.deepEqual((await ANNA('GET', `/api/profiles/${coautore}`)).body.medaglie.map(m => m.post_id), [vincitrice]);
 
   // consenso al primo accesso
   assert.equal((await MARCO('GET', '/api/me')).body.consenso, false);

@@ -32,6 +32,8 @@ export async function profileView(view, id) {
           : [messageButton(p), store.me.is_admin ? h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'Compleanno e data di assunzione (per la pagina di benvenuto)', on: { click: () => editDates(p) } }, lucide('cake', { size: 16 }), 'Date') : null]),
       h('div.profile-stats', stat(p.post_count, p.post_count === 1 ? 'post' : 'post'), stat(p.likes_received, 'mi piace ricevuti'), stat(p.open_tickets, 'ticket aperti')),
       h('div.profile-handle', `@${p.handle}`, p.job_title ? h('span', ` · ${p.job_title}`) : null),
+      p.medaglie?.length ? h('a.profile-medals', { href: '#/foto-anno' }, lucide('badge-check', { size: 16 }),
+        p.medaglie.length === 1 ? `Medaglia del cantiere ${p.medaglie[0].cantiere}` : `${p.medaglie.length} medaglie dei cantieri: ${p.medaglie.map(m => m.cantiere).join(', ')}`) : null, // ALM2-202
       p.bio ? h('p.profile-bio', richText(p.bio)) : own ? h('p.profile-bio.muted', 'Aggiungi una presentazione: cosa fai, su cosa lavori.') : null,
       h('a.small.muted', { href: `mailto:${p.email}` }, p.email)));
 
@@ -41,6 +43,7 @@ export async function profileView(view, id) {
       x.cover ? h('img', { src: mediaUrl(x.cover.id), alt: '', loading: 'lazy' }) : h('div.tile-text', x.body),
       x.media_count > 1 ? h('span.tile-multi', icon('layers', { size: 18 })) : null,
       x.pinned_at ? h('span.tile-pin', icon('pin', { size: 16 })) : null,
+      x.medaglia ? h('span.tile-medal', { title: `Medaglia del cantiere ${x.medaglia}` }, lucide('badge-check', { size: 16 })) : null,
       h('span.tile-hover', h('span', icon('heart', { size: 18, filled: true }), x.like_count), h('span', icon('comment', { size: 18, filled: true }), x.comment_count)));
     grid.append(tile);
   }

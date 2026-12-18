@@ -575,11 +575,14 @@ export async function ioView(view) {
   const dow = (new Date(`${today}T12:00:00`).getDay() + 6) % 7;
   const mon = addDays(today, -dow), sun = addDays(mon, 6);
   const foto = await import('./foto-anno.js');
-  const [home, cal, push] = await Promise.all([
+  const [home, cal, push, gara] = await Promise.all([
     get('/api/welcome/home'),
     get(`/api/calendar?start=${mon}T00:00:00&end=${sun}T23:59:59`, { quiet: true }).catch(() => null),
     import('./pwa.js').then(m => m.pushState()).catch(() => 'unsupported'),
+    foto.fotoAnno().catch(() => null),
   ]);
+  // medaglie del cantiere vinte come autore (ALM2-202)
+  const mieMedaglie = (gara?.medaglie || []).filter(m => m.medaglia && m.foto.some(f => f.autori.includes(store.me.id)));
   const me = userById(store.me.id) || store.me;
   const grazie = home.grazie.filter(g => g.thanked_id === store.me.id).length;
   const meets = (cal?.events || []).filter(e => !e.allDay).length;
@@ -603,6 +606,9 @@ export async function ioView(view) {
       h('a', { href: '#/lavoro' }, h('strong', String(home.my.open)), h('small', 'ticket aperti')),
       h('a', { href: '#/settimana' }, h('strong', cal ? String(meets) : '–'), h('small', 'incontri questa settimana')),
       h('span', h('strong.orange', String(grazie)), h('small', 'grazie in 30 giorni'))),
+    mieMedaglie.length ? h('a.a2-card.fa-io-medal', { href: '#/foto-anno' }, h('span.fa-medal-ico', icon('badge-check', { size: 20 })),
+      h('span', h('strong', mieMedaglie.length === 1 ? 'Hai una medaglia' : `Hai ${mieMedaglie.length} medaglie`),
+        h('small', mieMedaglie.map(m => m.cantiere).join(', ')))) : null,
     foto.vistaCard(), // ALM2-202: gli amministratori guardano l'app come un operaio (tavola 16)
     h('nav.a2-card.a2-lines',
       line('#/esplora', 'Tutte le funzioni', 'grid-3x3'), // app 3.0: Esplora non è più nella barra in basso
