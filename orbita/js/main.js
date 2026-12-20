@@ -322,7 +322,9 @@ async function route() {
       await (await import('./agora-almacis.js')).almacisView(view);
       break;
     case 'p':
-      cleanup = keep(seq, homeView(view, new URLSearchParams()));
+      // ALM2-209: per gli operai il post si apre sopra la loro Bacheca, non sopra quella dell'ufficio
+      if (isMobile() && document.body.classList.contains('op-vista')) { markPlace(section); await bachecaOperai(view, new URLSearchParams()); }
+      else cleanup = keep(seq, homeView(view, new URLSearchParams()));
       openPost(Number(parts[1]));
       break;
     case 'u':
