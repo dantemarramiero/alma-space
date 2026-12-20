@@ -8,6 +8,7 @@ import { store, userById, firstName } from './store.js';
 import { icon } from './icons.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { sheet } from './app2.js';
+import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
 
 const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
@@ -171,15 +172,21 @@ export function autoriChips(meId, scelti, redraw) {
 function cercaCollega(meId, scelti, redraw) {
   const inp = h('input.op-inp', { type: 'search', placeholder: 'Scrivi il nome', autocomplete: 'off', 'aria-label': 'Cerca un collega' });
   const out = h('div.fa-people');
-  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // ALM2-210: tutte le persone dell'organigramma (anche chi non è mai entrato), niente account tecnici
+  let people = null;
   const draw = () => {
-    const q = norm(inp.value.trim());
-    const list = store.users.filter(u => u.id !== meId && !scelti.has(u.id) && !u.suspended_at && (!q || norm(u.name).includes(q) || norm(u.email).includes(q))).slice(0, 30);
-    fill(out, list.length ? list.map(u => h('button.fa-person', { type: 'button', on: { click: () => { scelti.add(u.id); close(); redraw(); } } },
+    if (!people) return fill(out, loading());
+    const list = matchPeople(people, inp.value, { skip: new Set([meId, ...scelti]) });
+    fill(out, list.length ? list.map(u => h('button.fa-person', { type: 'button', on: { click: async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try { scelti.add(await userIdOf(u)); close(); redraw(); } catch (err) { btn.disabled = false; toast(err.message || 'Non sono riuscito ad aggiungerlo', 'err'); }
+    } } },
       avatar(u, 36), h('span.op-tile-t', h('strong', u.name), h('small', [u.job_title, u.department].filter(Boolean).join(' · '))))) : h('p.op-note', 'Nessun collega con questo nome.'));
   };
   inp.addEventListener('input', draw);
   draw();
+  orgPeople().then(p => { people = p; draw(); }).catch(() => fill(out, h('p.op-note', 'Elenco delle persone non disponibile, riprova.')));
   const close = sheet(h('div.op-sheet',
     h('div.a3-sheet-head', h('h2', 'Aggiungi un collega'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
     inp, out), { label: 'Aggiungi un collega', tall: true });

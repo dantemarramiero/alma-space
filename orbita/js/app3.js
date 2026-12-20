@@ -12,6 +12,7 @@ import { placeOf } from './settimana.js';
 import { fotoButton, siteStories } from './cantieri.js';
 import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
 import { getMic, releaseMic } from './microfono.js';
+import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
 import { armCall } from './crm-chiamate.js';
 import { buCell, buName } from './crm-bu.js'; // ALM2-192: BU colorate sotto il nome // ALM2-190: dopo «Chiama», al rientro «Com'è andata?»
@@ -628,10 +629,12 @@ export function taskSheet(ctx = {}) {
     h('span.a3-person-more', ic('search', 20)), 'Altri'));
   const sIn = h('input.a3-in', { placeholder: 'Nome del collega…', autocomplete: 'off', 'aria-label': 'Cerca un collega' });
   const sBox = h('div.a3-suggest', { hidden: true });
-  sIn.addEventListener('input', () => {
-    const t = sIn.value.trim().toLowerCase();
-    const found = t.length < 2 ? [] : store.users.filter(u => u.name?.toLowerCase().includes(t)).slice(0, 6);
-    fill(sBox, found.map(u => h('button.a3-sug', { type: 'button', on: { click: () => { state.owner = u.id; save3(ASSIGNEES, [u.id, ...store3(ASSIGNEES, []).filter(i => i !== u.id)].slice(0, 8)); search.hidden = true; sIn.value = ''; drawWho(); drawSave(); } } },
+  sIn.addEventListener('input', async () => { // ALM2-210: tutte le persone dell'organigramma, niente account tecnici
+    const t = sIn.value.trim();
+    const all = t.length < 2 ? [] : await orgPeople().catch(() => []);
+    if (sIn.value.trim() !== t) return;
+    const found = matchPeople(all, t, { limit: 6 });
+    fill(sBox, found.map(u => h('button.a3-sug', { type: 'button', on: { click: async () => { try { await userIdOf(u); } catch (err) { toast(err.message, 'err'); return; } state.owner = u.id; save3(ASSIGNEES, [u.id, ...store3(ASSIGNEES, []).filter(i => i !== u.id)].slice(0, 8)); search.hidden = true; sIn.value = ''; drawWho(); drawSave(); } } },
       avatar(u, 26), h('span', u.name), u.job_title ? h('small', u.job_title) : null)));
     sBox.hidden = !found.length;
   });

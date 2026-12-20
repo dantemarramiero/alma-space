@@ -80,3 +80,27 @@ test('senza Microsoft configurato la lettura da Microsoft risponde 503', async (
   const r = await api('POST', '/api/org/sync', {});
   assert.equal(r.status, 503);
 });
+
+test('ALM2-210: scegliere dall\'organigramma chi non è mai entrato gli apre l\'account', async () => {
+  await db.exec(`
+    INSERT INTO org_people (oid, name, email, job_title, department) VALUES
+      ('boss:77', 'Pino Operaio', 'Pino@almacis.it', 'Operaio', 'Cantieri'),
+      ('noemail', 'Senza Posta', NULL, NULL, NULL);
+    INSERT INTO users (email, name) VALUES ('admin.dante@almacis.it', 'admin dante');`);
+  const { people } = (await api('GET', '/api/org')).body;
+  assert.equal(people.some(p => p.name === 'admin dante'), false); // gli account tecnici non sono persone dell'organigramma
+  assert.equal(people.find(p => p.oid === 'boss:77').user_id, null);
+
+  const r = await api('POST', '/api/org/persona', { oid: 'boss:77' });
+  assert.equal(r.status, 201);
+  const u = (await db.query('SELECT email, name, job_title, oid, last_login FROM users WHERE id = $1', [r.body.id])).rows[0];
+  assert.deepEqual([u.email, u.name, u.job_title, u.oid, u.last_login], ['pino@almacis.it', 'Pino Operaio', 'Operaio', null, null]);
+  const again = await api('POST', '/api/org/persona', { oid: 'boss:77' });
+  assert.deepEqual([again.status, again.body.id], [200, r.body.id]); // la seconda volta riusa l'account
+
+  assert.equal((await api('POST', '/api/org/persona', { oid: 'nessuno' })).status, 404);
+  assert.equal((await api('POST', '/api/org/persona', { oid: 'noemail' })).status, 409);
+  await db.query("UPDATE users SET suspended_at = now() WHERE email = 'pino@almacis.it'");
+  assert.equal((await api('POST', '/api/org/persona', { oid: 'boss:77' })).status, 409);
+  assert.equal((await api('GET', '/api/org')).body.people.find(p => p.oid === 'boss:77').suspended, true);
+});

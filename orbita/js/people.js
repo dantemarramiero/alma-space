@@ -1,7 +1,7 @@
-// Scelta delle persone (uno o più assegnatari), con ricerca nella rubrica Microsoft per chi non è ancora entrato.
-import { h, clear, avatar, debounce } from './ui.js';
-import { get, post } from './api.js';
-import { store, loadUsers, userById } from './store.js';
+// Scelta delle persone (uno o più assegnatari) tra tutte quelle dell'organigramma, anche chi non è ancora entrato.
+import { h, clear, avatar, toast } from './ui.js';
+import { userById } from './store.js';
+import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
 
 export function peoplePicker({ selected = [], onChange, label = '+ Persona' }) {
   let ids = [...selected];
@@ -41,44 +41,30 @@ export function peoplePicker({ selected = [], onChange, label = '+ Persona' }) {
     // ALM2-126: in fondo a una finestra la lista finiva sotto il bordo e non si vedeva: la portiamo in vista
     requestAnimationFrame(() => menu?.scrollIntoView({ block: 'nearest' }));
 
-    const searchDirectory = debounce(async q => {
-      if (!store.me?.microsoft || q.length < 2) return;
-      try {
-        const found = await get(`/api/users/directory?q=${encodeURIComponent(q)}`, { quiet: true });
-        const known = new Set(store.users.map(u => u.email));
-        const extra = found.filter(f => !known.has(f.email));
-        if (!extra.length || !menu) return;
-        list.append(h('div.picker-sep', 'Dalla rubrica Almacis'));
-        for (const f of extra) {
-          list.append(h('div.picker-item', {
-            on: { click: async () => {
-              const { id } = await post('/api/users', f);
-              await loadUsers();
-              if (!ids.includes(id)) ids.push(id);
-              closeMenu();
-              onChange?.([...ids]);
-            } },
-          }, avatar(f), h('div.grow', f.name, h('small', f.email))));
-        }
-      } catch { /* la rubrica è un aiuto, non blocca */ }
-    }, 300);
-
+    // ALM2-210: tutte le persone dell'organigramma, entrate o no; niente account tecnici (es. «admin dante»).
+    // Chi non è mai entrato riceve l'account quando lo si sceglie (prima serviva la rubrica Microsoft).
+    let people = null;
     const draw = () => {
-      const q = input.value.trim().toLowerCase();
       clear(list);
-      const matches = store.users.filter(u => !q || u.name.toLowerCase().includes(q) || u.email.includes(q));
-      if (!matches.length) list.append(h('div.picker-item.muted', 'Nessuno nel team'));
+      if (!people) return list.append(h('div.picker-item.muted', 'Carico le persone…'));
+      const matches = matchPeople(people, input.value, { limit: 60 });
+      if (!matches.length) list.append(h('div.picker-item.muted', 'Nessuno con questo nome'));
       for (const u of matches) {
-        const on = ids.includes(u.id);
+        const on = Boolean(u.id) && ids.includes(u.id);
         list.append(h('div.picker-item', {
           class: on ? 'on' : '',
-          on: { click: () => { ids = on ? ids.filter(x => x !== u.id) : [...ids, u.id]; emit(); input.focus(); draw(); } },
-        }, avatar(u), h('div.grow', u.name, h('small', u.job_title || u.email)), on ? '✓' : ''));
+          on: { click: async () => {
+            let id;
+            try { id = await userIdOf(u); } catch (err) { toast(err.message, 'err'); return; }
+            ids = on ? ids.filter(x => x !== id) : [...ids, id];
+            emit(); input.focus(); draw();
+          } },
+        }, avatar(u), h('div.grow', u.name, h('small', u.job_title || u.email || '')), on ? '✓' : ''));
       }
-      searchDirectory(q);
     };
     input.addEventListener('input', draw);
     draw();
+    orgPeople().then(p => { people = p; if (menu) draw(); }).catch(() => { people = []; if (menu) draw(); });
   }
 
   render();

@@ -73,18 +73,37 @@ function registerOrg(app, { db, auth, notifier, gov }) {
       db.query(
         `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.office, o.manager_oid, o.boss_url,
                 u.id AS user_id, COALESCE(u.avatar_id, o.photo_id) AS photo_id,
-                COALESCE(u.entered, false) AS has_profile, CASE WHEN u.entered THEN NULLIF(btrim(u.bio), '') END AS bio,
+                COALESCE(u.entered, false) AS has_profile, COALESCE(u.suspended, false) AS suspended, CASE WHEN u.entered THEN NULLIF(btrim(u.bio), '') END AS bio,
                 (SELECT COUNT(*)::int FROM ticket_assignees a JOIN tickets t ON t.id = a.ticket_id
                   WHERE a.user_id = u.id AND t.status <> 'done') AS open_tickets
            FROM org_people o
            LEFT JOIN LATERAL (
-             SELECT x.id, x.avatar_id, x.bio, x.last_login IS NOT NULL AS entered FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
+             SELECT x.id, x.avatar_id, x.bio, x.last_login IS NOT NULL AS entered, x.suspended_at IS NOT NULL AS suspended FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
               ORDER BY (x.oid = o.oid) DESC NULLS LAST LIMIT 1
            ) u ON true
           ORDER BY o.name`),
       db.query('SELECT s.*, u.name AS synced_by_name FROM org_sync s LEFT JOIN users u ON u.id = s.synced_by'),
     ]);
     res.json({ people: people.rows, sync: sync.rows[0] || null });
+  });
+
+  // ALM2-210: scegliendo dall'organigramma chi non è mai entrato (autori, compiti, ticket) gli si apre l'account,
+  // dai dati dell'organigramma e non da quelli mandati dal telefono; l'oid «boss:…» non è quello di Microsoft e non si salva.
+  app.post('/api/org/persona', async (req, res) => {
+    const oid = String(req.body?.oid || '').slice(0, 200);
+    const { rows: [p] } = await db.query('SELECT oid, name, lower(email) AS email, job_title FROM org_people WHERE oid = $1', [oid]);
+    if (!p) throw new HttpError(404, 'Persona non trovata nell\'organigramma');
+    const { rows: [gia] } = await db.query(
+      'SELECT id, suspended_at IS NOT NULL AS suspended FROM users WHERE oid = $1 OR lower(email) = $2 ORDER BY (oid = $1) DESC NULLS LAST LIMIT 1', [p.oid, p.email]);
+    if (gia?.suspended) throw new HttpError(409, 'Questa persona è sospesa');
+    if (gia) return res.json({ id: gia.id });
+    if (!p.email) throw new HttpError(409, 'Questa persona non ha un\'email aziendale');
+    const { rows } = await db.query(
+      `INSERT INTO users (oid, email, name, job_title) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO UPDATE SET oid = COALESCE(users.oid, EXCLUDED.oid) RETURNING id, suspended_at IS NOT NULL AS suspended`,
+      [p.oid.startsWith('boss:') ? null : p.oid, p.email, p.name, p.job_title || null]);
+    if (rows[0].suspended) throw new HttpError(409, 'Questa persona è sospesa');
+    res.status(201).json({ id: rows[0].id });
   });
 
   app.post('/api/org/sync', async (req, res) => {
