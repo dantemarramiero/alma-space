@@ -124,7 +124,7 @@ export async function addDrawer(it, { mode = 'add', onDone = () => {}, data = {}
   const myAsa = asa.find(a => (data.myAsa || []).includes(a.key)) || asa[0];
   const oppBu = h('select.input', { 'aria-label': 'BU' }, asa.map(a => h('option', { value: a.key, selected: a === myAsa }, a.label)));
   const oppBox = h('div.cda-opp', h('label.cv-fld', h('span', 'Nome'), oppName), h('label.cv-fld', h('span', 'Committente'), oppWho), asa.length ? h('label.cv-fld', h('span', 'BU'), oppBu) : null);
-  const oppHint = h('p.cv-hint', 'Nasce come progetto di ', h('b', 'Alma Project'), ', nella prima fase («Seguo»), con ', it.kind === 'incontro' ? 'questo incontro' : 'queste persone', ' già collegati. Nel CRM si vede nella scheda del committente e nella tua Dashboard.');
+  const oppHint = h('p.cv-hint', 'Nasce come progetto in ', h('b', 'Progetti'), ', nella prima fase («Seguo»), con ', it.kind === 'incontro' ? 'questo incontro' : 'queste persone', ' già collegati. Nel CRM si vede nella scheda del committente e nella tua Dashboard.');
   const linkOn = h('input', { type: 'checkbox', checked: mode === 'link', on: { change: () => { if (linkOn.checked) oppOn.checked = false; sync(); } } });
   const linkSel = h('select.input', { 'aria-label': 'Opportunità' }, h('option', { value: '' }, 'Caricamento…'));
   const linkBox = h('div.cda-opp', h('label.cv-fld', h('span', 'Opportunità'), linkSel));
@@ -174,7 +174,7 @@ export async function addDrawer(it, { mode = 'add', onDone = () => {}, data = {}
       m.close();
       const said = [out.contacts.filter(c => c.created).length ? plural(out.contacts.filter(c => c.created).length, 'persona', 'persone') : null,
         out.subjects.length ? plural(out.subjects.length, 'azienda', 'aziende') : null].filter(Boolean);
-      toast(projectId && out.signal_id ? 'Opportunità creata in Alma Project' : projectId ? 'Incontro collegato all\'opportunità' : `Nel CRM: ${said.join(' e ') || 'fatto'}`);
+      toast(projectId && out.signal_id ? 'Opportunità creata in Progetti' : projectId ? 'Incontro collegato all\'opportunità' : `Nel CRM: ${said.join(' e ') || 'fatto'}`);
       if (projectId && out.signal_id) { location.hash = `#/crm/progetto/${projectId}`; return; }
       onDone();
     } catch { go.disabled = false; }
@@ -247,8 +247,8 @@ export async function opportunitiesCard(s, { data = {}, onChange = () => {} } = 
       h('span.cd-rt', h('b', p.name), h('small', { class: late ? 'rd' : '' }, next)), step ? chip(step, step === 'Esito' ? '' : 'or') : chip('Progetto', ''));
   };
   return h('section.cv-card.pad.cda-opps', { 'aria-label': 'Opportunità' },
-    h('div.cda-opps-h', h('h2', h('b', 'Opportunità'), list.length ? ` · ${list.length}` : ''), h('a.cv-lnk.cd-right', { href: '#/projects?tipo=opportunita' }, 'In Alma Project ↗')),
-    h('p.cv-hint', 'I progetti di Alma Project con questa azienda come committente o partner. Si lavorano lì; qui si vedono e si creano.'),
+    h('div.cda-opps-h', h('h2', h('b', 'Opportunità'), list.length ? ` · ${list.length}` : ''), h('a.cv-lnk.cd-right', { href: '#/projects?tipo=opportunita' }, 'In Progetti ↗')),
+    h('p.cv-hint', 'I progetti con questa azienda come committente o partner. Si lavorano lì; qui si vedono e si creano.'),
     crmFirst.length ? crmFirst.slice(0, 6).map(row) : emptyState('briefcase', 'Nessuna opportunità con quest\'azienda.'),
     h('div.cda-opps-f', h('button.btn.btn-sm', { type: 'button', on: { click: () => newOpportunity(s, { data, onDone: onChange }) } }, ic('plus', 14), 'Nuova opportunità')));
 }

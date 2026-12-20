@@ -32,7 +32,7 @@ export async function nearView(container, params) {
   let here;
   try { here = await position(); } catch (e) {
     title.textContent = 'Posizione non disponibile';
-    fill(list, h('div.a2-card', h('span', e.message), h('a.a2-btn', { href: '#/energy/panoramica' }, 'Vai alla panoramica di Alma Energy')));
+    fill(list, h('div.a2-card', h('span', e.message), h('a.a2-btn', { href: '#/energy/panoramica' }, 'Vai alla panoramica di Energy')));
     return;
   }
   const data = await get(`/api/energy/opportunities?near=${here[0].toFixed(5)},${here[1].toFixed(5)}&km=${km}`);

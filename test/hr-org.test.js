@@ -200,7 +200,7 @@ test('Strategy: le proposte sulle schede HR vanno al team HR; ruolo e responsabi
   assert.equal(after.responsibilities[0], 'Coordinare le squadre della zona');
   const put = await api(ADMIN, 'PUT', `/api/pm/admin/profiles/${eva.id}`, { role_id: null, manager_id: null, team: 'Reti' });
   assert.equal(put.status, 400);
-  assert.match(put.body.error, /Alma HR/);
+  assert.match(put.body.error, /si cambia in HR/);
 });
 
 test('ALM2-141: la scheda di Strategy legge area, incarico e responsabile dall\'organigramma', async () => {

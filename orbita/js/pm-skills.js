@@ -13,7 +13,7 @@ let tab = 'hard';
 export async function competenzePage(container) {
   fill(container, loading());
   const d = await get('/api/pm/skills');
-  const head = right => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma HR'), h('h1', 'Competenze'),
+  const head = right => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'HR'), h('h1', 'Competenze'),
     h('p.muted.pk-lead', 'Il catalogo unico di hard e soft skill: ruoli e obiettivi scelgono solo da qui.')), right || null);
   if (!d.can_manage) {
     return fill(container, head(), h('div.card.empty', 'Il catalogo delle competenze lo curano il team HR e gli amministratori. Le competenze si scelgono nella tua scheda e nei tuoi obiettivi.'));
@@ -87,7 +87,7 @@ export async function competenzePage(container) {
           h('section.hk-card', h('div.hk-eyebrow', 'Da dove parte'),
             h('p', h('b', '8 soft skill'), ' del file HR (prima erano fisse nel codice) e ', h('b', 'le hard skill'), ' già scritte nei ruoli del mansionario, senza doppioni.')),
           h('section.hk-card', h('div.hk-eyebrow', 'Cosa fanno le azioni'),
-            h('p', h('b', 'Rinomina'), ' cambia la parola ovunque: ruoli, obiettivi, schede e valutazioni di Alma HR, Excel.'),
+            h('p', h('b', 'Rinomina'), ' cambia la parola ovunque: ruoli, obiettivi, schede e valutazioni di HR, Excel.'),
             h('p', h('b', 'Unisci'), ' due doppioni in una: chi aveva l’una o l’altra ha quella che resta.'),
             h('p', h('b', 'Archivia'), ': non si sceglie più, ma resta dove è già usata. Elimina solo se non la usa nessuno.')))));
   }

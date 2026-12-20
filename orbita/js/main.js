@@ -31,9 +31,9 @@ import { crmView } from './crm.js';
 import { attachHelp } from './manuali.js';
 import { strategyView } from './strategy.js';
 import { ideasView } from './ideas.js';
-import { eventiView } from './eventi.js'; // Alma Agorà: eventi interni (ALM2-102)
-import { hrPointView } from './hr-point.js'; // Alma Agorà: HR Point (ALM2-128)
-import { iniziativeView, solidaleView } from './agora-solidale.js'; // Alma Agorà: iniziative e Cantiere solidale (ALM2-127)
+import { eventiView } from './eventi.js'; // Alma Space: eventi interni (ALM2-102)
+import { hrPointView } from './hr-point.js'; // Alma Space: HR Point (ALM2-128)
+import { iniziativeView, solidaleView } from './agora-solidale.js'; // Alma Space: iniziative e Cantiere solidale (ALM2-127)
 import { welcomeView } from './welcome.js';
 import { icon } from './icons.js';
 import { startPwa } from './pwa.js';
@@ -133,25 +133,25 @@ function setupRail() {
 // Alma Strategy (Hoshin Kanri e performance management), Alma Energy solo per chi ce l'ha. Ogni modulo ha il
 // suo menu laterale e ricorda l'ultima pagina aperta: tornandoci si riparte da lì. Il selettore lo vedono tutti.
 const MODULES = [
-  { key: 'planet', label: 'Alma Agorà', icon: 'house', home: '#/benvenuto', can: () => true },
-  { key: 'project', label: 'Alma Project', icon: 'folder-kanban', home: '#/settimana', can: () => true },
-  { key: 'strategy', label: 'Alma Strategy', icon: 'target', home: '#/strategy/hoshin', can: () => true },
+  { key: 'planet', label: 'Alma Space', icon: 'house', home: '#/benvenuto', can: () => true },
+  { key: 'project', label: 'Progetti', icon: 'folder-kanban', home: '#/settimana', can: () => true },
+  { key: 'strategy', label: 'Strategia', icon: 'target', home: '#/strategy/hoshin', can: () => true },
   // Alma IT: «I miei strumenti» per tutti, censimento e richieste per il team IT
-  { key: 'it', label: 'Alma IT', icon: 'monitor', home: '#/it/strumenti', can: () => true },
-  { key: 'energy', label: 'Alma Energy', icon: 'zap', home: '#/energy/panoramica', can: () => Boolean(store.me.energy) },
+  { key: 'it', label: 'IT', icon: 'monitor', home: '#/it/strumenti', can: () => true },
+  { key: 'energy', label: 'Energy', icon: 'zap', home: '#/energy/panoramica', can: () => Boolean(store.me.energy) },
   // Alma CRM: la direzione e chi è assegnato a un'ASA (canvas del 12/11/2026)
-  { key: 'crm', label: 'Alma CRM', icon: 'contact', home: '#/crm/settimana', can: () => Boolean(store.me.crm) },
+  { key: 'crm', label: 'CRM', icon: 'contact', home: '#/crm/settimana', can: () => Boolean(store.me.crm) },
   // Alma Impianti (ALM2-73): la BU Impianti sopra il CRM comune; chi vede il CRM vede anche questo
-  { key: 'impianti', label: 'Alma Impianti', icon: 'factory', home: '#/impianti/home', can: () => Boolean(store.me.crm) },
+  { key: 'impianti', label: 'Impianti', icon: 'factory', home: '#/impianti/home', can: () => Boolean(store.me.crm) },
   // Alma Procurement (ALM2-81): capitolato merci, fornitori, Chiedi ad Alma, richieste di quotazione; sopra il CRM comune
-  { key: 'procurement', label: 'Alma Procurement', icon: 'package', home: '#/procurement/home', can: () => Boolean(store.me.procurement) },
+  { key: 'procurement', label: 'Acquisti', icon: 'package', home: '#/procurement/home', can: () => Boolean(store.me.procurement) },
   // HQSE (ALM2-98): qualifica di fornitori e subappaltatori al posto di Vittoria; per ora solo Dante
   { key: 'hqse', label: 'HQSE', icon: 'shield-check', home: '#/hqse/fornitori', can: () => Boolean(store.me.hqse) },
   // Alma HR: griglia salary grade, mansionario e il mio percorso per tutti; persone, RAL e pannello solo al team HR
-  { key: 'hr', label: 'Alma HR', icon: 'id-card', home: '#/hr/percorso', can: () => Boolean(store.me?.hr_on) }, // acceso da Impostazioni › Moduli (ALM2-171)
+  { key: 'hr', label: 'HR', icon: 'id-card', home: '#/hr/percorso', can: () => Boolean(store.me?.hr_on) }, // acceso da Impostazioni › Moduli (ALM2-171)
 ];
 // sezioni del planner: vanno in Alma Project. La ricerca resta nel modulo in cui si è.
-const PROJECT_SECTIONS = new Set(['settimana', 'mine', 'tickets', 'rda', 'mezzi', 'projects', 'gantt', 'calendar']); // OneDrive è in Alma Agorà
+const PROJECT_SECTIONS = new Set(['settimana', 'mine', 'tickets', 'rda', 'mezzi', 'projects', 'gantt', 'calendar']); // OneDrive è in Alma Space
 let lastModule = 'planet';
 const ENERGY_CRM = new Set(['scheda', 'contatti', 'lead', 'clienti', 'fornitori', 'partner', 'tutte', 'progetto', 'posta', 'doppioni']);
 const moduleOf = section => (section === 'search' ? lastModule
@@ -290,7 +290,7 @@ async function route() {
   document.body.classList.toggle('on-direct', section === 'direct');
   // larghezza della pagina (layout.css): «sezione/pagina», le pagine larghe (Gantt, calendari, posta, mappe) non hanno tetto
   document.body.dataset.page = `${[section, ...parts.slice(1, 3)].join('/')}/`;
-  const modLabel = MODULES.find(m => m.key === moduleOf(section))?.label || 'Alma Agorà';
+  const modLabel = MODULES.find(m => m.key === moduleOf(section))?.label || 'Alma Space';
   document.title = section === 'direct' ? `Chat · ${modLabel}` : modLabel;
   trackBack(section);
   navTrack(location.hash || '#/', MODULES.find(m => m.key === moduleOf(section)) || MODULES[0]);
@@ -378,7 +378,7 @@ async function route() {
     case 'search':
       searchView(view, params);
       break;
-    case 'benvenuto': // sul telefono la Home è Alma Agorà (app 3.0, 20/11): la bacheca con la riga «Oggi»
+    case 'benvenuto': // sul telefono la Home è Alma Space (app 3.0, 20/11): la bacheca con la riga «Oggi»
       if (isMobile()) {
         // ALM2-160: gli operai hanno la loro Agorà; i filtri (comunicazioni, mercatino…) e «tutta la Bacheca» restano quelli di tutti
         const operai = vistaOperai(params);
@@ -446,7 +446,7 @@ async function route() {
     case 'it':
       await itView(view, parts);
       break;
-    case 'software': // indirizzi di prima del modulo Alma IT
+    case 'software': // indirizzi di prima del modulo IT
       location.replace(oldSoftwareHash(parts));
       return;
     case 'mezzi':
@@ -456,7 +456,7 @@ async function route() {
       await energyView(view, parts);
       break;
     case 'hr': {
-      if (!store.me?.hr_on) { location.replace('#/home'); break; } // Alma HR nascosto a tutti per ora
+      if (!store.me?.hr_on) { location.replace('#/home'); break; } // HR nascosto a tutti per ora
       const { hrView } = await import('./hr.js');
       await hrView(view, parts, params);
       break;
@@ -485,15 +485,15 @@ async function route() {
       await hqseView(view, parts);
       break;
     }
-    case 'procurement': { // Alma Procurement (ALM2-81)
+    case 'procurement': { // Acquisti (ALM2-81)
       const { procurementView } = await import('./procurement.js');
       await procurementView(view, parts);
       break;
     }
-    case 'impianti': { // Alma Impianti (ALM2-73): Da fare, Radar per settore, Fondi, Progettisti
+    case 'impianti': { // Impianti (ALM2-73): Da fare, Radar per settore, Fondi, Progettisti
       const { impiantiView } = await import('./impianti.js');
       await impiantiView(view, parts);
-      attachHelp(view); // «Come si usa»: il manuale 17 · Alma Impianti
+      attachHelp(view); // «Come si usa»: il manuale 17 · Impianti
       break;
     }
     case 'posta-voce': // Posta in macchina (ALM2-57): solo Dante, a voce con Alma
@@ -592,11 +592,11 @@ async function start() {
   // censimento software: amministratori e team IT (il server lo rifiuta comunque agli altri)
   // Alma IT: le voci del team IT solo per amministratori e team IT (il server lo rifiuta comunque agli altri)
   for (const el of document.querySelectorAll('[data-it-team]')) el.hidden = !store.me.software;
-  document.getElementById('nav-pm-skills').hidden = !(store.me.is_admin || store.me.hr); // ALM2-143/179: catalogo delle competenze (in Alma HR), amministratori e team HR
+  document.getElementById('nav-pm-skills').hidden = !(store.me.is_admin || store.me.hr); // ALM2-143/179: catalogo delle competenze (in HR), amministratori e team HR
   document.getElementById('nav-crm-settings').hidden = !store.me.is_admin; // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)
   document.getElementById('nav-crm-admin-label').hidden = !store.me.is_admin;
-  for (const el of document.querySelectorAll('.nav-hr-team')) el.hidden = !store.me.hr; // Alma HR: solo il team HR
+  for (const el of document.querySelectorAll('.nav-hr-team')) el.hidden = !store.me.hr; // HR: solo il team HR
   for (const el of document.querySelectorAll('.nav-hr-qhse')) el.hidden = !(store.me.hr || store.me.qhse); // formazione: HR e QHSE
   for (const el of document.querySelectorAll('.nav-onb')) el.hidden = !store.me.onboarding; // il mio inserimento
   for (const el of document.querySelectorAll('.nav-hr-dir')) el.hidden = !['hr', 'direzione', 'cfo'].includes(store.me.ruolo_hr); // revisione: HR, Direzione, CFO

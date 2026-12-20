@@ -44,7 +44,7 @@ export async function ownerPicker(anchor, { current = null, onPick, title = 'Sce
     items.replaceChildren(...[
       !s && current !== me.id && list.some(m => m.user_id === me.id)
         ? h('button.eo-pick.eo-me', { type: 'button', on: { click: () => pick(me.id) } }, who(me.id, me.name), h('span.eo-name', 'Assegna a me')) : null,
-      h('div.eo-lab', 'Membri di Alma Energy'),
+      h('div.eo-lab', 'Membri di Energy'),
       ...(found.length ? found.map(m => row(m)) : [h('p.eo-empty', 'Nessun membro con questo nome.')]),
       h('p.eo-note', 'Solo chi è nei Membri del modulo. Gli altri si aggiungono dal tab «Membri».'),
       allowNone && current ? h('div.eo-sep', h('button.eo-pick.eo-none', { type: 'button', on: { click: () => pick(null) } }, 'Togli il responsabile')) : null,

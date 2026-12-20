@@ -139,7 +139,7 @@ export function openPalette({ mode = 'search', q = '' } = {}) {
     const G = t => (rest.groups || []).find(g => g.type === t)?.items || [];
     const gen = (type, arr, map) => arr.slice(0, 4).map(x => { const it = { ...x, type }; const m = map(it); return { run: () => openItem(it), view: q2 => [typeTag(m.tag || type), main(m.title, m.sub, q2), m.meta ? h('span.pal-meta', m.meta) : null] }; });
     draw([
-      { label: 'Alma CRM', rows: [
+      { label: 'CRM', rows: [
         ...gen('subject', crm?.subjects || [], s => ({ title: s.name, sub: [s.roles?.map(r => ROLE[r]).filter(Boolean).join(', '), s.city, s.emails ? `${s.emails} email` : ''].filter(Boolean).join(' · ') })),
         ...gen('contact', crm?.contacts || [], c => ({ title: c.name, sub: [c.sub, c.email].filter(Boolean).join(' · ') })),
         ...gen('mail', crm?.mail || [], m => ({ title: m.name || m.email, sub: `${m.email} · non è nel CRM`, meta: 'Crea contatto' })),

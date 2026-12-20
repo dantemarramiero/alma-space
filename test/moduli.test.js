@@ -68,7 +68,7 @@ test('spento: API 404 per tutti, anche gli amministratori; /api/me e registro ag
   assert.equal((await api(WORKER, 'GET', '/api/me')).body.moduli.strategy, 'off');
   // il cambio c'è negli ultimi cambi (dal registro)
   const list = await api(ADMIN, 'GET', '/api/impostazioni/moduli');
-  assert.ok(list.body.changes.some(c => /Alma Strategy spento/.test(c.label)));
+  assert.ok(list.body.changes.some(c => /Strategia spento/.test(c.label)));
   assert.equal(moduli.isOn('strategy'), false);
   // riacceso: di nuovo raggiungibile (qualunque risposta che non sia «spento»)
   await api(ADMIN, 'PUT', '/api/impostazioni/moduli/strategy', { state: 'on' });

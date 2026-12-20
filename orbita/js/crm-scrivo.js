@@ -32,7 +32,7 @@ export async function scrivoTab(box) {
   fill(tabs, tabsBar([['tutti', 'Tutti i contatti'], ['scrivo', 'Persone con cui mi scrivo'], ['biglietti', 'Biglietti da visita']], 'scrivo',
     k => { location.hash = k === 'tutti' ? '#/crm/contatti' : `#/crm/contatti/${k}`; }));
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · Contatti', heading: title('', 'Persone con cui mi scrivo'), sub, actions: [refreshBtn] }),
+    pageTop({ eyebrow: 'CRM · Contatti', heading: title('', 'Persone con cui mi scrivo'), sub, actions: [refreshBtn] }),
     tabs,
     h('div.sc-filters', h('div.sc-search-w', ic('search', 16), search), views, h('div.sc-more', period, replied)),
     h('section.cv-card.sc-card', list, bulk));

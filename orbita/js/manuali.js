@@ -95,9 +95,9 @@ function indexPage(body, cat) {
   fill(body,
     h('div.cv-top', h('div.cv-top-l',
       h('div.cv-eyebrow', 'Impostazioni · Manuali d\'uso'),
-      h('h1.cv-h1', 'Manuali d\'uso di ', h('b', 'Alma CRM')),
+      h('h1.cv-h1', 'Manuali d\'uso del ', h('b', 'CRM')),
       h('p.cv-sub', 'Come si usa ogni pagina del CRM, passo per passo, con i nomi dei pulsanti che trovi sullo schermo.')),
-    h('div.cv-top-r', h('span.mn-chip.on', `Alma CRM · ${cat.manuals.length}`), h('span.mn-chip', 'Altri moduli più avanti'))),
+    h('div.cv-top-r', h('span.mn-chip.on', `CRM · ${cat.manuals.length}`), h('span.mn-chip', 'Altri moduli più avanti'))),
     h('label.mn-search', ic('search', 18), input, counter),
     hero, results, groupsEl,
     h('p.mn-foot', 'Manca qualcosa o un passaggio non torna? ', h('button.cv-lnk', { type: 'button', on: { click: () => openFeedback() } }, 'Scrivilo nei feedback'),
@@ -143,14 +143,14 @@ function manualPage(body, cat, m, cap) {
     h('button.btn.btn-sm', { type: 'button', on: { click: () => openFeedback() } }, 'No, manca qualcosa'));
   const print = () => { document.body.classList.add('mn-print'); window.print(); setTimeout(() => document.body.classList.remove('mn-print'), 500); };
   const article = h('article.cv-card.mn-article',
-    h('div.mn-print-head', `Alma CRM · Manuale ${m.n} · ${m.title}`),
+    h('div.mn-print-head', `CRM · Manuale ${m.n} · ${m.title}`),
     secs,
     h('footer.mn-nav',
       prev ? h('a.btn', { href: manualHref(prev) }, ic('chevron-left', 15), `${prev.n} · ${prev.title}`) : h('span'),
       useful,
       next ? h('a.btn', { href: manualHref(next) }, `${next.n} · ${next.title}`, ic('chevron-right', 15)) : h('span')));
   fill(body,
-    h('a.cv-crumb', { href: '#/impostazioni/manuali' }, ic('chevron-left', 14), 'Impostazioni › Manuali d\'uso › Alma CRM'),
+    h('a.cv-crumb', { href: '#/impostazioni/manuali' }, ic('chevron-left', 14), 'Impostazioni › Manuali d\'uso › CRM'),
     h('div.cv-top',
       h('div.cv-top-l.mn-head', badge(m, 'big'), h('div',
         h('div.cv-eyebrow', `Manuale · ${group}`),

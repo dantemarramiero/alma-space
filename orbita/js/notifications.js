@@ -24,13 +24,13 @@ export function sentence(n) {
     case 'story_like': return `ha messo mi piace alla tua storia${n.body ? `:${quote(n.body)}` : '.'}`;
     case 'story_reply': return `ha risposto alla tua storia:${quote(n.body)}`;
     case 'mezzi': return n.body || '';
-    case 'energy': return n.body || ''; // scadenze di Alma Energy
+    case 'energy': return n.body || ''; // scadenze di Energy
     case 'strategy': return n.body || '';
     case 'it': return n.body || '';
-    case 'evento': return n.body || ''; // eventi di Alma Agorà (ALM2-102)
+    case 'evento': return n.body || ''; // eventi di Alma Space (ALM2-102)
     case 'feedback': return n.body || ''; // esito di un feedback su Alma Space
     case 'foto_anno': return n.body || ''; // ALM2-202: foto esclusa o riammessa nella Foto dell'anno
-    case 'new_post': case 'ticket_assigned': case 'a3_update': return n.body || ''; // avvisi scelti in Profilo → Notifiche // Alma IT: richieste al team IT e risposte // Alma Strategy: modifiche della scheda da approvare, decisioni, revisioni
+    case 'new_post': case 'ticket_assigned': case 'a3_update': return n.body || ''; // avvisi scelti in Profilo → Notifiche // IT: richieste al team IT e risposte // Strategia: modifiche della scheda da approvare, decisioni, revisioni
     case 'ticket_reminder': return `ti manda un promemoria su${quote(n.ticket_title)}:${quote(n.body)}`;
     case 'due_tomorrow': return `Promemoria:${quote(n.ticket_title)} scade il prossimo giorno lavorativo.`;
     case 'overdue_project': return `Ritardo nel tuo progetto:${quote(n.ticket_title)} è scaduto da almeno 2 giorni lavorativi.`;

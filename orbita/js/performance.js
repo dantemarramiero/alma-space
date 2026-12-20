@@ -17,7 +17,7 @@ const pmYear = { get: () => { try { return Number(sessionStorage.getItem(YEAR_KE
   set: y => { try { if (y) sessionStorage.setItem(YEAR_KEY, String(y)); else sessionStorage.removeItem(YEAR_KEY); } catch { /* niente */ } } };
 const yq = (sep = '&') => (pmYear.get() ? `${sep}year=${pmYear.get()}` : '');
 let shownYear = null;
-const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', `Alma Strategy · Performance management${shownYear ? ` ${shownYear}` : ''}`), h('h1', title)), right || null);
+const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', `Strategia · Performance management${shownYear ? ` ${shownYear}` : ''}`), h('h1', title)), right || null);
 // selettore dell'anno: anni con obiettivi, anno in corso e prossimo
 function yearPicker(d, onChange) {
   const label = y => (y === d.current ? `${y} · in corso` : y > d.current ? `${y} · prossimo` : `${y} · chiuso`);
@@ -280,7 +280,7 @@ async function schedaPage(container, userId) {
     fill(stepsBox, h('h2.pm-h', `Valutazione ${d.year}`),
       steps.map(([label, done, due], i) => h('div.ps-step', h('span.ps-ck', { class: done ? 'done' : i === now ? 'now' : '' }, done ? icon('check', { size: 12 }) : String(i + 1)),
         h('span', { class: i === now ? 'ps-now' : '' }, label), done ? null : h('span', { class: i === now ? 'ps-tag' : 'muted small' }, due))),
-      h('a.btn.ps-hrbtn', { href: `#/hr/valutazione/${userId}`, class: selfNow ? 'btn-primary' : '' }, selfNow ? 'Fai l’autovalutazione in Alma HR' : `Apri la scheda annuale in Alma HR`),
+      h('a.btn.ps-hrbtn', { href: `#/hr/valutazione/${userId}`, class: selfNow ? 'btn-primary' : '' }, selfNow ? 'Fai l’autovalutazione in HR' : `Apri la scheda annuale in HR`),
       h('a.small.ps-mid', { href: `#/hr/semestre/${userId}` }, 'Check di luglio ›'));
   });
 
@@ -812,5 +812,5 @@ async function squadraPage(container) {
           h('td', done(self(p), null)),
           h('td', changes ? h('a.small', { href: `#/strategy/scheda/${p.id}` }, changes === 1 ? '1 modifica da decidere' : `${changes} modifiche da decidere`) : h('span.muted.small', '—')),
           h('td.pm-sq-go', h('a.small', { href: `#/strategy/obiettivi/${p.id}` }, 'Obiettivi ›'))))))),
-      h('p.muted.small', { style: { marginTop: '10px' } }, `Raggiungimento pesato di oggi: verde se è almeno al punto dell'anno (la tacca, ${elapsed}%), rosso se è indietro. Il check di metà anno è quello di luglio in Alma HR; la valutazione di fine anno si fa in Alma HR.`)));
+      h('p.muted.small', { style: { marginTop: '10px' } }, `Raggiungimento pesato di oggi: verde se è almeno al punto dell'anno (la tacca, ${elapsed}%), rosso se è indietro. Il check di metà anno è quello di luglio in HR; la valutazione di fine anno si fa in HR.`)));
 }

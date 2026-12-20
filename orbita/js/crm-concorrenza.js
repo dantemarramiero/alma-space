@@ -41,7 +41,7 @@ export async function concorrenzaTab(box, data, state = { bu: null, months: 12, 
   const sc = r.scope;
   const k = r.kpi;
   const admin = r.admin ? h('button.btn', { type: 'button', disabled: r.data.running || undefined, on: { click: async e => { e.currentTarget.disabled = true; await post('/api/crm/concorrenza/aggiorna', {}); toast('Aggiornamento dai dati ANAC avviato: ci vuole qualche minuto'); } } }, ic('refresh-cw', 15), r.data.running ? 'Aggiornamento in corso…' : 'Aggiorna da ANAC') : null;
-  const head = pageTop({ eyebrow: 'Alma CRM · ufficio gare', heading: title('', 'Concorrenza'), sub: 'Gare aggiudicate nelle nostre categorie e zone, dai dati pubblici ANAC.',
+  const head = pageTop({ eyebrow: 'CRM · ufficio gare', heading: title('', 'Concorrenza'), sub: 'Gare aggiudicate nelle nostre categorie e zone, dai dati pubblici ANAC.',
     actions: [h('span.cv-small.cv-muted', r.data.gare ? `aggiornato ${r.data.at ? `al ${day(r.data.at)}` : ''} · ${num(r.data.gare)} gare` : 'dati ANAC non ancora caricati'), admin] });
   if (!r.data.gare) {
     fill(box, head, emptyState('scale', r.data.running ? 'Sto caricando i dati ANAC degli ultimi mesi: ci vuole qualche minuto, poi qui vedi chi vince nelle nostre gare.' : 'I dati ANAC non sono ancora stati caricati. Si caricano da soli ogni notte; la direzione può avviarli subito con «Aggiorna da ANAC».'));
@@ -99,7 +99,7 @@ export async function primaBandoTab(box, data, state = { bu: '', within: '12' },
       g.bu ? pill(buLabel(g.bu), 'line') : null));
   const total = STAGES.reduce((n, [s]) => n + r.stages[s].length, 0);
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · radar', heading: title('Prima del', 'bando'), sub: 'Opere che diventeranno gare: chi arriva prima, vince più spesso.', actions: [] }),
+    pageTop({ eyebrow: 'CRM · radar', heading: title('Prima del', 'bando'), sub: 'Opere che diventeranno gare: chi arriva prima, vince più spesso.', actions: [] }),
     h('div.cv-row.cv-wrap', { style: { gap: '10px', marginBottom: '20px' } },
       r.bus.length > 1 ? seg([['', 'Tutte le BU'], ...r.bus.map(b => [b, buLabel(b)])], state.bu, x => { state.bu = x; again(); }, { label: 'BU' }) : null,
       seg([['6', 'Bando entro 6 mesi'], ['12', 'entro 12'], ['', 'tutto']], state.within, x => { state.within = x; again(); }, { label: 'Quando' })),

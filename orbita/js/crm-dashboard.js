@@ -117,7 +117,7 @@ function opportunitiesPanel(d) {
   const close = () => m.close();
   m = panel(title('Le tue', 'opportunità'), `${o.moving} di ${o.total} con un passo in agenda`,
     o.list.length || o.taken_no_project.length ? oppGroups(o, close) : emptyState('briefcase', 'Non segui ancora opportunità: nascono dal Radar con «Prendo in carico».'),
-    h('div.cd-pfoot', h('a.cv-lnk', { href: '#/projects?tipo=opportunita', on: { click: close } }, 'Tutte in Alma Project →')));
+    h('div.cd-pfoot', h('a.cv-lnk', { href: '#/projects?tipo=opportunita', on: { click: close } }, 'Tutte in Progetti →')));
 }
 
 // ── tavola D · Da aggiungere al CRM ───────────────────────────────────────────────────────────────────
@@ -279,7 +279,7 @@ async function personPanel(p, tab, { data, again, openDash }) {
         meetings.length ? meetings.map(x => meetRow(x, close, again)) : emptyState('check', 'Tutti gli incontri hanno le note.')],
     }[k]();
     fill(box, body);
-    const all = { radar: ['#/crm/radar', 'Tutto il Radar →'], obiettivi: ['#/crm/obiettivi', 'Tutti gli obiettivi →'], opportunita: ['#/projects?tipo=opportunita', 'Tutte in Alma Project →'], incontri: ['#/crm/calendario', 'L\'Agenda →'] }[k];
+    const all = { radar: ['#/crm/radar', 'Tutto il Radar →'], obiettivi: ['#/crm/obiettivi', 'Tutti gli obiettivi →'], opportunita: ['#/projects?tipo=opportunita', 'Tutte in Progetti →'], incontri: ['#/crm/calendario', 'L\'Agenda →'] }[k];
     fill(foot, dash, h('a.cv-lnk', { href: all[0], on: { click: close } }, all[1]));
   };
   draw(tab);
@@ -292,7 +292,7 @@ const VOCE = {
   obiettivi: { head: ['Obiettivi ·', 'tutti'], sub: 'Clienti e progettisti da seguire, per chi li segue',
     filters: [['late', 'Da sentire'], ['step', 'Senza passo'], ['ok', 'In ritmo']], all: ['#/crm/obiettivi', 'Tutti gli obiettivi →'] },
   opportunita: { head: ['Opportunità ·', 'tutte'], sub: 'I progetti del CRM, per chi li segue',
-    filters: [['late', 'Passo scaduto'], ['nostep', 'Senza passo'], ['moving', 'In movimento'], ['taken', 'Prese dal radar, senza progetto']], all: ['#/projects?tipo=opportunita', 'Tutte in Alma Project →'] },
+    filters: [['late', 'Passo scaduto'], ['nostep', 'Senza passo'], ['moving', 'In movimento'], ['taken', 'Prese dal radar, senza progetto']], all: ['#/projects?tipo=opportunita', 'Tutte in Progetti →'] },
 };
 const PER_GROUP = 25;
 async function companyPanel(k, f, { data, again, openDash, team }) {
@@ -385,7 +385,7 @@ async function squadraTab(box, data) {
       : emptyState('check', 'Niente di fermo: tutto va avanti.'));
 
   fill(box, h('div.cd',
-    pageTop({ eyebrow: ['Alma CRM', pill(longDay(s.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', teamSentence(s)),
+    pageTop({ eyebrow: ['CRM', pill(longDay(s.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', teamSentence(s)),
       actions: [viewSwitch('squadra', () => dashboardTab(box, data, { view: 'mia' })), h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
     kpis, team, first));
 }
@@ -495,7 +495,7 @@ export async function dashboardTab(box, data, { userId = null, view = null } = {
   const agendaBox = self ? h('div.cda-wrap') : null;
   if (agendaBox) agendaCard(agendaBox, { again, data });
   fill(box, h('div.cd',
-    pageTop({ eyebrow: ['Alma CRM', pill(longDay(d.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', sentence),
+    pageTop({ eyebrow: ['CRM', pill(longDay(d.today), 'line')], heading: title('Dashboard', 'commerciale'), sub: h('span', sentence),
       actions: [data.admin ? viewSwitch(self ? 'mia' : null, () => dashboardTab(box, data)) : null, who, h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
     h('div.cd-grid3', radarCard, objCard, oppCard),
     h('div.cd-grid2', meetCard, addCard),

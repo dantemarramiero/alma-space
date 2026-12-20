@@ -278,7 +278,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
       c.decision = null;
       c.reason = '';
       if (c.field === 'role_id' && c.after !== c.before) {
-        if ((await require('./hr-org').derivedFor(db, req.user.id)).role_id) throw new HttpError(400, 'Il ruolo viene dal tuo incarico in BOSS: si cambia in Alma HR');
+        if ((await require('./hr-org').derivedFor(db, req.user.id)).role_id) throw new HttpError(400, 'Il ruolo viene dal tuo incarico in BOSS: si cambia in HR');
         const { rows: [to] } = await db.query(`SELECT * FROM pm_roles WHERE id = $1 AND ${PICKABLE}`, [c.after]);
         if (!to) throw new HttpError(400, 'Scegli un ruolo del mansionario');
         c.before_label = role.title ? roleLabel(role) : '';
@@ -384,7 +384,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
                           FROM pm_objectives o WHERE o.user_id = u.id AND o.year = $1), '[]') AS objectives,
               COALESCE((SELECT json_agg(json_build_object('quarter', q.quarter, 'status', q.status, 'values', q."values", 'note', q.note, 'actions', q.actions, 'closed_at', q.closed_at))
                           FROM pm_quarter_reviews q WHERE q.user_id = u.id AND q.year = $1), '[]') AS quarters,
-              -- ALM2-170 «La mia squadra»: check di luglio (Alma HR) e modifiche alla scheda in attesa
+              -- ALM2-170 «La mia squadra»: check di luglio (HR) e modifiche alla scheda in attesa
               (SELECT m.status FROM hr_midyear m WHERE m.user_id = u.id AND m.year = $1) AS midyear_status,
               (SELECT cr.changes FROM pm_change_requests cr WHERE cr.user_id = u.id AND cr.status = 'pending' ORDER BY cr.created_at DESC LIMIT 1) AS pending_changes
          FROM users u LEFT JOIN pm_profiles pp ON pp.user_id = u.id LEFT JOIN pm_roles r ON r.id = pp.role_id
@@ -724,7 +724,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
                                        FROM pm_roles r LEFT JOIN pm_profiles pp ON pp.role_id = r.id LEFT JOIN users u ON u.id = pp.user_id
                                       -- le schede vuote ancora da compilare non sono voci del mansionario
                                       WHERE NOT (r.status = 'missing' AND r.title = '' AND r.description = '' AND r.responsibilities = '[]'::jsonb)
-                                        AND r.merged_into IS NULL -- i ruoli collegati al mansionario di Alma HR (ALM2-52) non si mostrano più
+                                        AND r.merged_into IS NULL -- i ruoli collegati al mansionario di HR (ALM2-52) non si mostrano più
                                       GROUP BY r.id ORDER BY (r.status = 'review') DESC, r.title`);
     res.json(rows);
   });
@@ -765,7 +765,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const team = v.text(b.team ?? '', 'team', { max: 120 }) ?? '';
     // Alma HR (tavola R): se ruolo e responsabile li sa Alma HR (incarico e riporto da BOSS), non si cambiano a mano
     const derived = await require('./hr-org').derivedFor(db, userId);
-    if (derived.role_id && roleId !== derived.role_id) throw new HttpError(400, 'Il ruolo viene dall\'incarico in Alma HR: si cambia in Alma HR › Ruoli sugli incarichi');
+    if (derived.role_id && roleId !== derived.role_id) throw new HttpError(400, 'Il ruolo viene dall\'incarico in HR: si cambia in HR › Ruoli sugli incarichi');
     if (derived.manager_id && managerId !== derived.manager_id) throw new HttpError(400, 'Il responsabile viene dall\'organigramma di BOSS: si cambia su BOSS');
     await db.query(`INSERT INTO pm_profiles (user_id, role_id, manager_id, team) VALUES ($1,$2,$3,$4)
                     ON CONFLICT (user_id) DO UPDATE SET role_id = $2, manager_id = $3, team = $4`, [userId, roleId, managerId, team]);

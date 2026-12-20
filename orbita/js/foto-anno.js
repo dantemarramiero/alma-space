@@ -14,7 +14,7 @@ const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
 const DANTE = 'dante.marramiero@almacis.it';
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
-const back = (href = '#/benvenuto', label = 'Agorà') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
+const back = (href = '#/benvenuto', label = 'Alma Space') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
 const head = (eyebrow, ...title) => h('div.op-title', h('span.op-eyebrow', eyebrow), h('h1.a3-hello', ...title));
 const nomeBreve = id => { const u = userById(id); if (!u) return 'Un collega'; const p = String(u.name || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || u.email; };
 const autoriTxt = ids => { const n = ids.map(nomeBreve); return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}` : n[0] || ''; };
@@ -417,7 +417,7 @@ function ufficioPage(view, d) {
   const aperti = d.fase === 'presto' ? `Si parte il 1° gennaio ${anno} · tra ${d.giorni} giorni` : d.fase === 'aperto' ? `Cuori aperti · chiudono tra ${d.giorni} giorni` : 'Cuori chiusi · classifica finale';
   fill(view, h('div.page.fa-office',
     h('div.fa-office-head',
-      h('div', h('span.eyebrow', 'ALMA AGORÀ · CONCORSO'), h('h1', 'La foto ', h('strong', `dell'anno ${anno}`)),
+      h('div', h('span.eyebrow', 'ALMA SPACE · CONCORSO'), h('h1', 'La foto ', h('strong', `dell'anno ${anno}`)),
         h('p.muted', `${d.premio} € alla foto di cantiere con più cuori. Medaglia alla foto più votata di ogni cantiere chiuso.`)),
       h('div.fa-office-btns',
         h('button.btn', { type: 'button', on: { click: () => openInfo(d) } }, ic('book-open', 16), 'Regolamento'),

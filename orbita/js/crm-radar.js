@@ -410,7 +410,7 @@ export async function gareTab(box, data) {
     return h('span.cv-date', { class: n <= 7 ? 'late' : '', title: day(g.deadline) }, n < 0 ? 'scaduta' : n === 0 ? 'oggi' : n <= 14 ? `fra ${n} g` : day(g.deadline));
   };
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · ufficio gare', heading: title('Proposte dal', 'radar'),
+    pageTop({ eyebrow: 'CRM · ufficio gare', heading: title('Proposte dal', 'radar'),
       sub: `Le gare già bandite arrivano solo qui. Si decide alla riunione gare di mercoledì ${fmtDate(wed)}.`,
       actions: [h('button.btn.btn-primary', { type: 'button', on: { click: () => uploader.querySelector('input[type=file]').click() } }, ic('upload', 15), 'Carica export Infordat')] }),
     kpiRow([{ icon: 'inbox', n: signals.length, label: ['gare da', 'guardare'], tone: 'or' }, { icon: 'alarm-clock', n: soon.length, label: ['scadono', 'entro 7 giorni'], tone: 'hot' }]),
@@ -477,7 +477,7 @@ export async function belowTab(box, data) {
   };
   const bus = [...new Set(r.signals.map(g => g.bu_label || 'Senza BU'))];
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · radar', heading: title('Segnali', 'sotto soglia'),
+    pageTop({ eyebrow: 'CRM · radar', heading: title('Segnali', 'sotto soglia'),
       sub: `Punteggio sotto ${r.min}: non sono «in evidenza» nel Radar. Se qui ce n'è uno buono, decidilo lo stesso e correggi il profilo della BU.`,
       actions: [data.admin ? h('a.btn', { href: '#/crm/impostazioni/profiles' }, ic('sliders', 15), 'Correggi il profilo della BU') : null] }),
     h('section.cv-card', r.signals.length ? bus.map(b => {
@@ -578,7 +578,7 @@ const scoreDial = v => {
 };
 const whenOf = g => g.deadline || g.expected_on || null;
 let radarState = null;
-let impiantiState = null; // il Radar di Alma Impianti ricorda i suoi filtri a parte
+let impiantiState = null; // il Radar di Impianti ricorda i suoi filtri a parte
 
 // «Le fonti del Radar»: cosa porta ogni fonte, in che fase, ogni quanto, quante opportunità e quanti progetti
 function sourcesDialog(signals) {
@@ -748,7 +748,7 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
     paint();
     const m = cvModal({
       drawer: true,
-      title: h('div', h('div.cv-lbl.rk-fd-eye', `Radar · ${imp ? 'Alma Impianti' : f.bu ? asaName(f.bu) : 'Tutte le BU'}`), h('h2.rk-fd-h', 'I tuoi ', h('b', 'filtri'))),
+      title: h('div', h('div.cv-lbl.rk-fd-eye', `Radar · ${imp ? 'Impianti' : f.bu ? asaName(f.bu) : 'Tutte le BU'}`), h('h2.rk-fd-h', 'I tuoi ', h('b', 'filtri'))),
       body: content,
       left: [h('button.rk-clear', { type: 'button', on: { click: () => { Object.assign(d, clearedFilters(d)); paint(); } } }, 'Togli tutti')],
       actions: [go],
@@ -884,7 +884,7 @@ export async function radarTab(box, data, sub = '', scopeOpts = {}) {
   fill(box,
     h('div.rk-top.rk-hero-top',
       h('div.cv-grow',
-        h('div.rk-eye', `${imp ? 'Alma Impianti' : 'Alma CRM'} · Radar`, h('span', `${upd ? ` · ultima novità ${upd}` : ''} · ${Object.keys(SRC).length - 1} fonti attive`)),
+        h('div.rk-eye', `${imp ? 'Impianti' : 'CRM'} · Radar`, h('span', `${upd ? ` · ultima novità ${upd}` : ''} · ${Object.keys(SRC).length - 1} fonti attive`)),
         imp ? h('h1.rk-h1b', 'Le occasioni ', h('b', 'prima della gara')) : h('h1.rk-h1b', 'Le gare ', h('b', 'prima che escano')),
         h('p.rk-lede2', imp ? 'Ogni settore ha le sue ricerche: incentivi e graduatorie, autorizzazioni, piani d’investimento, gare vinte da altri. Tutta Italia, ogni taglia.'
           : 'Scegli la tua BU: vedi le opere programmate, finanziate e approvate. Più sono a destra, più la gara è vicina.')),

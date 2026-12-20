@@ -245,7 +245,7 @@ export async function diarioPage(view, id, params) {
   const zip = () => { location.href = `/api/cantieri/${id}/zip`; };
   let cleanup = null;
   fill(view, h('div.a3-page.a3-diario',
-    h('header.a3-bar', h('a.a3-back', { href: '#/benvenuto?filtro=cantieri' }, ic('chevron-left', 22), 'Agorà'),
+    h('header.a3-bar', h('a.a3-back', { href: '#/benvenuto?filtro=cantieri' }, ic('chevron-left', 22), 'Alma Space'),
       h('div.a3-bar-r', // ALM2-207: «Aggiungi foto» in bacheca, con questo cantiere già scelto (computer: Nuovo post; telefono: Racconta)
         h('button.a3-chip', { type: 'button', on: { click: () => addFoto(c.id) } }, ic('camera', 16), 'Aggiungi foto'),
         st.photos ? h('button.a3-chip', { type: 'button', on: { click: zip } }, ic('download', 16), 'Scarica per il SAL') : null)),
@@ -344,7 +344,7 @@ export async function cantieriPage(view) {
     h('span.a3-row-t', h('strong', c.name), h('small', [c.code, `${c.photos} foto`, c.source === 'boss' ? 'da BOSS' : null, c.lat == null ? 'senza posizione' : null].filter(Boolean).join(' · '))),
     d.can_manage ? h('button.a3-chip', { type: 'button', on: { click: e => { e.preventDefault(); e.stopPropagation(); edit(c); } } }, 'Modifica') : null);
   fill(view, h('div.a3-page',
-    h('header.a3-bar', h('a.a3-back', { href: '#/benvenuto' }, ic('chevron-left', 22), 'Agorà'),
+    h('header.a3-bar', h('a.a3-back', { href: '#/benvenuto' }, ic('chevron-left', 22), 'Alma Space'),
       d.can_manage ? h('button.a3-textbtn.strong', { type: 'button', on: { click: () => edit() } }, '+ Cantiere') : null),
     h('h1.a3-title', 'Cantieri'),
     h('p.a3-muted', 'Sono le commesse di BOSS: arriveranno da lì in automatico. Finché non c\'è il collegamento, li aggiunge la direzione con il codice commessa.'),

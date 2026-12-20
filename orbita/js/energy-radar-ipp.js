@@ -40,7 +40,7 @@ export async function radarHub(container, parts = []) {
   const totOpp = p.revamping.n + p.fv_classico.n + p.ppa_onsite.n;
   const d = n.da_guardare;
   fill(kpi,
-    tile(String(n.da_guardare.total), 'da guardare', [d.web ? `${d.web} notizie` : null, d.database_ce ? `${d.database_ce} impianti CE` : null, d.impianti ? `${d.impianti} da Alma Impianti` : null, d.manuale ? `${d.manuale} a mano` : null].filter(Boolean).join(' · ') || 'nessun segnale nuovo', '#/energy/radar'),
+    tile(String(n.da_guardare.total), 'da guardare', [d.web ? `${d.web} notizie` : null, d.database_ce ? `${d.database_ce} impianti CE` : null, d.impianti ? `${d.impianti} da Impianti` : null, d.manuale ? `${d.manuale} a mano` : null].filter(Boolean).join(' · ') || 'nessun segnale nuovo', '#/energy/radar'),
     tile(mw(totMw), 'in pipeline', `Revamping ${num(p.revamping.mw, 0)} · FV ${num(p.fv_classico.mw, 0)} · PPA ${num(p.ppa_onsite.mw, 0)} MW`, '#/energy/radar/pipeline'),
     tile(eurShort(n.lost_a), 'incassi GSE persi l\'anno', 'negli impianti CE in priorità A', '#/energy/radar/impianti'),
     tile(String(n.scadenze), 'aste e scadenze', 'aste FER e segnali con scadenza entro 60 giorni', '#/energy/radar'));

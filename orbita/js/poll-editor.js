@@ -93,7 +93,7 @@ export function openPollEditor(onDone) {
 
   const publish = h('button.btn.btn-primary', { type: 'button' }, 'Pubblica il sondaggio');
   const body = h('div.pe',
-    h('div.pe-head', h('span.pe-ico', icon('bar-chart-3', { size: 22 })), h('span', 'Una domanda a tutta Almacis: compare nella Home e in Agorà sul telefono.')),
+    h('div.pe-head', h('span.pe-ico', icon('bar-chart-3', { size: 22 })), h('span', 'Una domanda a tutta Almacis: compare nella Home e in Alma Space sul telefono.')),
     h('div.pe-grid',
       h('div.pe-form',
         h('span.pe-label.or', 'LA DOMANDA'), question, ideas,

@@ -180,7 +180,7 @@ export async function esitiTab(box, data, state = { period: '12', bu: '' }) {
       h('td', o.source === 'boss' ? pill('BOSS', 'bl') : pill('a mano')),
       h('td.num.cv-small.cv-muted', day(o.decided_on))))))) : emptyState('trophy', 'Nessun esito in questo periodo. Registra il primo: bastano tre tocchi.', h('button.btn.btn-sm', { type: 'button', on: { click: () => registraEsito({}, again) } }, 'Registra esito'));
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · win ratio', heading: title('Vinte e', 'perse'), sub: 'Cosa vinciamo, cosa perdiamo e perché. Gli esiti di BOSS arriveranno da soli.',
+    pageTop({ eyebrow: 'CRM · win ratio', heading: title('Vinte e', 'perse'), sub: 'Cosa vinciamo, cosa perdiamo e perché. Gli esiti di BOSS arriveranno da soli.',
       actions: [r.todo ? h('button.btn', { type: 'button', on: { click: () => todoDialog(again) } }, ic('alert-triangle', 15), 'Esiti da registrare', h('span.cv-bang', String(r.todo))) : null,
         h('button.btn.btn-primary', { type: 'button', on: { click: () => registraEsito({}, again) } }, ic('plus', 15), 'Registra esito')] }),
     h('div.cv-row.cv-wrap', { style: { gap: '10px', marginBottom: '20px' } },
@@ -227,7 +227,7 @@ export async function relazioniTab(box, data, state = { mine: false, q: '' }) {
   search.addEventListener('input', () => { state.q = search.value; drawList(); });
   drawList();
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · relazioni', heading: title('Chi', 'conosciamo'), sub: 'Le persone che ci aprono le porte, da incontri, email, commesse e key account.',
+    pageTop({ eyebrow: 'CRM · relazioni', heading: title('Chi', 'conosciamo'), sub: 'Le persone che ci aprono le porte, da incontri, email, commesse e key account.',
       actions: [r.myBus.length ? seg([['0', 'Tutte le BU'], ['1', 'Le mie BU']], state.mine ? '1' : '0', k => { state.mine = k === '1'; again(); }, { label: 'BU' }) : null] }),
     card({ title: 'Occasioni dove conosciamo qualcuno', count: r.warm.length, right: h('a.cv-lnk', { href: '#/crm/radar' }, 'Tutte nel radar') },
       r.warm.length ? r.warm.map(g => h('div.cv-sig.cv-sig-warm', scoreRing(g.score),

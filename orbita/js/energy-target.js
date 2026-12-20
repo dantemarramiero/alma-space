@@ -183,7 +183,7 @@ export async function targetTab(box, projectId, oppId) {
     const d = await get(`/api/energy/opportunities/${id}/iter`, { quiet: true });
     renderIter(box, d, { selected: null, editing: false });
   } catch (err) {
-    fill(box, h('div.card.empty', err.status === 403 ? 'Il progetto lo vedono solo i membri di Alma Energy.' : err.message));
+    fill(box, h('div.card.empty', err.status === 403 ? 'Il progetto lo vedono solo i membri di Energy.' : err.message));
   }
 }
 

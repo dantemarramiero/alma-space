@@ -19,7 +19,7 @@ function tile({ href, label, hint, ico, accent }) {
 
 export function linkTiles(shortcuts = [], { canEdit = false, onEdit } = {}) {
   const own = shortcuts.filter(s => s.url).map(s => (IT_SHORTCUT.test(s.label || '')
-    ? { ...s, url: '#/it/strumenti', hint: 'Assistenza IT: ora porta ad Alma IT', icon: s.icon || 'life-buoy' } : s));
+    ? { ...s, url: '#/it/strumenti', hint: 'Assistenza IT: ora porta al modulo IT', icon: s.icon || 'life-buoy' } : s));
   return h('section.ag-tiles', { 'aria-label': 'I tuoi collegamenti' },
     h('div.ag-card-head', h('h2', 'I tuoi collegamenti'),
       canEdit ? h('button.ag-tiles-edit', { type: 'button', on: { click: onEdit } }, icon('pencil', { size: 14 }), 'Modifica') : null),

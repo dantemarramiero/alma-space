@@ -18,7 +18,7 @@ const zoneChip = pos => (pos ? h('span.hr-chip', { class: `z-${ZONE[pos.zone][1]
 const AUT = { auto: ['●', 'autonomo'], sup: ['◐', 'con supervisione'], support: ['○', 'supporto'], none: ['–', 'fuori portata'] };
 const EXCL = { operaio: 'Operaio (tabelle CCNL)', apprendista: 'Apprendista', tirocinio: 'Tirocinio', staff_leasing: 'Staff leasing', organo: 'Organo di controllo' };
 
-const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'Alma HR'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
+const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'HR'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
 const howTo = (...txt) => h('div.hr-howto', h('b', 'Come si legge'), ' · ', ...txt);
 const lockBar = txt => h('div.hr-lock', icon('lock', { size: 14 }), h('span', txt));
 // ── Ambito delle analisi (Dante 22/11): tutta l'azienda, tutte le funzioni, tutte le BU, oppure una sola area ──
@@ -53,7 +53,7 @@ export async function hrView(c, parts, params) {
       case 'clima': return (await import('./hr-clima.js')).climaView(c, params); // ALM2-201: le faccine della Home, anonime
       case 'griglia': return await grigliaView(c);
       case 'mansionario': return await mansionarioView(c, params);
-      case 'competenze': return (await import('./pm-skills.js')).competenzePage(c); // ALM2-179: il catalogo delle competenze, da Alma Strategy
+      case 'competenze': return (await import('./pm-skills.js')).competenzePage(c); // ALM2-179: il catalogo delle competenze, da Strategia
       case 'persone': return await personeView(c, params);
       case 'persona': return await personaView(c, decodeURIComponent(parts[2] || ''));
       case 'ruoli': return await ruoliView(c, params);
@@ -92,7 +92,7 @@ export async function hrView(c, parts, params) {
     }
   } catch (err) {
     if (err.status === 403) return notHr(c);
-    fill(c, head('Alma HR'), h('div.card.empty', err.message || 'Non è stato possibile caricare la pagina'));
+    fill(c, head('HR'), h('div.card.empty', err.message || 'Non è stato possibile caricare la pagina'));
   }
 }
 
@@ -151,7 +151,7 @@ async function percorsoView(c) {
         d.next.criteria ? h('ul.hr-check', d.next.criteria.split(/\n|(?<=\.)\s+(?=[A-ZÀ-Ý])/).map(x => x.trim()).filter(Boolean).map(x => h('li', h('span.hr-box', { 'aria-hidden': 'true' }), x)))
           : h('p', 'I criteri per il passaggio sono nella scheda del ruolo.'),
         h('p.small.muted', 'Oggi la spunta la mette il tuo responsabile nel colloquio; quando BOSS passerà i dati delle commesse (complessità chiuse in autonomia), i criteri misurabili si spunteranno da soli.')] : h('p.muted', 'Sei al vertice del tuo binario.'))),
-    h('div.card.hr-pad', h('div.hr-label', 'Le mie scadenze'), h('p.small.muted', "La formazione obbligatoria del tuo ruolo (attestati e scadenze) la tiene QHSE in Alma HR: se un corso ti manca o sta per scadere, ricevi l'avviso. Visite mediche e patentini arriveranno da BOSS.")),
+    h('div.card.hr-pad', h('div.hr-label', 'Le mie scadenze'), h('p.small.muted', "La formazione obbligatoria del tuo ruolo (attestati e scadenze) la tiene QHSE in HR: se un corso ti manca o sta per scadere, ricevi l'avviso. Visite mediche e patentini arriveranno da BOSS.")),
     h('div.card.hr-pad', h('div.hr-label', 'Il mio binario'), ladder,
       h('p.muted.small', 'Si vedono il tuo binario e quello vicino: cambiare binario è una strada possibile, non solo salire.')));
 }
@@ -187,7 +187,7 @@ async function mansionarioView(c, params) {
   const detail = h('div.hr-mdetail', loading());
   fill(c, head('Mansionario', 'Le schede dei ruoli: le leggono tutti. Le modificano il team HR e gli amministratori; ogni modifica crea una versione nuova e chiede la presa visione.'),
     // ALM2-179: i ruoli scritti in Alma Strategy da rivedere si collegano al mansionario da «Ruoli di Strategy»
-    d.da_collegare ? h('a.card.hr-pad.hr-mtodo', { href: '#/hr/strategia' }, h('b', d.da_collegare === 1 ? '1 ruolo scritto in Alma Strategy da rivedere' : `${d.da_collegare} ruoli scritti in Alma Strategy da rivedere`), h('span.muted.small', ' · collegali a un ruolo del mansionario ›')) : null,
+    d.da_collegare ? h('a.card.hr-pad.hr-mtodo', { href: '#/hr/strategia' }, h('b', d.da_collegare === 1 ? '1 ruolo scritto in Strategia da rivedere' : `${d.da_collegare} ruoli scritti in Strategia da rivedere`), h('span.muted.small', ' · collegali a un ruolo del mansionario ›')) : null,
     h('div.card.hr-mwrap', list, detail));
   if (!sel) return fill(detail, h('div.empty', 'Nessun ruolo'));
   const r = await get(`/api/hr/mansionario/${sel}`);
@@ -560,7 +560,7 @@ function panEdit(body, d, base, tab, c, params) {
       h('p.small.muted', 'Promozione: il valore più alto tra il minimo del nuovo grade e la RAL attuale + questa %. La matrice e il budget servono alla revisione retributiva (Fase 5).'),
       h('div.hr-label', 'Pesi del voto finale: obiettivi e competenze del ruolo'),
       (() => { r.pesi ||= { 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 70, 7: 70, 8: 70 }; const rest = {}; return h('table.hr-t.hr-edit', h('tr', h('th', 'Grade'), h('th', 'Obiettivi %'), h('th', 'Competenze %')), [1, 2, 3, 4, 5, 6, 7, 8].map(g => { rest[g] = h('span', String(100 - Number(r.pesi[g] ?? 60))); return h('tr', h('td', h('b', `G${g}`)), h('td', numInput(r.pesi[g] ?? 60, v => { r.pesi[g] = Math.max(0, Math.min(100, Math.round(v))); rest[g].textContent = String(100 - r.pesi[g]); }, 5)), h('td', rest[g])); })); })(),
-      h('p.small.muted', 'Il voto finale della scheda annuale è la media pesata: obiettivi (da Alma Strategy) e competenze del ruolo (mansionario). Decisione di Dante: 60/40, dal G6 70/30, modificabile qui grade per grade.'));
+      h('p.small.muted', 'Il voto finale della scheda annuale è la media pesata: obiettivi (da Strategia) e competenze del ruolo (mansionario). Decisione di Dante: 60/40, dal G6 70/30, modificabile qui grade per grade.'));
   } else if (tab === 'variabile') {
     const r = state.rules;
     r.variabile ||= {}; r.variabileSu ||= {};

@@ -664,7 +664,7 @@ function registerSoftware(app, { db, auth, notifier, softwareAccess, baseUrl }) 
       t.body || '_Nessun dettaglio._', '',
       `**Segnalato da** ${t.person_name}${t.department ? ` · ${t.department}` : ''}${t.person_email ? ` · ${t.person_email}` : ''}`,
       `**Tipo** ${category}`,
-      `Aperto in Alma IT: ${baseUrl}/app#/it/ticket`,
+      `Aperto in IT: ${baseUrl}/app#/it/ticket`,
     ].join('\n');
     let issue;
     try {

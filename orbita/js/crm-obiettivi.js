@@ -199,7 +199,7 @@ export async function obiettiviPage(container) {
   };
 
   fill(container, h('div.cv.ob',
-    pageTop({ eyebrow: ['Alma CRM · Lavoro commerciale'], heading: mine ? title('I miei', 'obiettivi') : title('Obiettivi', r.scope === 'all' ? 'di tutte le BU' : `BU ${r.me.bus.find(b => b.key === r.scope)?.label || r.scope}`), sub: h('span', sentence),
+    pageTop({ eyebrow: ['CRM · Lavoro commerciale'], heading: mine ? title('I miei', 'obiettivi') : title('Obiettivi', r.scope === 'all' ? 'di tutte le BU' : `BU ${r.me.bus.find(b => b.key === r.scope)?.label || r.scope}`), sub: h('span', sentence),
       actions: [h('div.cv-rm-bus', { role: 'tablist', 'aria-label': 'Di chi' }, scopes.length > 1 ? scopes.map(([key, l]) =>
         h('button.cv-rm-pill', { type: 'button', role: 'tab', 'aria-selected': String(key === r.scope), class: key === r.scope ? 'on' : '', on: { click: () => { pageState.scope = key; again(); } } }, l)) : null),
       h('a.btn', { href: '#/crm/obiettivi/riunione' }, ic('users', 15), 'Riunione del mese'),

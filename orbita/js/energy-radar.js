@@ -38,7 +38,7 @@ export async function radarView(box, opts = {}) {
     try {
       const r = await post('/api/energy/radar/cerca', {});
       const n = Object.values(r.added).reduce((a, b) => a + b, 0);
-      toast(n ? `${n} segnali nuovi (Database CE ${r.added.database_ce}, Alma Impianti ${r.added.impianti}, web ${r.added.web})` : 'Nessun segnale nuovo');
+      toast(n ? `${n} segnali nuovi (Database CE ${r.added.database_ce}, Impianti ${r.added.impianti}, web ${r.added.web})` : 'Nessun segnale nuovo');
       if (r.errors.length) toast(r.errors.join(' · '), 'err');
       load();
     } finally { searchBtn.disabled = false; }
@@ -66,11 +66,11 @@ export async function radarView(box, opts = {}) {
       h('button', { type: 'button', class: state.kind === k ? 'on' : '', on: { click: () => { state.kind = k; state.open = null; load(); } } }, label)));
     fill(statuses, [['nuovo', 'Da decidere'], ['preso', 'Presi'], ['scartato', 'Scartati']].map(([k, label]) =>
       h('button', { type: 'button', class: state.status === k ? 'on' : '', on: { click: () => { state.status = k; state.open = null; load(); } } }, `${label}${d.byStatus[k] ? ` ${d.byStatus[k]}` : ''}`)));
-    fill(foot, d.last_run ? `Ultimo giro ${when(d.last_run.at)}: Database CE ${d.last_run.added.database_ce || 0}, Alma Impianti ${d.last_run.added.impianti || 0}, web ${d.last_run.added.web || 0}. ` : 'Nessun giro ancora: «Cerca segnali nuovi» ne fa uno adesso. ',
-      d.web ? `Ricerca web ${d.settings.web ? 'accesa' : 'spenta'}: spesi ${num(d.spent, 2)} € su ${num(d.settings.quota_eur)} € del mese.` : 'Ricerca web non disponibile (manca la chiave OpenAI): il radar usa Database CE e Alma Impianti.');
+    fill(foot, d.last_run ? `Ultimo giro ${when(d.last_run.at)}: Database CE ${d.last_run.added.database_ce || 0}, Impianti ${d.last_run.added.impianti || 0}, web ${d.last_run.added.web || 0}. ` : 'Nessun giro ancora: «Cerca segnali nuovi» ne fa uno adesso. ',
+      d.web ? `Ricerca web ${d.settings.web ? 'accesa' : 'spenta'}: spesi ${num(d.spent, 2)} € su ${num(d.settings.quota_eur)} € del mese.` : 'Ricerca web non disponibile (manca la chiave OpenAI): il radar usa Database CE e Impianti.');
     if (!d.signals.length) {
       state.open = null;
-      return fill(body, h('div.card.empty', state.status === 'nuovo' ? 'Nessun segnale da decidere. «Cerca segnali nuovi» legge Database CE, Alma Impianti e il web.' : 'Nessun segnale qui.'));
+      return fill(body, h('div.card.empty', state.status === 'nuovo' ? 'Nessun segnale da decidere. «Cerca segnali nuovi» legge Database CE, Impianti e il web.' : 'Nessun segnale qui.'));
     }
     if (!d.signals.some(s => s.id === state.open)) state.open = d.signals[0].id;
     const open = d.signals.find(s => s.id === state.open);
@@ -108,7 +108,7 @@ export async function radarView(box, opts = {}) {
         s.opportunity_id ? h('a.btn', { href: `#/energy/opportunita/${s.opportunity_id}` }, 'Apri l\'opportunità') : null,
         s.analysis_id ? h('a.btn.btn-primary', { href: `#/energy/analisi/${s.analysis_id}` }, 'Apri l\'analisi') : null) : null,
       s.status === 'scartato' ? h('div.en-stage-row', h('button.btn', { type: 'button', on: { click: async () => { await post(`/api/energy/radar/${s.id}/riapri`); toast('Di nuovo da decidere'); load(); } } }, 'Riapri')) : null,
-      s.source === 'impianti' ? h('p.muted.en-iter-note', 'Letto dal radar di Alma Impianti: la ricerca la fa lì una volta sola.') : null);
+      s.source === 'impianti' ? h('p.muted.en-iter-note', 'Letto dal radar di Impianti: la ricerca la fa lì una volta sola.') : null);
   }
 
   async function discard(s) {

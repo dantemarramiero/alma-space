@@ -31,7 +31,7 @@ export function vistaOperai(params) {
   return Boolean(store.me?.operai);
 }
 
-const back = (href = '#/benvenuto', label = 'Agorà') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
+const back = (href = '#/benvenuto', label = 'Alma Space') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
 const head = (eyebrow, ...title) => h('div.op-title', h('span.op-eyebrow', eyebrow), h('h1.a3-hello', ...title));
 const isNew = iso => iso && Date.now() - new Date(iso).getTime() < 7 * 86400000;
 
@@ -43,7 +43,7 @@ export function openRacconta() {
     h('div.a3-sheet-head', h('h2', 'Racconta il cantiere'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
     big('Foto dal cantiere', 'Va nella storia e nel diario del cantiere', 'camera', 'dark', () => { location.hash = '#/cantieri/foto'; }),
     big('Storia di 24 ore', 'La vedono i colleghi per un giorno', 'plus', 'or', () => addStory(() => rerender())),
-    big('Post in bacheca', 'Foto e due parole, resta in Agorà', 'image', 'bl', async () => {
+    big('Post in bacheca', 'Foto e due parole, resta in Alma Space', 'image', 'bl', async () => {
       const { openComposer } = await import('./feed.js');
       openComposer({ photos: true, onCreated: () => { toast('Pubblicato in bacheca'); rerender(); } });
     }),
@@ -221,7 +221,7 @@ export async function portaAmicoPage(view) {
           h('strong', 'Grazie!'),
           h('span', r.emailed ? `L'ufficio personale ha ricevuto i dati di ${nome.value.trim()}. Se entra in Almacis te lo diciamo.`
             : `Abbiamo salvato i dati di ${nome.value.trim()}, ma l'email all'ufficio personale non è partita: diglielo tu a voce.`)),
-        h('a.op-btn', { href: '#/benvenuto' }, 'Torna in Agorà')));
+        h('a.op-btn', { href: '#/benvenuto' }, 'Torna in Alma Space')));
     } catch (err) {
       toast(err.message || 'Non sono riuscito a inviare', 'err');
       st.busy = false; send.disabled = false; send.textContent = "Invia all'HR";
@@ -259,7 +259,7 @@ export function drawBarOperai() {
   } } }, h('span.m-tab-ico', icon(ico, { size: 23 })), h('span', label));
   bar.style.setProperty('--n', '5');
   bar.replaceChildren(
-    tab('#/benvenuto', 'agora', 'users', 'Agorà'),
+    tab('#/benvenuto', 'agora', 'users', 'Alma Space'),
     tab('#/cantieri', 'cantieri', 'hard-hat', 'Cantieri'),
     h('a.m-tab.m-plus2', { href: '#/racconta', 'aria-label': 'Racconta il cantiere' }, h('span', icon('plus', { size: 26 }))),
     tab('#/bacheca', 'bacheca', 'layout-dashboard', 'Bacheca'),

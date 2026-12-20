@@ -155,7 +155,7 @@ const vals = f => Object.entries(f).map(([k, val]) => (jsonCols.has(k) ? JSON.st
 
 function registerEnergy(app, { db, energyAccess, isAdmin, energyScreening, energyAssign }) {
   app.use('/api/energy', (req, _res, next) => {
-    energyAccess.canUse(req).then(ok => next(ok ? undefined : new HttpError(403, 'Alma Energy è riservato alla BU Energy')), next);
+    energyAccess.canUse(req).then(ok => next(ok ? undefined : new HttpError(403, 'Energy è riservato alla BU Energy')), next);
   });
 
   // ── modulo: elenchi per la pagina, membri e numeri delle pipeline ─────────────────────────────
@@ -996,7 +996,7 @@ function registerEnergy(app, { db, energyAccess, isAdmin, energyScreening, energ
     });
     res.set({
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="Alma Energy ${romeNow().day}.xlsx"`,
+      'Content-Disposition': `attachment; filename="Energy ${romeNow().day}.xlsx"`,
     }).send(file);
   });
 

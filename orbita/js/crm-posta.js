@@ -44,7 +44,7 @@ export async function postaPage(container, start, opts = {}) {
   // ALM2-89 (tavola E): in Alma Energy la stessa casella, con l'intestazione del CRM Energy
   fill(container, opts.energy
     ? [h('div.page-head', h('div', h('div.en-eyebrow', 'CRM Energy'), h('h1', 'La mia ', h('b', 'posta')),
-      h('p.muted', 'La tua casella, come nella Posta del CRM. Da qui un\'email diventa un\'opportunità di Alma Energy, con azienda e persona prese dalla firma.'))), root]
+      h('p.muted', 'La tua casella, come nella Posta del CRM. Da qui un\'email diventa un\'opportunità di Energy, con azienda e persona prese dalla firma.'))), root]
     : root);
   search.addEventListener('input', debounce(() => { st.q = search.value.trim(); st.picked.clear(); load(); }, 300));
 
@@ -412,7 +412,7 @@ async function addEnergyOpportunity(e) {
       h('label', h('input', { type: 'radio', name: 'eo-dest', value: 'radar', on: { change: () => { m.close(); addRadarOpportunity(e); } } }),
         h('span', h('b', 'CRM · Radar'), 'edilizia e impianti, come prima')),
       h('label', h('input', { type: 'radio', name: 'eo-dest', value: 'energy', checked: true }),
-        h('span', h('b', 'Alma Energy · Pipeline'), 'solo per i membri del modulo'))));
+        h('span', h('b', 'Energy · Pipeline'), 'solo per i membri del modulo'))));
   const form = h('div.dl-form', h('div.pp-wait', loading(), h('p', 'Alma sta leggendo la conversazione…')));
   const m = cvModal({ title: h('div.pp-title', h('span.pp-k', 'Dalla email'), h('h2', 'Nuova opportunità dalla email')), body: h('div.dl-form', dest, form) });
   let r;
@@ -444,7 +444,7 @@ async function addEnergyOpportunity(e) {
     h('div.dl-form2', lab('Comune', inp('city'), Boolean(r.fields.city)), lab('Provincia', inp('province'), Boolean(r.fields.province))),
     h('div.field', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, h('span', 'Responsabile'), ownerBtn),
     h('div.eo-box',
-      r.company ? check(true, r.company.kind === 'crm' ? `Collega l'azienda «${r.company.name}», già nel CRM di Alma Energy` : `Crea l'azienda «${r.company.name}» nel CRM di Alma Energy`, v => { useCompany = v; }) : h('span.cv-muted', 'Nessuna azienda riconosciuta nell\'email.'),
+      r.company ? check(true, r.company.kind === 'crm' ? `Collega l'azienda «${r.company.name}», già nel CRM di Energy` : `Crea l'azienda «${r.company.name}» nel CRM di Energy`, v => { useCompany = v; }) : h('span.cv-muted', 'Nessuna azienda riconosciuta nell\'email.'),
       r.person ? check(true, r.person.kind === 'crm' ? `Collega ${r.person.name}, già nel CRM` : `Aggiungi ${r.person.name} (${r.person.email}) tra le persone collegate`, v => { usePerson = v; }) : null,
       h('span', h('b', 'Email: '), r.messages === 1 ? 'resta attaccata all\'opportunità' : `le ${r.messages} email della conversazione restano attaccate all'opportunità`)),
     h('fieldset', { style: { border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '6px' } },
@@ -457,7 +457,7 @@ async function addEnergyOpportunity(e) {
     try {
       const out = await post('/api/crm/posta-energia/crea', { message_id: r.message_id, title: f.title, kind: f.kind, mw: f.mw, city: f.city, province: f.province, region: f.region,
         owner_id: ownerId, new_mode: newMode, company: useCompany ? undefined : false, person: usePerson ? undefined : false });
-      m.close(); toast('Opportunità creata nella pipeline di Alma Energy, con l\'email collegata');
+      m.close(); toast('Opportunità creata nella pipeline di Energy, con l\'email collegata');
       location.hash = `#/energy/opportunita/${out.id}`;
     } catch { save.disabled = false; }
   } } }, 'Crea l\'opportunità');

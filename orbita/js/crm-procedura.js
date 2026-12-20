@@ -115,7 +115,7 @@ export async function riunionePage(container) {
 
   const buName = r.bu ? r.bu_label : 'tutte le BU';
   fill(container, h('div.cv.cv-rm',
-    pageTop({ eyebrow: ['Alma CRM · I miei progetti'], heading: title('Riunione', 'commerciale'),
+    pageTop({ eyebrow: ['CRM · I miei progetti'], heading: title('Riunione', 'commerciale'),
       sub: `${cap(monthName(r.month))} ${r.month.slice(0, 4)} · le pre-opportunità che ogni BU sta portando avanti. Pronta da proiettare.`,
       actions: [
         h('button.btn', { type: 'button', on: { click: () => go({ month: r.prev, all: false }) } }, `‹ ${cap(prevName)}`),
