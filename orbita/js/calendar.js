@@ -169,7 +169,7 @@ export function calendarView(container, params = new URLSearchParams()) {
         timeRow, dayRow,
         h('label.field', h('span', 'Luogo'), place),
         h('label.field', h('span', 'Invitati'), attendees),
-        h('div.muted.small', 'Persone del team: ', ...store.users.slice(0, 12).map(u => h('a', { href: '#', style: { marginRight: '8px' }, on: { click: e => {
+        h('div.muted.small', 'Persone del team: ', ...(store.people?.length ? store.people : store.users).filter(u => u.email).slice(0, 12).map(u => h('a', { href: '#', style: { marginRight: '8px' }, on: { click: e => {
           e.preventDefault();
           const list = attendees.value.split(',').map(s => s.trim()).filter(Boolean);
           if (!list.includes(u.email)) attendees.value = [...list, u.email].join(', ');

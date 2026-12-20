@@ -7,6 +7,7 @@ import { get, post, patch, del } from './api.js';
 import { store, loadUsers } from './store.js';
 import { ic, pill, pageTop, title, cvModal, choiceChips, emptyState, seg } from './crm-v2.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const day = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : '');
 const shortDay = d => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });
@@ -102,8 +103,7 @@ async function initiativeEditor(i, after) {
   const goal = h('input.input', { type: 'number', min: 0, step: 'any', value: i?.goal ?? '', placeholder: 'es. 500', 'aria-label': 'Obiettivo' });
   const unit = h('input.input', { value: i?.unit ?? 'kg', maxlength: 20, placeholder: 'kg, €, ore…', 'aria-label': 'Unità' });
   const ends = h('input.input', { type: 'date', value: i?.ends_on || '', 'aria-label': 'Fino al' });
-  const owner = h('select.select', { 'aria-label': 'Referente' }, store.users.filter(u => !u.suspended_at).sort((a, b) => a.name.localeCompare(b.name, 'it'))
-    .map(u => h('option', { value: String(u.id), selected: u.id === (i?.owner?.id || store.me.id) }, u.name)));
+  const owner = h('select.select', { 'aria-label': 'Referente' }, peopleOptions(i?.owner?.id || store.me.id));
   const photoBtn = h('button.cert-file', { type: 'button', on: { click: async () => {
     const [f] = await pickImages(); if (!f) return;
     try { photo = (await uploadImage(f, { max: 1600 })).id; fill(photoBtn, ic('image', 15), 'Foto caricata'); } catch (err) { toast(err.message, 'err'); }

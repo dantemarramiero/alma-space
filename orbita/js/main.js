@@ -8,6 +8,7 @@ import { mioBigliettoView } from './biglietti.js';
 import { h, clear, avatar, loading } from './ui.js';
 import { get, post } from './api.js';
 import { store, loadUsers, loadProjects, moduleVisible } from './store.js';
+import { wireOrgSelects } from './persone-cerca.js';
 import { ticketsView, openTicket } from './tickets.js';
 import { projectsView, projectDetail } from './projects.js';
 import { ganttView } from './gantt.js';
@@ -571,6 +572,7 @@ async function start() {
   store.me = await get('/api/me');
   if (!store.me.consenso) await consensoGate(); // ALM2-202: termini e informativa privacy al primo accesso, per tutti
   await Promise.all([loadUsers(), loadProjects()]);
+  wireOrgSelects(); // ALM2-212: le tendine delle persone accettano anche chi non è mai entrato
   drawMe();
   setupMobile();
   setupSearch(); setupNavButtons(); // casella di ricerca nella barra laterale, lente sul telefono, «/» e Ctrl+K

@@ -5,6 +5,7 @@ import { h, fill, toast, fmtDate, loading, debounce } from './ui.js';
 import { get, post, patch } from './api.js';
 import { store } from './store.js';
 import { ic, pill, title, pageTop, card, emptyState, cvModal, choiceChips, link, listRow } from './crm-v2.js';
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const MONTHS_LONG = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -443,7 +444,7 @@ export function riunionePortfolio(r, again) {
   ];
 }
 function ownerDialog(s, again) {
-  const sel = h('select', { 'aria-label': 'Chi lo segue' }, (store.users || []).filter(u => u.active !== false).map(u => h('option', { value: u.id, selected: u.id === s.owner_id }, u.name)));
+  const sel = h('select', { 'aria-label': 'Chi lo segue' }, peopleOptions(s.owner_id));
   const m = cvModal({
     size: 'sm', title: h('div', h('h2', 'Cambia chi lo segue'), h('div.cv-subh', s.name)),
     body: h('div.en-form', sel),

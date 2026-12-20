@@ -4,6 +4,7 @@ import { h, fill, avatar, timeAgo, loading, modal, toast, confirmDialog } from '
 import { get, post, patch, put, del } from './api.js';
 import { store, userById } from './store.js';
 import { icon } from './icons.js';
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 export const CATEGORIES = {
   innovazione: 'Innovazione', miglioramento: 'Miglioramento', processi: 'Processi',
@@ -208,7 +209,7 @@ function settings(data, reload) {
       h('button', { type: 'button', 'aria-label': `Togli ${nameOf(id)} dal comitato`, on: { click: () => { members.delete(id); save(); } } }, icon('x', { size: 14 }))))
       : h('span.muted.small', 'Nessun membro: aggiungi chi valuterà le idee a fine anno.'));
     fill(add, h('option', { value: '' }, 'Aggiungi una persona…'),
-      store.users.filter(u => !members.has(u.id)).sort((a, b) => a.name.localeCompare(b.name)).map(u => h('option', { value: String(u.id) }, u.name)));
+      peopleOptions('', { exclude: [...members] }));
   };
   const save = async () => {
     await put('/api/ideas-settings', { committee: [...members] });

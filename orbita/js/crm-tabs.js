@@ -345,7 +345,7 @@ function scheduleDialog(base, people, onDone) {
   const where = h('input.input', { placeholder: 'Luogo', 'aria-label': 'Luogo' });
   const online = h('input', { type: 'checkbox', role: 'switch' });
   const picked = new Set(people.filter(p => p.email && p.preset).map(p => p.email));
-  const colleagues = store.users.filter(u => u.active !== false && u.id !== store.me.id).map(u => ({ name: u.name, email: u.email }));
+  const colleagues = (store.people?.length ? store.people : store.users).filter(u => u.active !== false && u.id !== store.me.id).map(u => ({ name: u.name, email: u.email }));
   const chip = p => h('button.cv-chip', { type: 'button', class: picked.has(p.email) ? 'on' : '', 'aria-pressed': String(picked.has(p.email)), on: { click: e => {
     picked.has(p.email) ? picked.delete(p.email) : picked.add(p.email);
     e.currentTarget.classList.toggle('on', picked.has(p.email));

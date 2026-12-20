@@ -10,6 +10,7 @@ import { icon } from './icons.js';
 import { VERSI, parseTarget, targetOf, computedAchievement, pillarSummary, measuresOf, objectiveDetail, missingTargetText, MAX_MEASURES } from './pm-calc.js';
 import { pickMenu, skillPicker } from './pm-pick.js';
 import { openFeedback } from './feedback.js';
+import { peopleAccounts, peopleNames } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 // ALM2-120 · anno scelto: resta lo stesso passando tra Obiettivi, Scheda e Dashboard team (vuoto = anno in corso)
 const YEAR_KEY = 'alma.pmYear';
@@ -45,7 +46,7 @@ function personPicker(currentId, path) {
       [...me, ...list].map(u => h('option', { value: u.id, selected: u.id === currentId }, u.name)));
     fill(wrap, h('label.pm-pick', h('span', 'Scheda di'), sel));
   };
-  if (store.me.is_admin) show(store.users.filter(u => u.active !== false));
+  if (store.me.is_admin) show(peopleAccounts());
   else get('/api/pm/team', { quiet: true }).then(d => show(d?.people || [])).catch(() => {});
   return wrap;
 }
@@ -327,7 +328,7 @@ async function schedaPage(container, userId) {
   fill(container,
     head(mine ? 'La mia scheda' : `Scheda di ${user.name}`, h('div.row', h('span.hk-saved#hk-saved'), yearPicker(d, reload), personPicker(userId, '#/strategy/scheda'))),
     page, dock,
-    h('datalist#ps-people', store.users.filter(u => u.active !== false).map(u => h('option', { value: u.name }))));
+    h('datalist#ps-people', peopleNames().map(n => h('option', { value: n }))));
   const right = h('div.ps-right', inbox, objBox, stepsBox);
   function render() {
     fill(page, hero(), hint(), h('div.ps-cols', left(), right));
