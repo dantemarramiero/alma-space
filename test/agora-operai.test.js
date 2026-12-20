@@ -34,6 +34,11 @@ test('la regola dell\'organigramma riconosce i mestieri di cantiere', () => {
   assert.equal(byRule({ department: 'Squadra elettricisti' }), false); // il plurale non è un mestiere: si corregge a mano
   assert.equal(byRule({ job_title: 'Impiegata amministrativa', department: 'Amministrazione' }), false);
   assert.equal(byRule(null), false);
+  // ALM2-206: il codice qualifica di BOSS, se c'è, decide da solo
+  for (const q of ['Oq', 'Os', 'Og', 'Oa', 'Oc']) assert.equal(byRule({ qualifica: q, job_title: q }), true, q);
+  for (const q of ['It', 'Ia', 'Q', 'D', 'Tf']) assert.equal(byRule({ qualifica: q, job_title: q }), false, q);
+  assert.equal(byRule({ qualifica: 'It', job_title: 'Capo cantiere' }), false); // impiegato tecnico = ufficio
+  assert.equal(byRule({ qualifica: null, job_title: 'Muratore' }), true);
 });
 
 test('gli amministratori decidono a mano chi vede la bacheca operai', async () => {
