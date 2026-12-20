@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { meta, num, select, field, ensureMeta } from './energy.js';
 import { mapView } from './energy-map.js';
 import { newDialog, pickFreeDialog } from './energy-analisi.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const TYPE_CLASS = { fv_nuovo: 'fv', acquisizione: 'acq', revamping: 'rev', ppa_onsite: 'ppa' };
 const typeLabel = t => meta?.projectTypes?.[t] || t;
@@ -18,7 +19,7 @@ const day = d => (d ? fmtDate(String(d).slice(0, 10)) : '');
 const when = iso => (iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const daysTo = d => Math.round((Date.parse(`${String(d).slice(0, 10)}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);
-const userOptions = () => [['', '—'], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 
 // Scadenza come pillola: rossa se passata o entro 3 giorni, ambra entro 7.
 function duePill(d, prefix = '') {

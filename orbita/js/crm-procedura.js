@@ -6,6 +6,7 @@ import { get, post } from './api.js';
 import { store } from './store.js';
 import { ic, pill, title, pageTop, emptyState, cvModal } from './crm-v2.js';
 import { riunionePortfolio } from './crm-obiettivi.js'; // ALM2-148 (tavola D)
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -151,7 +152,7 @@ export async function riunionePage(container) {
 // «Continua con un passo»: un compito con chi e entro quando, nel progetto
 function stepDialog(p, done) {
   const t = h('input.input', { placeholder: 'Es. sopralluogo con l\'ufficio tecnico', maxlength: 200 });
-  const who = h('select.select', store.users.filter(u => u.active !== false).map(u => h('option', { value: u.id, selected: u.id === p.owner_id }, u.name)));
+  const who = h('select.select', peopleOptions(p.owner_id));
   const due = h('input.input', { type: 'date', value: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) });
   const m = cvModal({ title: 'Continua con un passo', body: [h('p.cv-muted', p.name),
     h('label.cv-fld', h('span', 'Prossimo passo'), t), h('label.cv-fld', h('span', 'Chi'), who), h('label.cv-fld', h('span', 'Entro'), due)],
@@ -166,7 +167,7 @@ function stepDialog(p, done) {
 }
 
 function ownerDialog(p, done) {
-  const who = h('select.select', store.users.filter(u => u.active !== false).map(u => h('option', { value: u.id, selected: u.id === p.owner_id }, u.name)));
+  const who = h('select.select', peopleOptions(p.owner_id));
   const m = cvModal({ title: 'Cambia responsabile', body: [h('p.cv-muted', `${p.name}. Chi lo seguiva resta nella squadra.`), h('label.cv-fld', h('span', 'Nuovo responsabile'), who)],
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
       h('button.btn.btn-primary', { type: 'button', on: { click: async e => {

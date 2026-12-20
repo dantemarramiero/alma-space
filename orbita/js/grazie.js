@@ -2,11 +2,12 @@
 import { h, modal, toast } from './ui.js';
 import { get, post } from './api.js';
 import { store } from './store.js';
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 // «Grazie a…»: un collega, un pillar, due righe
 export function openGrazie(pillars, onDone) {
   const who = h('select.select', h('option', { value: '' }, 'Scegli il collega…'),
-    store.users.filter(u => u.active !== false && u.id !== store.me.id).map(u => h('option', { value: String(u.id) }, u.name)));
+    peopleOptions('', { exclude: [store.me.id] }));
   const pillar = h('select.select', h('option', { value: '' }, 'Nessun pillar'), pillars.map(p => h('option', { value: p.name }, p.name)));
   const text = h('textarea.input', { rows: 3, maxlength: 2000, placeholder: 'Per cosa lo ringrazi?' });
   const m = modal({

@@ -6,6 +6,7 @@ import { h, fill, toast, loading, confirmDialog } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store, loadUsers } from './store.js';
 import { ic, pill, pageTop, title, card, emptyState } from './crm-v2.js';
+import { peopleAccounts } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const WD = ['', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven'];
 const addDays = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -118,14 +119,14 @@ async function hrView(view, week) {
 // «chi segue cosa» (amministratori e team HR, ALM2-146)
 function whoCard(d, refresh) {
   const rows = d.types.map(t => ({ ...t }));
-  const people = store.users.filter(u => !u.suspended_at).sort((a, b) => a.name.localeCompare(b.name, 'it'));
+  const people = peopleAccounts().sort((a, b) => a.name.localeCompare(b.name, 'it'));
   const body = h('div.hp-who');
   const draw = () => fill(body,
     h('div.hp-who-h', h('span', 'Appuntamento'), h('span', 'Incaricato HR'), h('span', 'Durata'), h('span', 'Luogo'), h('span', 'Riservato'), h('span')),
     rows.map((t, i) => h('div.hp-who-r', { class: t.active === false ? 'off' : '' },
       h('input.input', { value: t.name, maxlength: 80, 'aria-label': 'Nome dell\'appuntamento', on: { input: e => { t.name = e.target.value; } } }),
       h('select.select', { 'aria-label': 'Incaricato HR', on: { change: e => { t.hr_user_id = Number(e.target.value) || null; } } },
-        h('option', { value: '' }, 'Da scegliere'), people.map(u => h('option', { value: String(u.id), selected: u.id === t.hr_user_id }, u.name))),
+        h('option', { value: '' }, 'Da scegliere'), [...people, ...(t.hr_user_id && !people.some(u => u.id === t.hr_user_id) ? [store.users.find(u => u.id === t.hr_user_id)].filter(Boolean) : [])].map(u => h('option', { value: String(u.id), selected: u.id === t.hr_user_id }, u.name))),
       h('select.select', { 'aria-label': 'Durata', on: { change: e => { t.minutes = Number(e.target.value); } } }, [15, 30, 45, 60].map(m => h('option', { value: String(m), selected: m === t.minutes }, `${m} min`))),
       h('input.input', { value: t.place || '', maxlength: 120, placeholder: 'es. sede di Chieti, ufficio personale', 'aria-label': 'Luogo (vuoto = da concordare o Teams)', on: { input: e => { t.place = e.target.value; } } }),
       h('input', { type: 'checkbox', checked: t.private, 'aria-label': 'Riservato: l\'invito non dice il motivo', on: { change: e => { t.private = e.target.checked; } } }),

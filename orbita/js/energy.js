@@ -15,6 +15,7 @@ import { paramsView } from './energy-params.js';
 import { screeningView } from './energy-screening.js';
 import { opportunityPage } from './energy-opportunity.js';
 import { ownerChip, ownerPicker, assignOwners, takeButtons } from './energy-owner.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const TABS = [['panoramica', 'Panoramica'], ['ppa', 'PPA on-site'], ['revamping', 'Revamping'], ['fv', 'FV classico'], ['target', 'Progetti selezionati'], ['database', 'Database CE'], ['simulatore', 'Simulatore'], ['analisi', 'Analisi economico-finanziarie'], ['radar', 'Radar energia'], ['clienti', 'Fondi, energivori, progettisti'], ['modelli', 'Modelli di iter'], ['parametri', 'Parametri dei tier'], ['screening', 'Screening per provincia'],
   ['opportunita', 'Tutte le opportunità'], ['aziende', 'Aziende'], ['persone', 'Persone'], ['membri', 'Membri']];
@@ -32,9 +33,9 @@ export const stageLabel = (kind, s) => (meta.stages[kind] || []).find(([k]) => k
 const personName = p => [p.title, p.first_name, p.last_name].filter(Boolean).join(' ');
 export const field = (label, control, hint) => h('label.field', h('span', label), control, hint ? h('small.muted', hint) : null);
 export const input = (attrs = {}) => h('input.input', attrs);
-export const select = (options, value, attrs = {}) => h('select.select', attrs, options.map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
+export const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = () => [['', '—'], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 export const kindPill = kind => h('span.pill.en-kind', { class: `en-k-${kind}` }, meta.kinds[kind]);
 export const stagePill = (kind, stage) => h('span.pill.en-stage', { class: meta.closedStages?.includes(stage) ? 'en-lost' : stage === 'target' ? 'en-target' : '' }, h('span.dot'), stageLabel(kind, stage));
 

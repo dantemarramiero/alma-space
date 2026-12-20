@@ -14,6 +14,7 @@ import { todoRows } from './crm-esiti.js';
 import { peoplePicker } from './people.js';
 import { radarToTreatCard, radarToTreatBits } from './crm-procedura.js';
 import { weekObjectiveCards } from './crm-obiettivi.js'; // ALM2-148
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro', sopralluogo: 'Sopralluogo', altro: 'Altro' };
 const CH_ICON = { telefonata: 'phone', email: 'mail', incontro: 'users', sopralluogo: 'map-pin', altro: 'circle' };
@@ -24,10 +25,10 @@ const plusDays = n => { const d = new Date(`${todayIso()}T12:00:00Z`); d.setUTCD
 const longDay = iso => { const d = new Date(`${iso}T12:00:00Z`); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 const day = d => (d ? fmtDate(String(d).slice(0, 10)) : '—');
 const input = (attrs = {}) => h('input.input', attrs);
-const select = (options, value, attrs = {}) => h('select.select', attrs, options.map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
+const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = (empty = '—') => [['', empty], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = (empty = '—') => [['', empty], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 const userName = id => store.users.find(u => u.id === Number(id))?.name || '';
 const personName = p => [p.title, p.first_name, p.last_name].filter(Boolean).join(' ');
 

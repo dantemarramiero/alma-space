@@ -4,6 +4,7 @@ import { h, clear, fill, avatar } from './ui.js';
 import { store, userByHandle } from './store.js';
 import { get } from './api.js';
 import { icon as lucide } from './icons.js';
+import { peopleAccounts } from './persone-cerca.js'; // ALM2-212
 
 // ── icone (SVG costanti, mai testo dell'utente) ────────────────────────────
 const PATHS = {
@@ -99,7 +100,7 @@ export function withMentions(field, { crm = null } = {}) {
   const draw = () => {
     const q = query();
     if (q === null) return close();
-    const people = store.users.filter(u => u.id !== store.me.id && (u.handle.includes(q) || u.name.toLowerCase().includes(q))).slice(0, crm ? 4 : 6);
+    const people = peopleAccounts().filter(u => u.id !== store.me.id && (u.handle.includes(q) || u.name.toLowerCase().includes(q))).slice(0, crm ? 4 : 6);
     const found = crm && q === crmQ ? crmFound : [];
     items = [...people, ...found];
     if (!items.length) return close();
