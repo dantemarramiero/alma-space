@@ -111,3 +111,48 @@ test('Foto dell\'anno: autori, cuori, parità, esclusione, quote e consenso', as
   assert.equal((await MARCO('POST', '/api/consenso', { accetto: true })).status, 200);
   assert.equal((await MARCO('GET', '/api/me')).body.consenso, true);
 });
+
+test('ALM2-208: bollino «Foto dell\'anno», filtro della bacheca e «Scegli il cantiere» dopo aver pubblicato', async () => {
+  const { rows: [c] } = await db.query("INSERT INTO cantieri (code, name) VALUES ('C-208', 'Ponte sul Pescara') RETURNING id");
+  const up = async who => (await db.query("INSERT INTO media (owner_id, mime, data, width, height) VALUES ($1, 'image/jpeg', $2, 10, 10) RETURNING id", [ids[who], Buffer.from([0xff, 0xd8, 0xff])])).rows[0].id;
+  const conCantiere = await LUCA('POST', '/api/posts', { body: 'Varo della trave', media_ids: [await up('luca')], cantiere_id: c.id });
+  const senza = await ANNA('POST', '/api/posts', { body: 'Foto senza cantiere', media_ids: [await up('anna')] });
+  const dicembre = await LUCA('POST', '/api/posts', { body: 'Dopo la chiusura', media_ids: [await up('luca')], cantiere_id: c.id });
+  const testo = await LUCA('POST', '/api/posts', { body: 'Solo testo', cantiere_id: c.id });
+  const prima = await LUCA('POST', '/api/posts', { body: 'Nel 2026', media_ids: [await up('luca')], cantiere_id: c.id });
+  for (const r of [conCantiere, senza, dicembre, testo, prima]) assert.equal(r.status, 201, JSON.stringify(r.body));
+  await db.query("UPDATE posts SET created_at = '2027-05-01T10:00:00Z' WHERE id = ANY($1::int[])", [[conCantiere.body.id, senza.body.id, testo.body.id]]);
+  await db.query("UPDATE posts SET created_at = '2027-12-20T10:00:00Z' WHERE id = $1", [dicembre.body.id]); // dopo il 15/12: fuori gara
+  await db.query("UPDATE posts SET created_at = '2026-12-20T10:00:00Z' WHERE id = $1", [prima.body.id]); // prima che parta
+
+  const g = async (who, id) => (await who('GET', `/api/posts/${id}`)).body.in_gara;
+  assert.equal(await g(ANNA, conCantiere.body.id), true);
+  assert.equal(await g(ANNA, senza.body.id), false);
+  assert.equal(await g(ANNA, dicembre.body.id), false);
+  assert.equal(await g(ANNA, testo.body.id), false);
+  assert.equal(await g(ANNA, prima.body.id), false);
+
+  // il filtro «Foto dell'anno» mostra solo le foto in gara, con il bollino
+  let feed = (await ANNA('GET', '/api/feed?filter=gara')).body;
+  const inFiltro = feed.posts.map(p => p.id);
+  assert.ok(inFiltro.includes(conCantiere.body.id));
+  for (const id of [senza.body.id, dicembre.body.id, testo.body.id, prima.body.id]) assert.ok(!inFiltro.includes(id), `post ${id} non doveva esserci`);
+  assert.ok(feed.posts.every(p => p.in_gara));
+  // nella bacheca normale il segno c'è solo sulle foto in gara
+  feed = (await ANNA('GET', '/api/feed')).body;
+  assert.equal(feed.posts.find(p => p.id === conCantiere.body.id).in_gara, true);
+  assert.equal(feed.posts.find(p => p.id === senza.body.id).in_gara, false);
+
+  // «Scegli il cantiere»: solo chi ha pubblicato; poi la foto è in gara
+  assert.equal((await LUCA('PUT', `/api/posts/${senza.body.id}/cantiere`, { cantiere_id: c.id })).status, 403);
+  assert.equal((await ANNA('PUT', `/api/posts/${senza.body.id}/cantiere`, { cantiere_id: 999999 })).status, 400);
+  const scelto = await ANNA('PUT', `/api/posts/${senza.body.id}/cantiere`, { cantiere_id: c.id });
+  assert.equal(scelto.status, 200, JSON.stringify(scelto.body));
+  assert.equal(scelto.body.cantiere_name, 'Ponte sul Pescara');
+  assert.equal(scelto.body.in_gara, true);
+
+  // esclusa da HQSE/HR: niente bollino
+  await db.query('UPDATE posts SET gara_esclusa_at = now() WHERE id = $1', [conCantiere.body.id]);
+  assert.equal(await g(ANNA, conCantiere.body.id), false);
+  assert.ok(!(await ANNA('GET', '/api/feed?filter=gara')).body.posts.some(p => p.id === conCantiere.body.id));
+});

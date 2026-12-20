@@ -381,11 +381,16 @@ export function postCard(p, opts = {}) {
   fill(el,
     head,
     kindHead,
-    hasMedia ? carousel(p.media, { onDoubleTap: () => toggleLike(true) }) : null,
+    hasMedia ? (p.in_gara // ALM2-208: bollino «Foto dell'anno» sulla foto in gara (tavola 20)
+      ? h('div.post-gara-wrap', carousel(p.media, { onDoubleTap: () => toggleLike(true) }),
+        h('a.post-gara', { href: '#/foto-anno', title: "In gara per la Foto dell'anno" }, lucide('trophy', { size: 16 }), "Foto dell'anno"))
+      : carousel(p.media, { onDoubleTap: () => toggleLike(true) })) : null,
     !hasMedia && caption ? h('div.post-text', caption) : null,
     actions,
     likesLine(p, () => showLikers(p.id)),
     hasMedia ? caption : null,
+    // il diario del cantiere (#/cantieri/:id) c'è solo sul telefono
+    p.in_gara ? h(isMobile() ? 'a.post-gara-site' : 'span.post-gara-site', isMobile() ? { href: `#/cantieri/${p.cantiere_id}` } : {}, lucide('map-pin', { size: 14 }), `${p.cantiere_name || 'Cantiere'} · in gara`) : null,
     p.comment_count > p.recent_comments.length
       ? h('button.link-btn.muted.more-comments', { type: 'button', on: { click: () => openPost(p.id, { onChange: refresh }) } }, p.kind === 'forum' ? `Leggi tutte le ${p.comment_count} risposte` : `Mostra tutti i ${p.comment_count} commenti`)
       : null,

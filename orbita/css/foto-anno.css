@@ -197,6 +197,24 @@ body.vista-strip-on { padding-top: 40px; }
 .fa-photo-wait { height: 220px; background: var(--a2-line); }
 /* medaglia del cantiere sul post, nel profilo e in Io (ALM2-202) */
 .post-medal { display: inline-flex; align-items: center; gap: 4px; font-size: var(--ap-fs-xs); font-weight: var(--ap-fw-medium); color: var(--orange-dark); background: var(--orange-soft); padding: 3px 8px; border-radius: var(--radius-pill); white-space: nowrap; text-decoration: none; }
+/* ALM2-208: foto in gara per la Foto dell'anno (tavola 20): bollino sulla foto, cantiere sotto il testo, filtro, messaggio dopo «Pubblica» */
+.post-gara-wrap { position: relative; }
+.post-gara { position: absolute; top: 12px; left: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: rgba(44, 44, 44, .86); color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+.post-gara svg { color: var(--a2-orange, var(--orange)); }
+.post-gara-site { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; width: fit-content; margin: 6px 14px 2px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--a2-orange-t, var(--orange-soft)); color: var(--a2-orange-d, var(--orange-dark)); font-size: 13px; font-weight: 500; text-decoration: none; }
+.op-chip svg { flex: none; }
+.fa-done-head { margin-top: 16px; }
+.op-page.fa-done { gap: 16px; }
+.fa-done-head { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.fa-done-head h1 { margin: 0; font-size: 24px; font-weight: 700; color: var(--a2-ink); }
+.fa-done-head p { margin: 0; font-size: 15px; color: var(--a2-muted); }
+.fa-done-ok { width: 72px; height: 72px; border-radius: 50%; background: var(--a2-green-t); color: var(--a2-green); display: grid; place-items: center; }
+.op-page .op-card.fa-done-gara { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border: 2px solid var(--a2-orange); }
+.fa-done-gara > span:last-child { display: flex; flex-direction: column; gap: 4px; }
+.fa-done-gara strong { font-size: 16px; color: var(--a2-ink); }
+.fa-done-gara small, .fa-done-no p { font-size: 14px; line-height: 1.4; color: var(--a2-muted); margin: 0; }
+.fa-done-no { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.op-btn.dk { background: var(--a2-ink); border-color: var(--a2-ink); color: var(--a2-card); font-weight: 700; }
 .profile-medals { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--ap-fs-sm); font-weight: var(--ap-fw-medium); color: var(--orange-dark); text-decoration: none; }
 .tile-medal { position: absolute; bottom: 8px; left: 8px; width: 26px; height: 26px; border-radius: 50%; background: var(--orange); color: #fff; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .a2-card.fa-io-medal { display: flex; flex-direction: row; justify-content: flex-start; text-align: left; align-items: center; gap: 12px; padding: 12px 14px; color: inherit; text-decoration: none; }

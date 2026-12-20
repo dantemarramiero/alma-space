@@ -249,10 +249,9 @@ export async function raccontaPage(view) {
     if (!st.photos.length && !text.value.trim()) { toast('Scatta una foto o scrivi due parole', 'err'); return; }
     st.busy = true; pub.disabled = true; pub.textContent = 'Pubblico…';
     try {
-      await post('/api/posts', { body: text.value.trim(), media_ids: st.photos.map(p => p.id).filter(Boolean), cantiere_id: st.cantiere, autori: st.photos.length ? [...autori] : [] });
+      const np = await post('/api/posts', { body: text.value.trim(), media_ids: st.photos.map(p => p.id).filter(Boolean), cantiere_id: st.cantiere, autori: st.photos.length ? [...autori] : [] });
       fotoAnno(true);
-      toast('Pubblicato in bacheca');
-      location.hash = '#/bacheca';
+      pubblicataPage(view, np, cantieri, d); // ALM2-208: dice subito se la foto è in gara (tavola 20 B)
     } catch (err) {
       toast(err.message || 'Non sono riuscito a pubblicare', 'err');
       st.busy = false; pub.disabled = false; pub.textContent = 'Pubblica';
@@ -276,8 +275,44 @@ export async function raccontaPage(view) {
     pub));
 }
 
+// ── subito dopo «Pubblica» (ALM2-208, tavola 20 B): in gara sì o no; senza cantiere lo si sceglie con un tocco ──
+const autoriConTu = ids => autoriTxt([...ids].sort((a, b) => (b === store.me.id) - (a === store.me.id))).replace(nomeBreve(store.me.id), 'tu');
+function pubblicataPage(view, p, cantieri, d) {
+  const foto = p.kind === 'post' && (p.media || []).length > 0;
+  let esito = null;
+  const altri = (p.autori || []).filter(u => u !== p.author_id);
+  if (p.in_gara) {
+    esito = h('div.op-card.fa-done-gara', h('span.op-ico.or', ic('trophy', 22)),
+      h('span', h('strong', "È in gara per la Foto dell'anno"),
+        h('small', `Cantiere ${p.cantiere_name || ''}.${altri.length ? ` Autori: ${autoriConTu([p.author_id, ...altri])}.` : ''}`)));
+  } else if (foto && !p.cantiere_id && d?.fase !== 'chiuso') {
+    const scegli = () => {
+      let close = () => {};
+      const pick = c => async () => {
+        try { close(); pubblicataPage(view, await put(`/api/posts/${p.id}/cantiere`, { cantiere_id: c.id }), cantieri, d); }
+        catch (err) { toast(err.message, 'err'); }
+      };
+      close = sheet(h('div.op-sheet',
+        h('div.a3-sheet-head', h('h2', 'Quale cantiere'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
+        cantieri.length
+          ? h('div.op-chips', cantieri.map(c => h('button.op-chip', { type: 'button', on: { click: pick(c) } }, c.name)))
+          : h('p.op-note', 'Non ci sono ancora cantieri aperti in Alma Space: arrivano da BOSS.')), { label: 'Quale cantiere' });
+    };
+    esito = [
+      h('div.op-card.fa-done-no', h('p', d?.fase === 'presto' ? `Questa foto non è in gara: manca il cantiere. La gara parte il 1° gennaio ${d.anno}.` : 'Questa foto non è in gara: manca il cantiere.'),
+        h('button.op-btn.dk', { type: 'button', on: { click: scegli } }, ic('map-pin', 20), 'Scegli il cantiere'))];
+  } else if (foto && p.cantiere_id && d?.fase === 'presto') {
+    esito = h('div.op-card.fa-done-no', h('p', `La Foto dell'anno parte il 1° gennaio ${d.anno}: le foto pubblicate da quel giorno sono in gara.`));
+  }
+  fill(view, h('div.a3-page.op-page.fa-page.fa-done',
+    h('div.fa-done-head', h('span.fa-done-ok', ic('check', 36)), h('h1', 'Pubblicata in bacheca'), h('p', 'La vedono tutti i colleghi.')),
+    esito,
+    h('a.op-btn', { href: '#/bacheca' }, 'Torna alla bacheca')));
+}
+
 // ── la Bacheca degli operai (tavola 9) ────────────────────────────────────────────────────────────
-const FILTRI = [['', 'Tutto'], ['comunicazioni', "Dall'azienda"], ['cantieri', 'Dai cantieri'], ['forum', 'Domande'], ['mercatino', 'Mercatino']];
+// ALM2-208: «Foto dell'anno» = solo le foto in gara (tavola 20)
+const FILTRI = [['', 'Tutto'], ['gara', "Foto dell'anno", 'trophy'], ['comunicazioni', "Dall'azienda"], ['cantieri', 'Dai cantieri'], ['forum', 'Domande'], ['mercatino', 'Mercatino']];
 export async function bachecaOperai(view, params) {
   const filtro = FILTRI.some(([k]) => k === params?.get('f')) ? params.get('f') : '';
   const { postCard, openComposer } = await import('./feed.js');
@@ -297,7 +332,12 @@ export async function bachecaOperai(view, params) {
     const r = await get(`/api/feed?${q}`);
     if (!next) list.replaceChildren();
     const posts = [...(r.pinned || []), ...(r.posts || [])];
-    if (!posts.length && !next) list.append(h('p.op-note', 'Ancora niente qui.'));
+    if (!posts.length && !next) {
+      const d = filtro === 'gara' ? await fotoAnno() : null;
+      list.append(h('p.op-note', filtro !== 'gara' ? 'Ancora niente qui.'
+        : d?.fase === 'presto' ? `La Foto dell'anno parte il 1° gennaio ${d.anno}: da quel giorno qui trovi le foto in gara.`
+          : 'Ancora nessuna foto in gara: pubblicane una con il cantiere.'));
+    }
     for (const p of posts) list.append(postCard(p, { onDelete: rerender }));
     next = r.next;
     more.hidden = !next;
@@ -314,7 +354,7 @@ export async function bachecaOperai(view, params) {
         tile('message', 'Domanda', 'bl', () => scrivi({ kind: 'forum' })),
         tile('gift', 'Vendo o regalo', 'gr', () => scrivi({ kind: 'mercatino' }))),
       h('p.op-note', 'Esce subito: la vedono tutti i colleghi, operai e ufficio.')),
-    h('div.op-chips.fa-filters', FILTRI.map(([k, l]) => h('a.op-chip', { href: k ? `#/bacheca?f=${k}` : '#/bacheca', class: k === filtro ? 'on' : '', 'aria-current': k === filtro ? 'true' : null }, l))),
+    h('div.op-chips.fa-filters', FILTRI.map(([k, l, ico]) => h('a.op-chip', { href: k ? `#/bacheca?f=${k}` : '#/bacheca', class: k === filtro ? 'on' : '', 'aria-current': k === filtro ? 'true' : null }, ico ? ic(ico, 16) : null, l))),
     list, more));
   await load().catch(err => fill(list, h('p.op-note', err.message)));
 }
