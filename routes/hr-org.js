@@ -264,7 +264,7 @@ function registerHrOrg(app, { db, gov, isAdmin }) {
     const aree = areaStats(d, true);
     const { writeXlsx } = require('../lib/xlsx');
     const sum = k => aree.reduce((t, a) => t + (a[k] || 0), 0);
-    const rows = [["RISERVATO · Alma HR · costo dell'organigramma"], ['Area', 'Persone', 'Monte RAL (€)', 'Costo azienda stimato (€)', 'Vacanti', 'Vacanti al riferimento (€)'],
+    const rows = [["RISERVATO · HR · costo dell'organigramma"], ['Area', 'Persone', 'Monte RAL (€)', 'Costo azienda stimato (€)', 'Vacanti', 'Vacanti al riferimento (€)'],
       ...aree.map(a => [a.nome, a.persone, a.monte, a.costo, a.vacanti, a.vacanti_rif]), ['Totale', sum('persone'), sum('monte'), sum('costo'), sum('vacanti'), sum('vacanti_rif')],
       [], [`Costo azienda = RAL × ${d.coeff}`]];
     await log(req, "export del costo dell'organigramma", { kind: 'accesso' });

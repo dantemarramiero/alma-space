@@ -19,7 +19,7 @@ const keur = n => (n == null ? '—' : `${Math.round(n / 1000).toLocaleString('i
 const n1 = x => (x == null ? '—' : Number(x).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 const pct = x => `${Number(x).toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`;
 const itDate = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
-const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'Alma HR · performance'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
+const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'HR · performance'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
 const howTo = (...t) => h('div.hr-howto', h('b', 'Come si legge'), ' · ', ...t);
 const field = (label, input) => h('label.field', h('span', label), input);
 const SCALA = [[9, 'eccezionale', 'z-ok'], [7, 'sopra le attese', 'z-ok'], [5, 'in linea con il ruolo', ''], [3, 'da migliorare', 'z-warn'], [1, 'insufficiente', 'z-bad']];
@@ -63,7 +63,7 @@ export async function valutazioniView(c, params) {
         h('td', h('a.hr-chip', { href: `#/hr/semestre/${p.user_id}?year=${d.year}`, class: p.semestre === 'closed' ? 'z-ok' : '' }, p.semestre === 'closed' ? 'fatto' : 'da fare')),
         h('td', h('span.hr-chip', { class: (STATUS[p.status] || STATUS.self)[1] }, (STATUS[p.status] || STATUS.self)[0])), h('td', p.finale != null ? h('b', n1(p.finale)) : '—')))))) : null,
     !d.is_hr && d.persone.length ? h('div.hr-row', h('a.btn', { href: `#/hr/calibrazione?year=${d.year}` }, 'Calibrazione delle mie persone'), h('a.btn', { href: `#/hr/revisione?year=${d.year}` }, 'Revisione retributiva'), h('a.btn', { href: `#/hr/lettere?year=${d.year}` }, 'Lettere da consegnare')) : null,
-    howTo('Gli obiettivi si scrivono e si approvano in Alma Strategy; qui si votano con le competenze del ruolo. Il voto del responsabile la persona lo vede quando la valutazione è chiusa.'));
+    howTo('Gli obiettivi si scrivono e si approvano in Strategia; qui si votano con le competenze del ruolo. Il voto del responsabile la persona lo vede quando la valutazione è chiusa.'));
 }
 function faseBanner(ciclo) {
   if (!ciclo) return null;
@@ -106,8 +106,8 @@ export async function schedaView(c, userId, params) {
     head(`${d.persona.nome} · ${d.year}`, `${d.ruolo ? `${d.ruolo.title} (G${d.ruolo.grade})` : 'ruolo da assegnare'}${d.persona.responsabile ? ` · responsabile ${d.persona.responsabile}` : ''}`, h('div.hr-row', h('span.hr-chip', { class: cl }, st), d.scala_originale === 5 ? h('span.hr-chip', { title: 'I voti dati sulla scala 1–5 si vedono ×2' }, 'voti di prima convertiti da 1–5') : null)),
     h('div.hr-grid32',
       h('div.card.hr-pad',
-        h('div.hr-label', `Obiettivi (${d.pesi[0]}%) · da Alma Strategy`),
-        d.obiettivi.length ? h('table.hr-t', h('tr', ['Obiettivo · KPI', 'Peso', 'Raggiunto', 'Persona', 'Responsabile'].map(x => h('th', x))), objRows) : h('p.small.muted', 'Nessun obiettivo per quest\'anno in Alma Strategy.'),
+        h('div.hr-label', `Obiettivi (${d.pesi[0]}%) · da Strategia`),
+        d.obiettivi.length ? h('table.hr-t', h('tr', ['Obiettivo · KPI', 'Peso', 'Raggiunto', 'Persona', 'Responsabile'].map(x => h('th', x))), objRows) : h('p.small.muted', 'Nessun obiettivo per quest\'anno in Strategia.'),
         h('p.small.muted', 'Il voto proposto nasce dal raggiungimento (100% = 8, 110% e oltre = 10); chi valuta lo può cambiare.'),
         h('div.hr-label', `Competenze del ruolo (${d.pesi[1]}%) · dal mansionario`),
         h('table.hr-t', h('tr', ['Competenza', 'Persona', 'Responsabile'].map(x => h('th', x))), compRows),
@@ -147,7 +147,7 @@ export async function semestreView(c, userId, params) {
   fill(c, h('a.hr-back', { href: `#/hr/valutazioni?year=${d.year}` }, '‹ Valutazioni'),
     head(`Check di luglio · ${d.persona.nome} · ${d.year}`, `con ${d.persona.responsabile || 'il responsabile'} · prende il posto delle revisioni trimestrali`, h('span.hr-chip', { class: d.status === 'closed' ? 'z-ok' : 'z-warn' }, d.status === 'closed' ? 'chiuso' : 'da fare')),
     h('div.hr-grid32',
-      h('div.card.hr-pad', d.obiettivi.length ? h('table.hr-t', h('tr', ['Obiettivo', 'Peso', 'A luglio', 'Previsione a fine anno', 'Voto provvisorio'].map(x => h('th', x))), rows) : h('p.small.muted', 'Nessun obiettivo in Alma Strategy.'),
+      h('div.card.hr-pad', d.obiettivi.length ? h('table.hr-t', h('tr', ['Obiettivo', 'Peso', 'A luglio', 'Previsione a fine anno', 'Voto provvisorio'].map(x => h('th', x))), rows) : h('p.small.muted', 'Nessun obiettivo in Strategia.'),
         field('Azioni per il secondo semestre', azioni), field('Cosa serve da noi', serve),
         edit ? h('div.hr-row', { style: { marginTop: '10px' } }, h('button.btn', { type: 'button', on: { click: async () => { await save(); toast('Salvato'); reload(); } } }, 'Salva'),
           h('button.btn.btn-primary', { type: 'button', on: { click: async () => { await save(); await post(`/api/hr/semestre/${userId}/chiudi?year=${d.year}`, {}); toast('Check chiuso'); reload(); } } }, 'Chiudi il check'),

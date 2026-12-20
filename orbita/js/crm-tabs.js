@@ -448,11 +448,11 @@ export function projectsTab(box, base, { canWrite = true, onCount, newName = '' 
       const done = p.total_tickets ? Math.round(((p.total_tickets - p.open_tickets) / p.total_tickets) * 100) : 0;
       return h('section.cv-card.pad', { style: { gap: '12px' } },
         h('a.cv-row', { href: `#/projects/${p.id}`, style: { textDecoration: 'none', color: 'inherit' } }, h('span.cv-ib', { style: { background: p.color, color: '#fff' } }, ic('folder', 16)),
-          h('div.cv-grow', h('div.cv-t5.cv-ell', p.name), h('div.cv-small.cv-muted', `Alma Project · ${p.owner_name || '—'}`))),
+          h('div.cv-grow', h('div.cv-t5.cv-ell', p.name), h('div.cv-small.cv-muted', `Progetti · ${p.owner_name || '—'}`))),
         h('span.cv-bar', h('i', { style: { width: `${done}%` } })),
         h('div.cv-row', h('span.cv-small.cv-muted.cv-grow', dots([`${p.open_tickets} ticket aperti`, p.due_date && `scade ${fmtDate(p.due_date, { year: true })}`])),
           canWrite ? h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: async () => {
-            if (!await confirmDialog(`Scollegare «${p.name}»? Il progetto resta in Alma Project.`, { ok: 'Scollega' })) return;
+            if (!await confirmDialog(`Scollegare «${p.name}»? Il progetto resta in Progetti.`, { ok: 'Scollega' })) return;
             await del(`${base}/projects/${p.id}`);
             load();
           } } }, 'Scollega') : null));

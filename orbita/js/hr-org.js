@@ -11,7 +11,7 @@ const eur = n => (n == null ? '—' : `${Math.round(n).toLocaleString('it-IT')} 
 const keur = n => (n == null ? '—' : `${Math.round(n / 1000).toLocaleString('it-IT')} k€`);
 const k1 = n => Number(n).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 const days = iso => (iso ? Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 86400000)) : null);
-const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'Alma HR'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
+const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'HR'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
 const lockBar = txt => h('div.hr-lock', icon('lock', { size: 14 }), h('span', txt));
 const howTo = (...t) => h('div.hr-howto', h('b', 'Come si legge'), ' · ', ...t);
 const bossBtn = (url, label = 'Modifica su BOSS ↗') => (url ? h('a.btn.btn-sm', { href: url, target: '_blank', rel: 'noopener' }, label) : h('span.hr-chip', { title: 'Il link arriverà con la sincronizzazione da BOSS' }, 'si modifica su BOSS'));
@@ -102,7 +102,7 @@ export async function organigrammaView(c, params) {
         h('div.card.hr-pad', i.persona ? h('div.hr-row.hr-between', h('div', h('b', i.persona.nome), h('div.small.muted', 'da BOSS ⟳')),
           d.is_hr && i.persona.key ? h('a.btn.btn-sm', { href: `#/hr/persona/${encodeURIComponent(i.persona.key)}` }, 'Scheda persona') : null)
           : h('div', h('b', 'Vacante'), h('div.small.muted', i.vacante_dal ? `da ${days(i.vacante_dal)} giorni` : ''), h('a.btn.btn-sm.btn-primary', { href: `#/hr/richieste?nuova=${i.id}`, style: { marginTop: '6px' } }, 'Apri richiesta di personale'))),
-        h('div.card.hr-pad', h('div.hr-label', 'Ruolo del mansionario (Alma HR)'),
+        h('div.card.hr-pad', h('div.hr-label', 'Ruolo del mansionario (HR)'),
           i.role ? h('div', h('b', i.role.title), ' ', h('span.hr-chip', `G${i.role.grade}`)) : h('span.hr-chip.z-warn', i.da_confermare ? 'proposta da confermare' : 'senza ruolo'),
           d.is_hr ? h('div', { style: { marginTop: '8px' } }, h('a.btn.btn-sm', { href: '#/hr/ruoli' }, 'Cambia ruolo')) : null),
         h('div.card.hr-pad', h('div.hr-label', `Riportano a questo incarico ⟳ (${ch.length})`),
@@ -135,19 +135,19 @@ export async function organigrammaView(c, params) {
 // Tavola P: una regola sola, se il dato c'è su BOSS si cambia su BOSS.
 export function doveSiCambia() {
   const B = h('span.hr-chip.hr-chip-dark', 'BOSS');
-  const A = () => h('span.hr-chip.z-hi', 'Alma HR');
+  const A = () => h('span.hr-chip.z-hi', 'HR');
   const rows = [
     ['Persona: nome, contatti, società, contratto, CCNL e livello, part-time, scadenze', B.cloneNode(true), 'vista ⟳'],
     ['RAL e storico retributivo', B.cloneNode(true), 'vista ⟳ (solo HR)'],
     ['Incarico: nome, area, livello, riporto, chi lo ricopre', B.cloneNode(true), 'vista ⟳'],
     ['Aree e livelli dell\'organigramma', B.cloneNode(true), 'vista ⟳'],
     ['Ruolo del mansionario sull\'incarico', A(), 'Ruoli sugli incarichi'],
-    ['Schede del mansionario e versioni (uno solo con Alma Strategy)', A(), 'Mansionario'],
+    ['Schede del mansionario e versioni (uno solo con Strategia)', A(), 'Mansionario'],
     ['Griglia, regole, merito, minimi CCNL, mercato, costo azienda', A(), 'Pannello di controllo'],
     ['Fuori dalla griglia (operai, apprendisti…)', A(), 'Scheda persona'],
     ['Scenari di riorganizzazione: simulazioni che non toccano BOSS', A(), 'Scenari'],
   ];
-  modal({ title: 'Cosa si cambia dove', wide: true, body: h('div', h('p', 'Una regola sola: se il dato c\'è su BOSS, si cambia su BOSS. In Alma HR si decide solo ciò che BOSS non ha.'),
+  modal({ title: 'Cosa si cambia dove', wide: true, body: h('div', h('p', 'Una regola sola: se il dato c\'è su BOSS, si cambia su BOSS. In HR si decide solo ciò che BOSS non ha.'),
     h('table.hr-t', h('tr', h('th', 'Dato'), h('th', 'Dove si cambia'), h('th', 'In Alma')), rows.map(([a, b, cc]) => h('tr', h('td', a), h('td', b), h('td.small.muted', cc))))) });
 }
 
@@ -178,7 +178,7 @@ export async function strategiaView(c) {
   const go = async items => {
     if (!items.length) return toast('Niente da collegare', 'err');
     const tot = items.reduce((t, it) => t + (d.ruoli.find(r => r.id === it.old_id)?.persone || 0), 0);
-    if (!(await confirmDialog(`Collegare ${items.length} ruoli di Strategy al mansionario? Cambia il ruolo di ${tot} persone in Alma Strategy; obiettivi e valutazioni restano.`))) return;
+    if (!(await confirmDialog(`Collegare ${items.length} ruoli di Strategia al mansionario? Cambia il ruolo di ${tot} persone in Strategia; obiettivi e valutazioni restano.`))) return;
     const r = await post('/api/hr/strategy-ruoli/collega', { items });
     toast(`${r.n} ruoli collegati`); strategiaView(c);
   };
@@ -189,12 +189,12 @@ export async function strategiaView(c) {
       h('td.small.muted', `${r.resp} responsabilità, ${r.skills} competenze`), h('td', h('button.btn.btn-sm', { type: 'button', on: { click: () => go(sel.get(r.id) ? [{ old_id: r.id, role_id: sel.get(r.id) }] : []) } }, '✓')));
   });
   const prop = d.ruoli.filter(r => r.proposto);
-  fill(c, head('Ruoli di Alma Strategy', 'Un solo mansionario per salary grade e performance management: i ruoli scritti in Strategy si collegano a quelli del mansionario HR. Le loro responsabilità e competenze passano al ruolo HR se non le ha già; poi il ruolo vecchio sparisce.',
+  fill(c, head('Ruoli di Strategia', 'Un solo mansionario per salary grade e performance management: i ruoli scritti in Strategia si collegano a quelli del mansionario HR. Le loro responsabilità e competenze passano al ruolo HR se non le ha già; poi il ruolo vecchio sparisce.',
     prop.length ? h('button.btn.btn-primary', { type: 'button', on: { click: () => go(prop.map(r => ({ old_id: r.id, role_id: sel.get(r.id) || r.proposto.id }))) } }, `Collega i ${prop.length} proposti ✦`) : null),
-    h('div.card.hr-scroll', h('table.list.hr-nohover', h('thead', h('tr', ['Ruolo in Strategy (oggi)', 'Persone', 'Obiettivi', 'Diventa (mansionario HR)', 'Cosa passa', ''].map(x => h('th', x)))),
-      h('tbody', rows.length ? rows : h('tr', h('td.empty', { colSpan: 6 }, 'Tutti i ruoli di Strategy sono già collegati al mansionario.'))))),
+    h('div.card.hr-scroll', h('table.list.hr-nohover', h('thead', h('tr', ['Ruolo in Strategia (oggi)', 'Persone', 'Obiettivi', 'Diventa (mansionario HR)', 'Cosa passa', ''].map(x => h('th', x)))),
+      h('tbody', rows.length ? rows : h('tr', h('td.empty', { colSpan: 6 }, 'Tutti i ruoli di Strategia sono già collegati al mansionario.'))))),
     h('div.hr-grid3',
-      h('div.card.hr-pad', h('div.hr-label', '1 · Un solo catalogo'), h('p.small.muted', 'Questa pagina: i ruoli vecchi di Strategy diventano ruoli del mansionario HR.')),
-      h('div.card.hr-pad', h('div.hr-label', '2 · Il ruolo viene dall\'incarico'), h('p.small.muted', 'In Strategy il ruolo di una persona è quello del suo incarico in Alma HR; si aggiorna da solo a ogni sincronizzazione e conferma.')),
-      h('div.card.hr-pad', h('div.hr-label', '3 · Il responsabile dall\'organigramma'), h('p.small.muted', 'Chi valuta in Strategy è chi ricopre l\'incarico a cui la persona riporta su BOSS (i vacanti si saltano).'))));
+      h('div.card.hr-pad', h('div.hr-label', '1 · Un solo catalogo'), h('p.small.muted', 'Questa pagina: i ruoli vecchi di Strategia diventano ruoli del mansionario HR.')),
+      h('div.card.hr-pad', h('div.hr-label', '2 · Il ruolo viene dall\'incarico'), h('p.small.muted', 'In Strategia il ruolo di una persona è quello del suo incarico in HR; si aggiorna da solo a ogni sincronizzazione e conferma.')),
+      h('div.card.hr-pad', h('div.hr-label', '3 · Il responsabile dall\'organigramma'), h('p.small.muted', 'Chi valuta in Strategia è chi ricopre l\'incarico a cui la persona riporta su BOSS (i vacanti si saltano).'))));
 }

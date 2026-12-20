@@ -111,7 +111,7 @@ function registerImpianti(app, { db, auth, mailFake, radarFetch }) {
   // ── impostazioni ─────────────────────────────────────────────────────────────────────────────
   app.get('/api/crm/impianti/impostazioni', async (_req, res) => res.json({ settings: await settings(), sectors: I.SECTORS.map(({ key, label, color }) => ({ key, label, color })) }));
   app.put('/api/crm/impianti/impostazioni', async (req, res) => {
-    if (!req.crm.admin) throw new HttpError(403, 'Le impostazioni di Alma Impianti le cambia la direzione');
+    if (!req.crm.admin) throw new HttpError(403, 'Le impostazioni di Impianti le cambia la direzione');
     const next = I.normalizeSettings({ ...(await settings()), ...(req.body || {}) });
     await saveSetting(db, SETTINGS_KEY, next, req.user.id);
     res.json({ settings: next });

@@ -87,7 +87,7 @@ export async function paramsView(box) {
 
   function ceForm() {
     const p = state.database_ce;
-    const mode = h('div.seg', [['file', 'Priorità del file'], ['regole', 'Regole di Alma Energy']].map(([k, label]) =>
+    const mode = h('div.seg', [['file', 'Priorità del file'], ['regole', 'Regole di Energy']].map(([k, label]) =>
       h('button', { type: 'button', class: p.mode === k ? 'on' : '', on: { click: () => { p.mode = k; draw(); } } }, label)));
     const rules = p.mode === 'regole';
     return [
@@ -128,7 +128,7 @@ export async function paramsView(box) {
         r.total ? h('table.en-params-table',
           h('thead', h('tr', h('th', 'Priorità'), h('th', 'Ora'), h('th', 'Con questi parametri'))),
           h('tbody', keys.map(k => h('tr', h('td', k), h('td', num(r.before[k] || 0)), h('td', { class: (r.after[k] || 0) !== (r.before[k] || 0) ? 'en-changed' : '' }, num(r.after[k] || 0))))))
-          : h('p.muted', tab === 'screening' ? 'Nessun tetto dello screening in Alma Energy: importalo dalla pipeline PPA on-site (o fai uno screening per provincia).' : 'Il Database CE è vuoto: importalo dalla pipeline Revamping.'),
+          : h('p.muted', tab === 'screening' ? 'Nessun tetto dello screening in Energy: importalo dalla pipeline PPA on-site (o fai uno screening per provincia).' : 'Il Database CE è vuoto: importalo dalla pipeline Revamping.'),
         r.total ? h('p', `${num(r.changed)} di ${num(r.total)} cambiano priorità.`) : null,
         r.ownersToPipeline ? h('p.muted', `${num(r.ownersToPipeline)} proprietari avrebbero una convenzione A o B ma non sono in pipeline.`) : null,
         h('div.en-stage-row',

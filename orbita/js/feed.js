@@ -1,6 +1,6 @@
 // Bacheca dell'intranet (prima era la Home): storie, nuovo post, post in evidenza + cronologici a scorrimento
 // infinito, filtri (News aziendali, Dai cantieri, Grazie a…, Del mio reparto) e a lato news fissate e argomenti. Profilo e ticket stanno nella Home.
-import { h, clear, fill, avatar, modal, toast, timeAgo, fmtDate, confirmDialog, today, loading, isMobile } from './ui.js';
+import { h, clear, fill, avatar, modal, toast, timeAgo, fmtDate, confirmDialog, today, loading, isMobile, arrivaPresto } from './ui.js';
 import { get, post, del } from './api.js';
 import { store, userById, firstName } from './store.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
@@ -41,7 +41,7 @@ export function homeView(view, params) {
       : [stories.el, isMobile() ? todayCard() : null, composerCard(() => reload(), filter)],
     pinnedBox, list, sentinel);
 
-  const feedHead = tag ? null : h('div.page-head.feed-head', h('div', h('span.feed-eyebrow', 'ALMA AGORÀ'), h('h1', 'La ', h('strong', 'Bacheca'), ' di Almacis')),
+  const feedHead = tag ? null : h('div.page-head.feed-head', h('div', h('span.feed-eyebrow', 'ALMA SPACE'), h('h1', 'La ', h('strong', 'Bacheca'), ' di Almacis')),
     h('nav.seg.feed-filters', { 'aria-label': 'Filtro' }, FILTERS.map(([k, l]) => h('a', { href: k ? `#/?filtro=${k}` : '#/', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l))));
   fill(view, h('div.bacheca', feedHead, h('div.home', feedCol, sideColumn())));
 
@@ -148,7 +148,8 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   // ALM2-207: con almeno una foto si sceglie il cantiere e chi l'ha fatta, come in «Racconta il cantiere» sul telefono
   const gara = { cantiere: cantiere0 || null, autori: new Set(), cantieri: null, tutti: false, fa: null, d: null };
   const garaBox = h('div.pc-gara', { hidden: true });
-  let kind = POST_KINDS.some(([k]) => k === kind0) && (kind0 !== 'comunicazione' || store.me.is_admin) ? kind0 : 'post';
+  // il Mercatino non è ancora pronto: la scheda resta, al clic «Arriva presto!»
+  let kind = POST_KINDS.some(([k]) => k === kind0) && kind0 !== 'mercatino' && (kind0 !== 'comunicazione' || store.me.is_admin) ? kind0 : 'post';
   const text = h('textarea.pc-text', { placeholder: KIND_HINT[kind], maxLength: TEXT_MAX, autofocus: true, rows: 5, 'aria-label': 'Testo del post' });
   const title = h('input.pc-title', { maxLength: 160, 'aria-label': 'Titolo' });
   const kinds = h('div.pc-kinds', { role: 'radiogroup', 'aria-label': 'Che cosa pubblichi' });
@@ -160,7 +161,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   const drawKinds = () => {
     fill(kinds, POST_KINDS.filter(([k]) => k !== 'comunicazione' || store.me.is_admin).map(([k]) => h('button.pc-kind', {
       type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: `${k === kind ? 'on' : ''} k-${k}`,
-      on: { click: () => { kind = k; drawKinds(); drawPreview(); drawGara(); (title.hidden ? text : title).focus(); } } },
+      on: { click: e => { if (k === 'mercatino') return arrivaPresto(e); kind = k; drawKinds(); drawPreview(); drawGara(); (title.hidden ? text : title).focus(); } } },
     h('strong', KIND_CARD[k][0]), h('small', KIND_CARD[k][1]))));
     title.hidden = kind === 'post';
     title.placeholder = kind === 'forum' ? 'Titolo della discussione' : kind === 'mercatino' ? 'Cosa offri o cerchi (es. «Vendo bici da corsa»)' : 'Titolo (facoltativo)';
@@ -251,7 +252,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   title.addEventListener('input', drawPreview);
 
   const body = h('div.pc',
-    h('div.pc-who', avatar(store.me, 44), h('span', h('strong', store.me.name), h('small', 'Pubblica in Alma Agorà · lo vedono tutti'))),
+    h('div.pc-who', avatar(store.me, 44), h('span', h('strong', store.me.name), h('small', 'Pubblica in Alma Space · lo vedono tutti'))),
     kinds,
     h('div.pc-grid',
       h('div.pc-main', title, withMentions(text), strip, garaBox,

@@ -166,7 +166,7 @@ function registerCrmAgenda(app, { db, auth, calFake, mailFake }) {
         if (!entityId && Number(b.opportunity.subject_id)) entityId = Number(b.opportunity.subject_id);
         if (opp.key) {
           const { rows: [dup] } = await q.query("SELECT id, project_id FROM crm_signals WHERE source = 'agenda' AND external_id = $1", [opp.key]);
-          if (dup) throw new HttpError(409, dup.project_id ? 'Da qui è già nata un\'opportunità in Alma Project' : 'Da qui è già nata un\'opportunità: la trovi nel Radar');
+          if (dup) throw new HttpError(409, dup.project_id ? 'Da qui è già nata un\'opportunità in Progetti' : 'Da qui è già nata un\'opportunità: la trovi nel Radar');
         }
         const { rows: [g] } = await q.query(
           `INSERT INTO crm_signals (source, external_id, kind, bu, title, summary, why, entity, subject_id, status, decided_by, decided_at, created_by)

@@ -64,7 +64,7 @@ async function panoramica(body, { go }) {
     h('span.imp-ico', ic(icon, 20)), h('h3.cv-t', name), h('p.cv-small.cv-muted.imp-p', text), pill(status, tone));
   const org = p.org;
   fill(body,
-    head('amministratori', '', 'Impostazioni', 'Valgono per tutto il software: Agorà, Project, CRM, Mezzi, Energy, IT e Alma. Le impostazioni proprie di un modulo sono sotto «Moduli».'),
+    head('amministratori', '', 'Impostazioni', 'Valgono per tutto Alma Space: Progetti, CRM, Mezzi, Energy, IT e l\'assistente Alma. Le impostazioni proprie di un modulo sono sotto «Moduli».'),
     h('div.imp-grid',
       tile('organigramma', 'network', 'Organigramma e ruoli', org?.source === 'boss' ? `Persone${org ? ` (${org.people})` : ''}, incarichi, livelli e aree da BOSS, ogni notte. I ruoli di Alma Space si legano all'organigramma.` : `Incarichi, livelli e aree come in BOSS; le persone${org ? ` (${org.people})` : ''} da Microsoft Entra. I ruoli di Alma Space si legano a qualifiche e reparti.`,
         org ? `Aggiornato ${ago(org.synced_at)}` : 'Mai letto da Microsoft', org ? 'gr' : 'am'),
@@ -79,7 +79,7 @@ async function panoramica(body, { go }) {
       tile('integrazioni', 'plug', 'Integrazioni', 'I servizi collegati ad Alma Space. Oggi Microsoft 365: accesso, OneDrive, Outlook, Teams.',
         p.microsoft ? 'Microsoft 365 collegato' : 'Microsoft 365 non configurato', p.microsoft ? 'gr' : 'am'),
       tile('moduli', 'grid', 'Moduli', 'Quali moduli sono accesi e le impostazioni proprie di Alma, CRM, Mezzi, Energy, HR Point e Notifiche.', '6 moduli'),
-      tile('manuali', 'book-open', 'Manuali d\'uso', 'Come si usa Alma CRM, passo per passo. Li vedono tutti, anche chi non è amministratore.', '17 manuali del CRM')));
+      tile('manuali', 'book-open', 'Manuali d\'uso', 'Come si usa il CRM, passo per passo. Li vedono tutti, anche chi non è amministratore.', '17 manuali del CRM')));
   void go;
 }
 
@@ -327,7 +327,7 @@ async function costi(body, { parts }) {
 // ── Privacy e visibilità ───────────────────────────────────────────────────────────────────────
 async function privacy(body) {
   await privacyBase(body);
-  await appendHrPrivacy(body).catch(() => {}); // Alma HR: chi vede RAL e mappatura (sola lettura qui)
+  await appendHrPrivacy(body).catch(() => {}); // HR: chi vede RAL e mappatura (sola lettura qui)
 }
 async function privacyBase(body) {
   const p = await get('/api/impostazioni/privacy');
@@ -540,29 +540,29 @@ async function moduli(body) {
         h('div.imp-pad', link('Tutto nel Registro accessi e azioni →', { href: '#/impostazioni/registro' }))),
       h('div.imp-modinfo',
         h('b', 'Interruttore e privacy lavorano insieme'),
-        h('span', 'L\'interruttore decide se un modulo esiste. Chi lo vede, quando è acceso, si decide in Privacy e visibilità: per esempio Alma CRM solo per la direzione e chi segue un\'ASA.'),
+        h('span', 'L\'interruttore decide se un modulo esiste. Chi lo vede, quando è acceso, si decide in Privacy e visibilità: per esempio il CRM solo per la direzione e chi segue un\'ASA.'),
         h('span', '«Solo amministratori» serve per preparare un modulo prima di darlo a tutti.'))),
     h('h2.imp-modh2', 'Impostazioni dei singoli moduli'),
     h('p.cv-small.cv-muted', { style: { margin: '-8px 0 0' } }, 'Quello che riguarda un solo modulo. Utenti, permessi, costi AI e collegamenti stanno nelle sezioni comuni.'),
     h('div.imp-grid',
       mod('#/alma/impostazioni', 'Alma, l\'assistente', ['Accesa o spenta', 'Proposte e azioni con conferma', 'Voce e modello', 'Risposte con utile e non utile, regole'], 'I tetti di spesa sono in Costi AI.'),
-      mod('#/crm/impostazioni', 'Alma CRM', ['Radar: segnali e pesi del punteggio', 'Profili BU, fonti, playbook', 'Regole, esiti, concorrenza', 'ASA e caricamento da Zoho'], 'Chi vede il CRM si decide anche in Privacy e visibilità.'),
+      mod('#/crm/impostazioni', 'CRM', ['Radar: segnali e pesi del punteggio', 'Profili BU, fonti, playbook', 'Regole, esiti, concorrenza', 'ASA e caricamento da Zoho'], 'Chi vede il CRM si decide anche in Privacy e visibilità.'),
       mod('#/mezzi/impostazioni', 'Mezzi', ['Categorie dei mezzi e icone', 'Gestori e chi approva le richieste'], 'Chi vede i Mezzi si decide in Privacy e visibilità.'),
-      mod('#/energy/parametri', 'Alma Energy', ['Parametri dei tier e del simulatore', 'Screening per provincia'], 'Chi vede Alma Energy si decide in Privacy e visibilità.'),
+      mod('#/energy/parametri', 'Energy', ['Parametri dei tier e del simulatore', 'Screening per provincia'], 'Chi vede Energy si decide in Privacy e visibilità.'),
       hrPoint,
       mod('#/notifiche/impostazioni', 'Notifiche', ['Le mie notifiche: campanella, telefono, email'], 'Le scelte sono di ogni persona.', 'or', 'per ognuno')));
 }
 
 // ── Moduli accesi e spenti (ALM2-171, canvas YJjPH8QWSaqAYCn6trxVvB, tavola A) ──────────────────────
 const MOD_INFO = {
-  planet: ['Ag', 'Home, feed, persone, OneDrive', 'Tutti'],
+  planet: ['AS', 'Home, feed, persone, OneDrive', 'Tutti'],
   project: ['Pr', 'Settimana, ticket, progetti, Gantt, mezzi', 'Tutti'],
   strategy: ['St', 'Hoshin Kanri e performance', 'Tutti'],
   it: ['IT', 'I miei strumenti, censimento, richieste', 'Tutti; censimento e richieste al team IT'],
-  energy: ['En', 'Opportunità, radar, simulatore', 'Chi ha Alma Energy in Privacy e visibilità'],
+  energy: ['En', 'Opportunità, radar, simulatore', 'Chi ha Energy in Privacy e visibilità'],
   crm: ['CR', 'Aziende, contatti, radar, gare', 'La direzione e chi segue un\'ASA'],
-  impianti: ['Im', 'BU Impianti sopra il CRM', 'Chi vede Alma CRM'],
-  procurement: ['Pc', 'Capitolato, fornitori, RDO', 'Chi ha il permesso Procurement'],
+  impianti: ['Im', 'BU Impianti sopra il CRM', 'Chi vede il CRM'],
+  procurement: ['Ac', 'Capitolato, fornitori, RDO', 'Chi ha il permesso Acquisti'],
   hqse: ['HQ', 'Qualifica fornitori e subappaltatori', 'Chi ha il permesso HQSE'],
   hr: ['HR', 'Salary grade, mansionario, il mio percorso', 'Tutti per il proprio percorso; RAL solo al Team HR'],
 };
@@ -581,7 +581,7 @@ function moduliTable(d, reload) {
     body: h('div.imp-form',
       h('ul.imp-modoff', ['Sparisce dal menu dei moduli, dal telefono e dalla ricerca, anche per gli amministratori.', 'Chi ha una sua pagina aperta vede «Questo modulo è spento».',
         'Avvisi e promemoria del modulo si fermano.', 'I dati restano: riaccendendolo si ritrova tutto.'].map(t => h('li', t))),
-      m.key === 'crm' ? h('div.imp-note', 'Con il CRM spento si spengono anche Alma Impianti e Alma Procurement, che stanno sopra il CRM.') : null,
+      m.key === 'crm' ? h('div.imp-note', 'Con il CRM spento si spengono anche Impianti e Acquisti, che stanno sopra il CRM.') : null,
       h('span.cv-small.cv-muted', 'Il cambio finisce nel Registro accessi e azioni.')),
     actions: [{ label: 'Annulla' }, { label: 'Spegni', primary: true, onClick: () => save(m, 'off') }],
   });
@@ -592,7 +592,7 @@ function moduliTable(d, reload) {
       on: { click: () => { if (m.own === s) return; if (s === 'off') askOff(m); else save(m, s); } },
     }, STATE_LABEL[s])));
     // Impianti e Procurement: scelti accesi, ma spenti (o ristretti) perché il CRM lo è
-    const why = m.needs && m.state !== m.own ? h('div.cv-small.cv-muted', { style: { marginTop: '6px' } }, `Ora ${STATE_LABEL[m.state].toLowerCase()} perché Alma CRM lo è`) : null;
+    const why = m.needs && m.state !== m.own ? h('div.cv-small.cv-muted', { style: { marginTop: '6px' } }, `Ora ${STATE_LABEL[m.state].toLowerCase()} perché il CRM lo è`) : null;
     return h('div', el, why);
   };
   return card({ title: 'Accesi e spenti', right: h('div.cv-row.imp-legend', pill(`${count('on')} accesi`, 'gr'), pill(`${count('adm')} solo amministratori`, 'am'), pill(`${count('off')} spenti`)) },
@@ -639,10 +639,10 @@ async function appendHrPrivacy(body) {
     ['Modifica mansionario, griglia e pannello', Y(), N(), N(), N()],
   ];
   body.append(h('section.cv-card', { style: { marginTop: '16px' } },
-    h('div.cv-ch', h('h3.cv-t', 'Alma HR'), h('span.cv-small.cv-muted', 'Regole fisse, controllate dal server a ogni richiesta')),
+    h('div.cv-ch', h('h3.cv-t', 'HR'), h('span.cv-small.cv-muted', 'Regole fisse, controllate dal server a ogni richiesta')),
     h('div.cv-tblwrap', h('table.cv-tbl', h('thead', h('tr', ['Cosa', 'Team HR', 'Responsabile (suo ramo)', 'Dipendente (sé)', 'Tutti'].map(x => h('th', x)))),
       h('tbody', rows.map(([l, ...c]) => h('tr', h('td', l), ...c))))),
     h('div', { style: { padding: '12px 16px' } },
       h('div.cv-small', h('b', `Chi ha il ruolo «Team HR» (${d.team.length}): `), d.team.length ? d.team.map(t => t.name || t.email).join(', ') : 'nessuno'),
-      h('p.cv-small.cv-muted', { style: { margin: '6px 0 0' } }, 'Il ruolo si dà e si toglie in Organigramma e ruoli › Ruoli. Ogni apertura di una RAL e ogni export finiscono nel registro di Alma HR. Gli amministratori senza il ruolo «Team HR» non vedono le RAL.'))));
+      h('p.cv-small.cv-muted', { style: { margin: '6px 0 0' } }, 'Il ruolo si dà e si toglie in Organigramma e ruoli › Ruoli. Ogni apertura di una RAL e ogni export finiscono nel registro di HR. Gli amministratori senza il ruolo «Team HR» non vedono le RAL.'))));
 }

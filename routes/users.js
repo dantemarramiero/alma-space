@@ -16,14 +16,14 @@ function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAc
       fleet_manager: fleet ? await fleet.isManager(req) : false,
       energy: energyAccess ? await energyAccess.canUse(req) : false,
       crm: crmAccess ? await crmAccess.canUse(req) : false,
-      procurement: (crmAccess ? await crmAccess.canUse(req) : false) && require('../lib/procurement').canSee(req.user.email), // Alma Procurement: per ora solo Dante (ALM2-81)
+      procurement: (crmAccess ? await crmAccess.canUse(req) : false) && require('../lib/procurement').canSee(req.user.email), // Acquisti: per ora solo Dante (ALM2-81)
       hqse: require('../lib/hqse').canSee(req.user.email), // HQSE (ALM2-98): per ora solo Dante
       hr: gov ? gov.roleOf(req.user.email).key === 'hr' : false,
       ruolo_hr: gov ? gov.roleOf(req.user.email).key : null, // direzione e cfo vedono revisione e avanzamento (Fase 5)
       qhse: gov ? gov.roleOf(req.user.email).key === 'qhse' : false,
       onboarding: Boolean((await db.query("SELECT 1 FROM hr_onboardings WHERE email = $1 AND stato = 'aperto' LIMIT 1", [req.user.email.toLowerCase()]).catch(() => ({ rows: [] }))).rows.length),
       onb_team: Boolean((await db.query("SELECT 1 FROM hr_onboardings WHERE (resp_email = $1 OR buddy_email = $1) AND stato = 'aperto' LIMIT 1", [req.user.email.toLowerCase()]).catch(() => ({ rows: [] }))).rows.length),
-      hr_on: require('../lib/moduli').visible('hr', isAdmin(req)), // Alma HR acceso da Impostazioni › Moduli (prima HR_ATTIVO)
+      hr_on: require('../lib/moduli').visible('hr', isAdmin(req)), // HR acceso da Impostazioni › Moduli (prima HR_ATTIVO)
       moduli: require('../lib/moduli').states(), // ALM2-171: { chiave: 'on' | 'adm' | 'off' }
       operai: await require('../lib/operai').isOperaio(db, gov, req.user.email).catch(() => false), // ALM2-160: Agorà operai sul telefono
       consenso: await require('./foto-anno').haConsenso(db, req.user.id), // ALM2-202: termini e privacy accettati al primo accesso

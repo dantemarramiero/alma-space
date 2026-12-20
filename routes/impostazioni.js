@@ -28,11 +28,11 @@ function featureOf(model) {
 const FEATURES = { scritto: 'Alma per scritto', voce: 'Alma a voce', trascrizioni: 'Trascrizioni', crm: 'Ricerche AI del CRM' };
 
 // Registro: modulo e frase leggibile da «METODO /api/percorso»
-const MODULES = { tickets: 'Alma Project', projects: 'Alma Project', areas: 'Alma Project', notes: 'Alma Project', calendar: 'Alma Project', feed: 'Alma Agorà', posts: 'Alma Agorà', stories: 'Alma Agorà',
-  media: 'Alma Agorà', drive: 'Documenti', crm: 'Alma CRM', mezzi: 'Mezzi', energy: 'Alma Energy', alma: 'Alma', strategy: 'Alma Strategy', performance: 'Alma Strategy',
-  software: 'Alma IT', it: 'Alma IT', rda: 'Alma Project', impostazioni: 'Impostazioni', org: 'Persone', users: 'Persone', me: 'Profilo', alerts: 'Notifiche', notifications: 'Notifiche', ideas: 'Alma Agorà' };
-const NOUNS = { tickets: 'un ticket', projects: 'un progetto', notes: 'una nota', posts: 'un post', crm: 'il CRM', mezzi: 'i mezzi', energy: 'Alma Energy', drive: 'un documento',
-  alma: 'Alma', impostazioni: 'le impostazioni', calendar: 'il calendario', rda: 'una richiesta di supporto', strategy: 'Alma Strategy', ideas: 'un\'idea', org: 'l\'organigramma', me: 'il suo profilo' };
+const MODULES = { tickets: 'Progetti', projects: 'Progetti', areas: 'Progetti', notes: 'Progetti', calendar: 'Progetti', feed: 'Alma Space', posts: 'Alma Space', stories: 'Alma Space',
+  media: 'Alma Space', drive: 'Documenti', crm: 'CRM', mezzi: 'Mezzi', energy: 'Energy', alma: 'Alma', strategy: 'Strategia', performance: 'Strategia',
+  software: 'IT', it: 'IT', rda: 'Progetti', impostazioni: 'Impostazioni', org: 'Persone', users: 'Persone', me: 'Profilo', alerts: 'Notifiche', notifications: 'Notifiche', ideas: 'Alma Space' };
+const NOUNS = { tickets: 'un ticket', projects: 'un progetto', notes: 'una nota', posts: 'un post', crm: 'il CRM', mezzi: 'i mezzi', energy: 'Energy', drive: 'un documento',
+  alma: 'Alma', impostazioni: 'le impostazioni', calendar: 'il calendario', rda: 'una richiesta di supporto', strategy: 'Strategia', ideas: 'un\'idea', org: 'l\'organigramma', me: 'il suo profilo' };
 function describe(row) {
   const d = row.detail || {};
   const access = { login: 'Accesso', login_refused: 'Accesso rifiutato', logout: 'Uscita', logout_all: 'Uscita da tutti i dispositivi', session_revoked: 'Sessione chiusa da Microsoft' };

@@ -4,7 +4,7 @@
 // Porta un amico, «Il nostro anno in breve». Niente Alma AI, biglietto da visita, CRM, compiti.
 // Chi la vede: store.me.operai (organigramma + correzione degli amministratori); gli amministratori la provano
 // con #/benvenuto?vista=operai (e tornano con ?vista=ufficio).
-import { h, fill, avatar, loading, toast, toISODate, timeAgo } from './ui.js';
+import { h, fill, avatar, loading, toast, toISODate, timeAgo, arrivaPresto } from './ui.js';
 import { get, post } from './api.js';
 import { store, firstName } from './store.js';
 import { icon } from './icons.js';
@@ -31,7 +31,7 @@ export function vistaOperai(params) {
   return Boolean(store.me?.operai);
 }
 
-const back = (href = '#/benvenuto', label = 'Agorà') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
+const back = (href = '#/benvenuto', label = 'Alma Space') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
 const head = (eyebrow, ...title) => h('div.op-title', h('span.op-eyebrow', eyebrow), h('h1.a3-hello', ...title));
 const isNew = iso => iso && Date.now() - new Date(iso).getTime() < 7 * 86400000;
 
@@ -43,7 +43,7 @@ export function openRacconta() {
     h('div.a3-sheet-head', h('h2', 'Racconta il cantiere'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
     big('Foto dal cantiere', 'Va nella storia e nel diario del cantiere', 'camera', 'dark', () => { location.hash = '#/cantieri/foto'; }),
     big('Storia di 24 ore', 'La vedono i colleghi per un giorno', 'plus', 'or', () => addStory(() => rerender())),
-    big('Post in bacheca', 'Foto e due parole, resta in Agorà', 'image', 'bl', async () => {
+    big('Post in bacheca', 'Foto e due parole, resta in Alma Space', 'image', 'bl', async () => {
       const { openComposer } = await import('./feed.js');
       openComposer({ photos: true, onCreated: () => { toast('Pubblicato in bacheca'); rerender(); } });
     }),
@@ -92,14 +92,14 @@ export async function operaiHome(view) {
     h('span.op-tile-t', h('strong', 'Apri BOSS'), h('small', 'Rapportino, ore e presenze')),
     ic('external', 22));
 
-  const tile = (href, cls, ico, title, sub, badge) => h('a.op-card.op-tile', { href },
+  const tile = (href, cls, ico, title, sub, badge) => h('a.op-card.op-tile', { href, on: href === '#/mercatino' ? { click: arrivaPresto } : {} },
     h('span.op-ico', { class: cls }, ic(ico, 22)),
     h('span.op-tile-t', h('strong', title), h('small', sub)),
     badge ? h('span.op-tag.op-tile-badge', { class: cls }, badge) : null);
   const grid = h('div.op-grid',
     tile('#/hr-point', 'bl', 'calendar', 'HR Point', 'Prendi un appuntamento'),
     tile('#/cantieri', 'gy', 'hard-hat', 'Cantieri', 'Foto e diario'), // ALM2-209: le Idee passano nella barra in basso
-    tile('#/bacheca?f=mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
+    tile('#/mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
   // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine, anche nella vista operai
@@ -220,7 +220,7 @@ export async function portaAmicoPage(view) {
           h('strong', 'Grazie!'),
           h('span', r.emailed ? `L'ufficio personale ha ricevuto i dati di ${nome.value.trim()}. Se entra in Almacis te lo diciamo.`
             : `Abbiamo salvato i dati di ${nome.value.trim()}, ma l'email all'ufficio personale non è partita: diglielo tu a voce.`)),
-        h('a.op-btn', { href: '#/benvenuto' }, 'Torna in Agorà')));
+        h('a.op-btn', { href: '#/benvenuto' }, 'Torna in Alma Space')));
     } catch (err) {
       toast(err.message || 'Non sono riuscito a inviare', 'err');
       st.busy = false; send.disabled = false; send.textContent = "Invia all'HR";
@@ -258,7 +258,7 @@ export function drawBarOperai() {
   } } }, h('span.m-tab-ico', icon(ico, { size: 23 })), h('span', label));
   bar.style.setProperty('--n', '5');
   bar.replaceChildren(
-    tab('#/benvenuto', 'agora', 'users', 'Agorà'),
+    tab('#/benvenuto', 'agora', 'users', 'Alma Space'),
     tab('#/idee', 'idee', 'lightbulb', 'Idee'), // ALM2-209: Laboratorio delle idee al posto di Cantieri
     h('a.m-tab.m-plus2', { href: '#/racconta', 'aria-label': 'Racconta il cantiere' }, h('span', icon('plus', { size: 26 }))),
     tab('#/bacheca', 'bacheca', 'layout-dashboard', 'Bacheca'),

@@ -249,8 +249,8 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api/org', (req, _res, next) => next(req.privacy.persone === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'L\'organigramma non è tra le cose che puoi vedere') : undefined));
   app.use('/api/mezzi', (req, _res, next) => next(req.privacy.mezzi === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'I mezzi non sono tra le cose che puoi vedere') : undefined));
   app.use(['/api/alma/chat', '/api/alma/biglietti/leggi'], express.json({ limit: '12mb' })); // Alma: foto dei biglietti da visita (al massimo 5, già rimpicciolite)
-  app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // Alma HR: CV caricati dal team HR
-  app.use(['/api/hr/formazione/attestati', '/api/hr/documenti'], express.json({ limit: '12mb' })); // Alma HR: attestati e documenti in PDF
+  app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // HR: CV caricati dal team HR
+  app.use(['/api/hr/formazione/attestati', '/api/hr/documenti'], express.json({ limit: '12mb' })); // HR: attestati e documenti in PDF
   app.use('/api/hqse/import', express.json({ limit: '40mb' })); // HQSE (ALM2-105): CSV dell'export di Vittoria e file fino a 25 MB
   app.use('/api/hqse/fornitori/:id/documenti', express.json({ limit: '12mb' })); // HQSE «Carica»: un documento fino a 8 MB in base64
   app.use('/api/agora/porta-amico', express.json({ limit: '12mb' })); // ALM2-160: CV fino a 8 MB in base64
@@ -264,14 +264,14 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   deps.access = createAccess({ db, isAdmin }); // chi vede quali progetti e ticket
   deps.softwareAccess = createSoftwareAccess({ db, isAdmin }); // censimento software: amministratori e team IT
   deps.digest = createDigest({ db, auth, baseUrl: config.baseUrl, notifier: deps.notifier, live }); // riepilogo del mattino e solleciti
-  deps.energyAccess = createEnergyAccess({ db, isAdmin }); // Alma Energy: solo i membri della BU Energy
+  deps.energyAccess = createEnergyAccess({ db, isAdmin }); // Energy: solo i membri della BU Energy
   deps.crmAccess = createCrmAccess({ db, isAdmin }); // CRM: la direzione vede tutto, gli altri le anagrafiche della loro ASA
-  deps.energyReminders = createEnergyReminders({ db, notifier: deps.notifier }); // Alma Energy: promemoria delle scadenze
+  deps.energyReminders = createEnergyReminders({ db, notifier: deps.notifier }); // Energy: promemoria delle scadenze
   // Alma Energy: screening dei tetti per provincia in background (nei test OpenStreetMap e PVGIS sono finti)
   deps.energyScreening = createScreeningRunner({ db, ...(energyFetch ? { fetchImpl: energyFetch, retryDelayMs: 0 } : {}) });
   // app sul telefono e i tre avvisi (nuovo post, ticket assegnato, A3) con campanella, telefono ed email
   deps.push = createPush({ db, auth, sender: pushSender || null });
-  deps.energyAssign = createEnergyAssign({ db, notifier: deps.notifier, push: deps.push }); // Alma Energy: chi segue le opportunità (ALM2-78)
+  deps.energyAssign = createEnergyAssign({ db, notifier: deps.notifier, push: deps.push }); // Energy: chi segue le opportunità (ALM2-78)
   // CRM: incontri di Outlook collegati da soli e avviso «incontro senza note» (nei test il calendario è finto)
   deps.crmSync = createCrmSync({ db, auth, notifier: deps.notifier, push: deps.push, fetchEvents: crmFetchEvents });
   deps.alerts = createAlerts({ db, auth, notifier: deps.notifier, push: deps.push, ticketMail: createTicketMail({ db, auth, baseUrl: config.baseUrl }), baseUrl: config.baseUrl });
@@ -301,8 +301,8 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerSearch(app, deps);
   registerSoftware(app, deps);
   registerIt(app, deps);
-  registerItKb(app, deps); // Alma IT del team IT (ALM2-131): base di conoscenza, mappa, registro AI, scadenze, dispositivi
-  registerManuali(app); // manuali d'uso di Alma CRM (ALM2-72), per tutti
+  registerItKb(app, deps); // IT del team IT (ALM2-131): base di conoscenza, mappa, registro AI, scadenze, dispositivi
+  registerManuali(app); // manuali d'uso del CRM (ALM2-72), per tutti
   registerFeedback(app, deps); // feedback su Alma Space (ALM2-56): problema tecnico o suggerimento, su Linear, con l'esito che torna
   registerFleet(app, deps);
   registerEnergy(app, deps);
@@ -315,10 +315,10 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.locals.baseUrl = config.baseUrl;
   app.locals.radarCanSeeCrm = async u => !u.suspended_at && (!deps.crmAccess || deps.crmAccess.canUse({ user: { id: u.id, email: u.email }, privacy: gov ? gov.levelsFor(u.email) : {}, method: 'GET' }));
   registerCrmScrivo(app, { ...deps, mailFake: !auth.msConfigured && (config.devLogin || process.env.NODE_TEST_CONTEXT) ? createMailFake() : null }); // CRM: «Persone con cui mi scrivo» dalla propria posta
-  registerImpianti(app, { ...deps, mailFake: !auth.msConfigured && (config.devLogin || process.env.NODE_TEST_CONTEXT) ? createImpiantiMailFake() : null }); // Alma Impianti (ALM2-73): Da fare, Fondi, Progettisti
+  registerImpianti(app, { ...deps, mailFake: !auth.msConfigured && (config.devLogin || process.env.NODE_TEST_CONTEXT) ? createImpiantiMailFake() : null }); // Impianti (ALM2-73): Da fare, Fondi, Progettisti
   const procurementFake = !auth.msConfigured && (config.devLogin || process.env.NODE_TEST_CONTEXT) ? createProcurementFake({ autoReplyMs: process.env.NODE_TEST_CONTEXT ? 0 : 20000 }) : null;
   app.locals.procurementFake = procurementFake; // nei test: arrive() per le risposte dei fornitori
-  registerProcurement(app, { ...deps, mailFake: procurementFake }); // Alma Procurement (ALM2-81): capitolato, fornitori, Chiedi ad Alma, quotazioni
+  registerProcurement(app, { ...deps, mailFake: procurementFake }); // Acquisti (ALM2-81): capitolato, fornitori, Chiedi ad Alma, quotazioni
   const hqsePortale = registerHqsePortale(app, deps); // HQSE fase 2 (ALM2-101): widget sul sito e portale del fornitore (/fornitori)
   registerHqse(app, { ...deps, hqsePortale }); // HQSE (ALM2-98): qualifica di fornitori e subappaltatori al posto di Vittoria
   registerHqseVerifica(app, { ...deps, hqsePortale }); // HQSE fase 3 (ALM2-103): verifica dei documenti con l'AI, scrivania HQSE
@@ -338,33 +338,33 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   const calFake = fakeMail ? (calendarioFake || createCalendarioFake()) : null;
   registerCrmCalendario(app, { ...deps, config, mailFake: fakeMail, calFake }); // CRM: Calendario (ALM2-65)
   registerCrmAgenda(app, { ...deps, mailFake: fakeMail, calFake }); // CRM: «Dalla tua agenda» nella Dashboard (ALM2-164)
-  registerHrPoint(app, { ...deps, calFake }); // Alma Agorà: HR Point, appuntamenti con l'HR dagli orari liberi in Outlook (ALM2-128)
+  registerHrPoint(app, { ...deps, calFake }); // Alma Space: HR Point, appuntamenti con l'HR dagli orari liberi in Outlook (ALM2-128)
   registerCrmFiere(app, { ...deps, config, calFake }); // CRM: Fiere con partecipanti, evento in Outlook e contatti segnati da soli (ALM2-109)
   registerCrmProgetti(app, { ...deps, posta }); // CRM: «Porta avanti» → progetto di Alma Space, «I miei progetti», rendiconto
   registerCrmDashboard(app, deps); // CRM: Dashboard commerciale del responsabile (ALM2-159), dopo obiettivi e progetti
   registerCrmCollegamenti(app, deps); // CRM: aziende e persone collegate a gare, opportunità e progetti, con il ruolo
   registerCrmPunti(app, deps); // CRM: punti di contatto trovati da soli (Collega · Chiedi un'introduzione · Non c'entra)
-  registerStrategy(app, deps); // Alma Strategy: Hoshin Kanri (vista d'insieme, Gestione, A3)
-  registerPerformance(app, deps); // Alma Strategy: performance management (scheda, obiettivi, team, mansionario)
-  registerIdeas(app, deps); // Alma Agorà: Laboratorio delle idee e pagina di benvenuto
-  registerEventi(app, deps); // Alma Agorà: Eventi interni con adesioni, promemoria e foto (ALM2-102)
-  registerAgoraSolidale(app, deps); // Alma Agorà: iniziative solidali e Cantiere solidale (ALM2-127)
+  registerStrategy(app, deps); // Strategia: Hoshin Kanri (vista d'insieme, Gestione, A3)
+  registerPerformance(app, deps); // Strategia: performance management (scheda, obiettivi, team, mansionario)
+  registerIdeas(app, deps); // Alma Space: Laboratorio delle idee e pagina di benvenuto
+  registerEventi(app, deps); // Alma Space: Eventi interni con adesioni, promemoria e foto (ALM2-102)
+  registerAgoraSolidale(app, deps); // Alma Space: iniziative solidali e Cantiere solidale (ALM2-127)
   deps.eventReminders = createEventReminders(deps);
   registerAgoraOperai(app, deps); // ALM2-160: bacheca operai (chi la vede, «Porta un amico» all'HR per email)
-  registerAgora(app, deps); // Alma Agorà v2 (ALM2-123): bacheca divisa, forum, documenti aziendali, Vision · Mission · Valori
-  registerWelcome(app, deps); // Alma Agorà: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)
+  registerAgora(app, deps); // Alma Space v2 (ALM2-123): bacheca divisa, forum, documenti aziendali, Vision · Mission · Valori
+  registerWelcome(app, deps); // Alma Space: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)
   registerAlerts(app, deps); // preferenze delle notifiche e telefoni iscritti
   // Alma, l'assistente (nei test il Claude è finto: assistantClient); la modalità finta solo con DEV_LOGIN
   const alma = registerAssistente(app, { ...deps, assistantClient, assistantRouter, almaMailer, almaMailReader, almaTranscriber, almaSpeaker, almaRealtime, openaiKey: config.openaiKey, almaFake: config.devLogin && config.almaFake });
   // Alma HR spento (prima con HR_ATTIVO, dal 13/12 da Impostazioni › Moduli): niente pagina pubblica «Lavora con noi»
   app.use(['/lavora-con-noi', '/lavora-con-noi.js'], moduli.guard(gov.isAdmin));
-  registerHr(app, deps); // Alma HR: persone da BOSS, ruoli sugli incarichi, mansionario, salary grade (RAL solo al team HR)
-  registerHrOrg(app, deps); // Alma HR fase 2: organigramma in sola lettura (dati da BOSS), costo, scenari, cambi da BOSS, Strategy
-  registerHrRec(app, deps); // Alma HR fase 3: richieste di personale, annunci, «Lavora con noi», candidati, offerte, pre-boarding
-  registerHrOnb(app, deps); // Alma HR fase 4: inserimento, formazione obbligatoria, incontri 30/60/90, fine prova, modelli
+  registerHr(app, deps); // HR: persone da BOSS, ruoli sugli incarichi, mansionario, salary grade (RAL solo al team HR)
+  registerHrOrg(app, deps); // HR fase 2: organigramma in sola lettura (dati da BOSS), costo, scenari, cambi da BOSS, Strategy
+  registerHrRec(app, deps); // HR fase 3: richieste di personale, annunci, «Lavora con noi», candidati, offerte, pre-boarding
+  registerHrOnb(app, deps); // HR fase 4: inserimento, formazione obbligatoria, incontri 30/60/90, fine prova, modelli
   registerFotoAnno(app, deps); // ALM2-202: concorso «Foto dell'anno» e consenso a termini e privacy al primo accesso
-  registerClima(app, deps); // ALM2-201: «Come stai oggi?» nella Home (tutti) e Alma HR › Clima (solo team HR), anonimo
-  registerHrPerf(app, deps); // Alma HR fase 5: valutazione annuale 1–10, check di luglio, calibrazione, revisione retributiva, lettere
+  registerClima(app, deps); // ALM2-201: «Come stai oggi?» nella Home (tutti) e HR › Clima (solo team HR), anonimo
+  registerHrPerf(app, deps); // HR fase 5: valutazione annuale 1–10, check di luglio, calibrazione, revisione retributiva, lettere
   registerOrganigramma(app, deps); // organigramma a incarichi, come BOSS (Impostazioni → Organigramma e ruoli)
   registerImpostazioni(app, deps); // Impostazioni uniche: organigramma e ruoli, utenti, costi AI, privacy, registro, integrazioni
   registerAudit(app, deps);
@@ -388,10 +388,10 @@ if (require.main === module) {
     const { app, db, auth, audit, gov, live, digest, fleet, energyReminders, eventReminders, energyScreening, crmSync } = await createApp(config);
     crmSync.start(); // ogni 15 minuti i calendari (incontri con i contatti del CRM), ogni 5 gli incontri finiti senza note
     digest.start();
-    eventReminders.start(); // ogni 15 minuti, di giorno: promemoria degli eventi di Alma Agorà (ALM2-102)
-    energyReminders.start(); // ogni 5 minuti, di giorno: scadenze delle opportunità di Alma Energy
+    eventReminders.start(); // ogni 15 minuti, di giorno: promemoria degli eventi di Alma Space (ALM2-102)
+    energyReminders.start(); // ogni 5 minuti, di giorno: scadenze delle opportunità di Energy
     energyScreening.start().catch(err => console.warn('[energy] screening non ripartito', err.message)); // giri in coda dopo un riavvio
-    app.locals.itScadenze?.start(); // Alma IT (ALM2-131): avvisi delle scadenze a 60 e 30 giorni al team IT, ogni ora di giorno
+    app.locals.itScadenze?.start(); // IT (ALM2-131): avvisi delle scadenze a 60 e 30 giorni al team IT, ogni ora di giorno
     app.locals.hqseScheduler?.start(); // HQSE (ALM2-104): giro delle scadenze una volta al giorno, feriali dalle 7
     fleet.start(); // ogni 5 minuti: promemoria di riconsegna (a chi ha il mezzo e ai gestori) e delle scadenze dei mezzi // ogni 5 minuti: solleciti nell'app e riepiloghi del mattino (ora italiana, giorni lavorativi)
     setInterval(() => auth.purgeSessions().catch(() => {}), 6 * 3600 * 1000).unref();

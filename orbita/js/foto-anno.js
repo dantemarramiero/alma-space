@@ -2,7 +2,7 @@
 // informativa privacy, vista operaio per gli amministratori (canvas HcDs5yDWRUeQrefcZZ3tUQ, tavole 1–17, approvato da Dante il 18/12/2026).
 // Le cifre del premio non sono in evidenza per chi partecipa: stanno solo dentro «Come funziona» (tasto «i»);
 // le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per caricarle su Edenred.
-import { h, fill, avatar, loading, toast, modal, isMobile } from './ui.js';
+import { h, fill, avatar, loading, toast, modal, isMobile, arrivaPresto } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store, userById, firstName } from './store.js';
 import { icon } from './icons.js';
@@ -14,7 +14,7 @@ const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
 const DANTE = 'dante.marramiero@almacis.it';
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
-const back = (href = '#/benvenuto', label = 'Agorà') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
+const back = (href = '#/benvenuto', label = 'Alma Space') => h('a.a3-back', { href }, ic('chevron-left', 22), label);
 const head = (eyebrow, ...title) => h('div.op-title', h('span.op-eyebrow', eyebrow), h('h1.a3-hello', ...title));
 const nomeBreve = id => { const u = userById(id); if (!u) return 'Un collega'; const p = String(u.name || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || u.email; };
 const autoriTxt = ids => { const n = ids.map(nomeBreve); return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}` : n[0] || ''; };
@@ -336,7 +336,8 @@ function pubblicataPage(view, p, cantieri, d) {
 // ALM2-208: «Foto dell'anno» = solo le foto in gara (tavola 20)
 const FILTRI = [['', 'Tutto'], ['gara', "Foto dell'anno", 'trophy'], ['comunicazioni', "Dall'azienda"], ['cantieri', 'Dai cantieri'], ['forum', 'Domande'], ['mercatino', 'Mercatino']];
 export async function bachecaOperai(view, params) {
-  const filtro = FILTRI.some(([k]) => k === params?.get('f')) ? params.get('f') : '';
+  if (params?.get('f') === 'mercatino') arrivaPresto(); // Mercatino non ancora pronto
+  const filtro = FILTRI.some(([k]) => k !== 'mercatino' && k === params?.get('f')) ? params.get('f') : '';
   const { postCard, openComposer } = await import('./feed.js');
   const done = () => { toast('Pubblicato in bacheca'); rerender(); };
   const scrivi = (opts = {}) => openComposer({ ...opts, onCreated: done });
@@ -375,9 +376,9 @@ export async function bachecaOperai(view, params) {
       h('div.fa-tiles',
         tile('camera', 'Foto', 'or', () => { location.hash = '#/racconta'; }),
         tile('message', 'Domanda', 'bl', () => scrivi({ kind: 'forum' })),
-        tile('gift', 'Vendo o regalo', 'gr', () => scrivi({ kind: 'mercatino' }))),
+        tile('gift', 'Vendo o regalo', 'gr', arrivaPresto)),
       h('p.op-note', 'Esce subito: la vedono tutti i colleghi, operai e ufficio.')),
-    h('div.op-chips.fa-filters', FILTRI.map(([k, l, ico]) => h('a.op-chip', { href: k ? `#/bacheca?f=${k}` : '#/bacheca', class: k === filtro ? 'on' : '', 'aria-current': k === filtro ? 'true' : null }, ico ? ic(ico, 16) : null, l))),
+    h('div.op-chips.fa-filters', FILTRI.map(([k, l, ico]) => h('a.op-chip', { href: k ? `#/bacheca?f=${k}` : '#/bacheca', class: k === filtro ? 'on' : '', 'aria-current': k === filtro ? 'true' : null, on: k === 'mercatino' ? { click: arrivaPresto } : {} }, ico ? ic(ico, 16) : null, l))),
     list, more));
   await load().catch(err => fill(list, h('p.op-note', err.message)));
 }
@@ -417,7 +418,7 @@ function ufficioPage(view, d) {
   const aperti = d.fase === 'presto' ? `Si parte il 1° gennaio ${anno} · tra ${d.giorni} giorni` : d.fase === 'aperto' ? `Cuori aperti · chiudono tra ${d.giorni} giorni` : 'Cuori chiusi · classifica finale';
   fill(view, h('div.page.fa-office',
     h('div.fa-office-head',
-      h('div', h('span.eyebrow', 'ALMA AGORÀ · CONCORSO'), h('h1', 'La foto ', h('strong', `dell'anno ${anno}`)),
+      h('div', h('span.eyebrow', 'ALMA SPACE · CONCORSO'), h('h1', 'La foto ', h('strong', `dell'anno ${anno}`)),
         h('p.muted', `${d.premio} € alla foto di cantiere con più cuori. Medaglia alla foto più votata di ogni cantiere chiuso.`)),
       h('div.fa-office-btns',
         h('button.btn', { type: 'button', on: { click: () => openInfo(d) } }, ic('book-open', 16), 'Regolamento'),

@@ -14,7 +14,7 @@ const eur = n => (n == null ? '—' : `${Math.round(n).toLocaleString('it-IT')} 
 const k1 = n => Number(n).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 const days = iso => (iso ? Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 86400000)) : null);
 const itDate = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
-const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'Alma HR · recruitment'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
+const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'HR · recruitment'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
 const howTo = (...t) => h('div.hr-howto', h('b', 'Come si legge'), ' · ', ...t);
 const field = (label, input) => h('label.field', h('span', label), input);
 const bandTxt = b => (b ? `${k1(b.min)} – ${k1(b.max)} k€ · riferimento ${k1(b.mid)} k€` : 'senza fascia: manca il ruolo');
@@ -435,7 +435,7 @@ export async function candidatoView(c, id) {
     sc.voci.slice(0, 2).map(comp => h('div', h('b.small', comp), h('ul.small', domande(comp).map(q => h('li', q)))))) : null;
 
   fill(c, h('a.hr-back', { href: `#/hr/richieste/${a.req_id}` }, `‹ ${a.posizione}`),
-    h('div.page-head', h('div.hr-row', h('div.hr-avatar', initials.toUpperCase()), h('div', h('div.hr-eyebrow', 'Alma HR · candidato'), h('h1', `${p.nome} ${p.cognome || ''}`),
+    h('div.page-head', h('div.hr-row', h('div.hr-avatar', initials.toUpperCase()), h('div', h('div.hr-eyebrow', 'HR · candidato'), h('h1', `${p.nome} ${p.cognome || ''}`),
       h('div.sub', `candidato a ${d.ruolo?.title || a.posizione} · ${a.fonte === 'hr' ? a.fonte_label : `da ${a.fonte_label || a.fonte}`} il ${itDate(a.created_at)}`))),
     hr ? h('div.hr-row', h('span.hr-chip', (d.stages.find(s => s[0] === a.stage) || [, a.stage])[1]), h('button.btn', { type: 'button', on: { click: colloquio } }, 'Fissa un colloquio'),
       a.stage !== 'scartata' && a.stage !== 'accettata' ? h('button.btn', { type: 'button', on: { click: scarta } }, 'Scarta con motivo') : null) : null),

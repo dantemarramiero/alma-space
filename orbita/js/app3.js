@@ -3,7 +3,7 @@
 // nota, dare un compito, mostrare il proprio biglietto e scansionare quello degli altri. Barra in basso:
 // Agorà · CRM · + · Compiti · Avvisi. Tutto il resto (Esplora, Io) si apre dalla foto in alto.
 // Usa solo API che esistono già (contatti, aziende, note e passi del CRM, ticket, biglietto, Alma per leggere i biglietti).
-import { h, fill, avatar, loading, toast, toISODate, addDays, debounce, timeAgo } from './ui.js';
+import { h, fill, avatar, loading, toast, toISODate, addDays, debounce, timeAgo, arrivaPresto } from './ui.js';
 import { get, post, patch } from './api.js';
 import { store, userById, firstName, activeProjects } from './store.js';
 import { icon } from './icons.js';
@@ -93,23 +93,25 @@ export function voiceButton({ onText, label = 'Tocca e parla', big = false }) {
 // ALM2-123: comunicazioni aziendali, forum e mercatino dalla vecchia intranet
 const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Cantieri'], ['mercatino', 'Mercatino'], ['grazie', 'Grazie']];
 export function agoraView(view, params) {
-  const filter = AGORA_FILTERS.some(([k]) => k && k === params.get('filtro')) ? params.get('filtro') : '';
+  // Mercatino non ancora pronto: chi ci arriva da un link vede «Arriva presto!» e resta su «Per te»
+  if (params.get('filtro') === 'mercatino') { arrivaPresto(); history.replaceState(null, '', '#/benvenuto'); }
+  const filter = AGORA_FILTERS.some(([k]) => k && k !== 'mercatino' && k === params.get('filtro')) ? params.get('filtro') : '';
   // ALM2-158: su «Per te» gli ultimi 3 post e i link rapidi in riquadri; «Vedi tutta la Bacheca» (?tutto=1) scorre tutto
   const cleanup = homeView(view, filter ? new URLSearchParams({ filtro: filter })
     : new URLSearchParams(params.get('tutto') === '1' ? {} : { compatto: '1' }));
   view.querySelector('.bacheca')?.classList.add('a3-agora');
   view.querySelector('.m-today')?.remove();
-  view.querySelector('.composer-v2')?.remove(); // per scrivere c'è il + («Post in Agorà»)
+  view.querySelector('.composer-v2')?.remove(); // per scrivere c'è il + («Post in Alma Space»)
   const date = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
   const head = h('header.a3-head',
-    h('div.a3-head-t', h('span.a3-eyebrow', `ALMA AGORÀ · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)), '!')),
+    h('div.a3-head-t', h('span.a3-eyebrow', `ALMA SPACE · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)), '!')),
     h('div.a3-head-r', store.me.posta_voce ? roundLink('#/posta-voce', 'Posta in macchina', 'car') : null, roundLink('#/biglietto', 'Il mio biglietto da visita', 'qr-code'), meBtn()));
   const today = h('section.a3-day',
     h('span.a3-day-k', 'LA TUA GIORNATA'),
     h('div.a3-day-next', h('span.a3-day-t', '…'), h('span.a3-day-go')),
     h('div.a3-day-chips', h('a.a3-day-chip.red', { href: '#/compiti', hidden: true }), h('a.a3-day-chip', { href: '#/compiti' }, '…')));
   const pills = h('nav.a3-pills.a3-sticky', { 'aria-label': 'Filtro' },
-    AGORA_FILTERS.map(([k, l]) => h('a.a3-pill', { href: k ? `#/benvenuto?filtro=${k}` : '#/benvenuto', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l)),
+    AGORA_FILTERS.map(([k, l]) => h('a.a3-pill', { href: k ? `#/benvenuto?filtro=${k}` : '#/benvenuto', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null, on: k === 'mercatino' ? { click: arrivaPresto } : {} }, l)),
     h('a.a3-pill', { href: '#/persone' }, 'Persone'),
     h('a.a3-pill', { href: '#/eventi' }, 'Eventi')); // ALM2-102
   const top = h('div.a3-piazza');
@@ -210,7 +212,7 @@ export function agoraView(view, params) {
   return cleanup;
 }
 
-// evento in Agorà (ALM2-102, tavola F4): il più vicino a cui si può ancora rispondere, prima quelli senza risposta;
+// evento in Alma Space (ALM2-102, tavola F4): il più vicino a cui si può ancora rispondere, prima quelli senza risposta;
 // «Vengo / Non vengo» a un tocco. Il giorno dell'evento (o dopo, se ci sono foto) invita a caricare le foto.
 async function eventCard(evs) {
   if (!Array.isArray(evs?.upcoming)) return null;
@@ -266,7 +268,7 @@ export function openPlus() {
       big('Compito', 'A te o a un collega', 'square-check', 'white gr', () => taskSheet())),
     h('div.a3-grid2',
       small('Il mio biglietto', 'qr-code', 'or', () => { location.hash = '#/biglietto'; }),
-      small('Post in Agorà', 'camera', 'bl', async () => { const { openComposer } = await import('./feed.js'); openComposer({ onCreated: () => { location.hash = '#/benvenuto'; rerender(); } }); })),
+      small('Post in Alma Space', 'camera', 'bl', async () => { const { openComposer } = await import('./feed.js'); openComposer({ onCreated: () => { location.hash = '#/benvenuto'; rerender(); } }); })),
     h('button.a3-more', { type: 'button', on: { click: () => { close(); openPlusAltro(); } } }, 'Ticket, richiesta di supporto, mezzo, segnalazione IT ›')), { label: 'Crea' });
 }
 

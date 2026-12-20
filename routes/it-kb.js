@@ -18,7 +18,7 @@ function registerItKb(app, { db, notifier, softwareAccess, isAdmin, ateraFetch =
   app.locals.itDeps = { softwareAccess }; // per i test degli strumenti di Alma
   app.locals.itScadenze = createItScadenze({ db, notifier }); // avviato da server.js fuori dai test
   const team = async (req, res, next) => {
-    try { if (!(await softwareAccess.canUse(req))) throw new HttpError(403, 'Questa parte di Alma IT è del team IT'); next(); } catch (e) { next(e); }
+    try { if (!(await softwareAccess.canUse(req))) throw new HttpError(403, 'Questa parte di IT è del team IT'); next(); } catch (e) { next(e); }
   };
   const fail = e => { if (e.status) throw new HttpError(e.status, e.message); throw e; };
   const tellIt = async (actorId, body, link) => notifier?.notify({ userIds: (await itUserIds(db)).filter(id => id !== actorId), actorId, kind: 'it', body, link }).catch(() => {});

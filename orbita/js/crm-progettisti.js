@@ -434,7 +434,7 @@ export async function progettistiAnagrafica(box, { switcher, acts } = {}) { // a
   const newBtn = () => h('button.btn.btn-primary.pq-new', { type: 'button', on: { click: () => nuovoProgettista({ ente: r.ente, onSaved: x => { location.hash = `#/crm/scheda/${x.id}`; } }) } }, ic('plus', 16), 'Nuovo progettista');
   if (acts) { const old = acts.querySelector('.pq-new'); if (old) old.replaceWith(newBtn()); else acts.append(newBtn()); } // in testata, una volta sola anche quando la vista si ricarica
   const hero = h('section.pq-hero.pg-hero',
-    h('div.pq-top', h('div.cv-grow', acts ? null : [h('div.cg-kicker', ic('pencil-ruler', 12), 'Alma CRM · anagrafiche'), h('h1', 'I nostri ', h('b', 'progettisti'))],
+    h('div.pq-top', h('div.cv-grow', acts ? null : [h('div.cg-kicker', ic('pencil-ruler', 12), 'CRM · anagrafiche'), h('h1', 'I nostri ', h('b', 'progettisti'))],
       h('p', 'Chi progetta le opere che poi andiamo a costruire. Sono anche ', h('b', 'fornitori'), ' (Professionisti › Progettista).')),
       acts ? null : newBtn()),
     switcher ? h('div.pq-sw', switcher) : null,
