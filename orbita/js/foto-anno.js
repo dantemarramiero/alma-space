@@ -336,6 +336,7 @@ export async function bachecaOperai(view, params) {
       const d = filtro === 'gara' ? await fotoAnno() : null;
       list.append(h('p.op-note', filtro !== 'gara' ? 'Ancora niente qui.'
         : d?.fase === 'presto' ? `La Foto dell'anno parte il 1° gennaio ${d.anno}: da quel giorno qui trovi le foto in gara.`
+          : d?.fase === 'chiuso' ? `I cuori sono chiusi. Dal 1° gennaio le foto nuove sono in gara per il ${d.anno + 1}.`
           : 'Ancora nessuna foto in gara: pubblicane una con il cantiere.'));
     }
     for (const p of posts) list.append(postCard(p, { onDelete: rerender }));

@@ -29,7 +29,7 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     const { rows } = await db.query(`${POST_SELECT} WHERE p.id = $2`, [userId, id]);
     if (!rows[0]) throw new HttpError(404, 'Post non trovato');
     await fotoAnno.segnaMedaglie(db, rows);
-    fotoAnno.segnaGara(rows); // ALM2-208: bollino «Foto dell'anno»
+    await fotoAnno.segnaGara(db, rows); // ALM2-208: bollino «Foto dell'anno» o, a cuori chiusi, la vincitrice
     return rows[0];
   }
 
@@ -101,8 +101,8 @@ function registerFeed(app, { db, live, notifier, isAdmin, alerts }) {
     let posts = rows.slice(0, PAGE);
     const next = more ? posts[posts.length - 1].id : null;
     await fotoAnno.segnaMedaglie(db, [...pinned, ...posts]); // medaglia del cantiere (ALM2-202)
-    fotoAnno.segnaGara([...pinned, ...posts]); // ALM2-208
-    if (filter === 'gara') posts = posts.filter(p => p.in_gara); // fuori dal periodo dell'anno (16–31/12)
+    await fotoAnno.segnaGara(db, [...pinned, ...posts]); // ALM2-208
+    if (filter === 'gara') posts = posts.filter(p => p.in_gara || p.foto_anno); // a cuori chiusi restano le vincitrici
     res.json({ pinned, posts, next });
   });
 
