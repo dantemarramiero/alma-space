@@ -17,6 +17,7 @@ import { projectDocuments } from './activities.js';
 import { ganttView } from './gantt.js';
 import { peoplePicker } from './people.js';
 import { shareDialog, markShareOpened, shareStrip } from './condividi.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const PHASES = [['esplorazione', 'Esplorazione'], ['analisi', 'Analisi'], ['piano', 'Piano'], ['ingresso', 'Ingresso'], ['consolidamento', 'Consolidamento']];
 const PHASE_KEYS = PHASES.map(([k]) => k);
@@ -54,9 +55,9 @@ const relDay = d => {
 const ic = (name, size = 16) => icon(name, { size });
 const field = (label, control, hint) => h('label.nb-fl', h('span.nb-lbl', label), control, hint ? h('small', hint) : null);
 const input = (attrs = {}) => h('input.input', attrs);
-const select = (options, value, attrs = {}) => h('select.select', attrs, options.map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
+const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = (none = '—') => [['', none], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = (none = '—') => [['', none], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 const empty = (text, iconName = 'list', action = null) => h('div.nb-empty-s', h('span.nb-ki.nota', ic(iconName)), h('span', text), action);
 const av = (name, cls = '') => h('span.nb-av', { class: cls, title: name || '' }, initials(name || '?'));
 const pill = (text, cls = '') => h('span.nb-pill', { class: cls }, text);

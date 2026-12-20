@@ -33,6 +33,7 @@ import { businessView } from './crm-business.js';
 import { obiettiviPage, objectivePill, objectiveCard, objectiveDialog } from './crm-obiettivi.js'; // ALM2-148 // ALM2-149: schede delle voci Progetti e Agenda
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const TABS = [['settimana', 'Dashboard commerciale'], ['lead', 'Lead'], ['clienti', 'Clienti'], ['fornitori', 'Fornitori'], ['partner', 'Partner e concorrenti'], ['tutte', 'Tutte le anagrafiche'], ['contatti', 'Contatti'], ['asa', 'ASA e accessi'], ['impostazioni', 'Impostazioni'], ['gare', 'Proposte dal radar'], ['sottosoglia', 'Segnali sotto soglia'], ['radar', 'Radar'], ['esiti', 'Vinte e perse'], ['relazioni', 'Chi conosciamo'], ['prima', 'Prima del bando'], ['concorrenza', 'Concorrenza'], ['categorie', 'Categorie merceologiche']]; // categorie: ALM2-134
 const ADMIN_TABS = ['asa', 'impostazioni'];
@@ -66,9 +67,9 @@ const asaLabel = k => data.asa.find(a => a.key === k)?.label || k;
 const stageLabel = k => data.meta.leadStages.find(([s]) => s === k)?.[1] || k;
 const field = (label, control, hint) => h('label.field', h('span', label), control, hint ? h('small.muted', hint) : null);
 const input = (attrs = {}) => h('input.input', attrs);
-const select = (options, value, attrs = {}) => h('select.select', attrs, options.map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
+const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = () => [['', '—'], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 const rolePills = roles => h('div.en-types', roles.map(r => h('span.pill.crm-role', { class: `crm-r-${r}` }, data.meta.roles[r] || r)));
 const asaPills = asa => h('div.en-types', asa.map(a => h('span.pill.crm-asa', asaLabel(a))));
 const late = d => d && String(d).slice(0, 10) < new Date().toISOString().slice(0, 10);
@@ -77,7 +78,7 @@ const regionOf = code => data.meta.regions.find(r => r.provinces.some(([k]) => k
 const dlist = pairs => h('dl.en-dl', pairs.filter(Boolean).flatMap(([k, val]) => [h('dt', k), h('dd', val ?? '—')]));
 // filtri «owner» e «funzione» delle liste; state.owner / state.fn
 function ownerFunctionFilters(state, load) {
-  const owner = select([['', 'Tutti gli owner'], [String(store.me.id), 'I miei'], ...store.users.filter(u => u.active !== false && u.id !== store.me.id).map(u => [u.id, u.name])], state.owner,
+  const owner = select([['', 'Tutti gli owner'], [String(store.me.id), 'I miei'], ...peoplePairs({ accounts: true, exclude: [store.me.id] })], state.owner,
     { 'aria-label': 'Owner', on: { change: e => { state.owner = e.target.value; saveFilter('owner', state.owner); load(); } } });
   const fn = data.functions.length ? select([['', 'Tutte le funzioni'], ...data.functions.map(f => [f, f])], state.fn,
     { 'aria-label': 'Funzione di riferimento', on: { change: e => { state.fn = e.target.value; load(); } } }) : null;
@@ -422,7 +423,7 @@ function reorderView(list, reload) {
   const picked = new Set();
   const canPick = s => data.admin || s.owner_id === store.me.id;
   const count = h('span.cv-grow.cv-small');
-  const owner = select([['', 'Assegna a…'], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])], '', { 'aria-label': 'Nuovo owner' });
+  const owner = select([['', 'Assegna a…'], ...peoplePairs()], '', { 'aria-label': 'Nuovo owner' });
   const assignBtn = h('button.btn.btn-sm', { type: 'button', on: { click: async () => {
     if (!owner.value) return toast('Scegli a chi assegnarli', 'err');
     const r = await post('/api/crm/subjects/bulk', { action: 'assign', ids: [...picked], owner_id: Number(owner.value) });
@@ -1906,7 +1907,7 @@ async function contactForm({ contact = null, preset = {}, onSaved }) {
 async function asaTab(box) {
   const { asa } = await get('/api/crm/asa');
   const again = () => asaTab(box);
-  const emails = h('datalist', { id: 'crm-users' }, store.users.map(u => h('option', { value: u.email }, u.name)));
+  const emails = h('datalist', { id: 'crm-users' }, (store.people || store.users).filter(u => u.email).map(u => h('option', { value: u.email }, u.name)));
   const asaCard = a => {
     const mail = input({ type: 'email', placeholder: 'email@almacis.it', list: 'crm-users', 'aria-label': `Aggiungi una persona a ${a.label}` });
     const form = h('form.cv-row', { hidden: true, style: { gap: '8px' }, on: { submit: async e => {

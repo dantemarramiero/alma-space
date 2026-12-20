@@ -9,6 +9,7 @@ import { uploadButton, fileRow } from './activities.js';
 import { openChatWithEmails, openMailComposer } from './teams.js';
 import { notesPanel } from './notes.js';
 import { rdaTicketBox, rdaChip } from './rda.js';
+import { peopleAccounts } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const VIEW_KEY = 'alma.ticketView';
 const savedView = () => { try { return localStorage.getItem(VIEW_KEY) || 'list'; } catch { return 'list'; } };
@@ -50,7 +51,7 @@ export function ticketsView(container, opts = {}) {
     h('option', { value: '' }, 'Tutte le persone'),
     h('option', { value: 'me' }, 'Assegnati a me'),
     h('option', { value: 'none' }, 'Non assegnati'),
-    store.users.map(u => h('option', { value: String(u.id) }, u.name)));
+    peopleAccounts().map(u => h('option', { value: String(u.id) }, u.name)));
   const statusSelect = h('select.select.st-select', { on: { change: e => { state.status = e.target.value; load(); } } },
     h('option', { value: 'open', selected: state.status === 'open' }, 'Aperti'),
     h('option', { value: '', selected: state.status === '' }, 'Tutti gli stati'),

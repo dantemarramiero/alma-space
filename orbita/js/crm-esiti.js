@@ -5,15 +5,16 @@ import { h, fill, toast, fmtDate, loading, confirmDialog } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store } from './store.js';
 import { ic, dots, pill, av, pageTop, title, card, sect, listRow, emptyState, choiceChips, cvModal, scoreRing, seg } from './crm-v2.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const day = d => (d ? fmtDate(String(d).slice(0, 10)) : '—');
 const eur = n => (n === null || n === undefined || n === '' ? '—' : Number(n) >= 1e6 ? `${(Number(n) / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 2 })} M€` : `${Number(n).toLocaleString('it-IT', { maximumFractionDigits: 0 })} €`);
 const pct = n => (n === null || n === undefined || n === '' ? '—' : `${Number(n).toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`);
 const input = (attrs = {}) => h('input.input', attrs);
-const select = (options, value, attrs = {}) => h('select.select', attrs, options.map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
+const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = () => [['', '—'], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro' };
 const RESULT = { vinta: ['Vinta', 'trophy', 'gr'], persa: ['Persa', 'x', 'rd'], non_partecipato: ['Non abbiamo partecipato', 'clock', ''] };
 const daysAgo = d => (d ? Math.round((Date.now() - new Date(d).getTime()) / 864e5) : null);

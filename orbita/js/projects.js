@@ -14,6 +14,7 @@ import { projectDocuments } from './activities.js';
 import { projectEmails } from './project-emails.js';
 import { projectMeetings, openMeeting, meetingWhen } from './project-meetings.js';
 import { notesPanel } from './notes.js';
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const dates = p => {
   const s = p.span_start, e = p.span_end;
@@ -537,7 +538,7 @@ export function editProject(p, onSaved, defaults = {}) {
   const desc = h('textarea.input', { rows: 3 }, p.description);
   const claude = h('input.input', { type: 'url', value: p.claude_url || '', placeholder: 'https://claude.ai/project/…' });
   const status = h('select.select', Object.entries(PROJECT_STATUS).map(([k, l]) => h('option', { value: k, selected: k === p.status }, l)));
-  const owner = h('select.select', h('option', { value: '' }, '—'), store.users.map(u => h('option', { value: String(u.id), selected: u.id === p.owner_id }, u.name)));
+  const owner = h('select.select', h('option', { value: '' }, '—'), peopleOptions(p.owner_id));
   const area = h('select.select');
   const drawAreas = selected => fill(area, h('option', { value: '' }, 'Nessuna'), store.areas.map(a => h('option', { value: String(a.id), selected: a.id === selected }, a.name)));
   drawAreas(p.area_id);

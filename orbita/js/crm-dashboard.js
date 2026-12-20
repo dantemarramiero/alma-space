@@ -9,6 +9,7 @@ import { openCrmMeeting } from './crm-tabs.js';
 import { newSignalDialog, openSignal, discardDialog, interessa } from './crm-radar.js';
 import { ic, av, pill, pageTop, title, cvModal, emptyState, scoreRing } from './crm-v2.js';
 import { agendaCard } from './crm-agenda.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 
 const DAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -19,7 +20,7 @@ const eur = x => (x ? `${(Number(x) / 1e6).toLocaleString('it-IT', { maximumFrac
 const ago = d => (d === 0 ? 'oggi' : d === 1 ? 'ieri' : `${d} giorni fa`);
 const STATE = { ok: ['In regola', 'ok'], todo: ['Da fare', 'todo'], late: ['In ritardo', 'late'] };
 const statePill = s => (STATE[s] ? h('span.cd-state', { class: STATE[s][1] }, STATE[s][0]) : null);
-const userOptions = () => [['', store.me.name], ...store.users.filter(u => u.active !== false && u.id !== store.me.id).map(u => [u.id, u.name])];
+const userOptions = () => [['', store.me.name], ...peoplePairs({ accounts: true, exclude: [store.me.id] })]; // ALM2-212
 
 // barra a segmenti + legenda (colori come nel canvas: grafite, grigio, arancione, rosso)
 // onPick (squadra, ALM2-163): ogni voce della legenda è un pulsante che apre il dettaglio già filtrato su quella voce
@@ -446,7 +447,7 @@ export async function dashboardTab(box, data, { userId = null, view = null } = {
 
   const who = data.admin ? h('label.btn.cd-who', av(d.user.name, 'or'), h('span.cv-sr', 'Dashboard di'),
     h('select', { 'aria-label': 'Dashboard di', on: { change: e => dashboardTab(box, data, { userId: Number(e.target.value) || null, view: 'mia' }) } },
-      userOptions().map(([k, l]) => h('option', { value: k, selected: String(k) === String(userId || '') }, l)))) : null;
+      keepPair(userId || '', userOptions()).map(([k, l]) => h('option', { value: k, selected: String(k) === String(userId || '') }, l)))) : null;
 
   const radarCard = r.state === 'none'
     ? h('div.cd-big.none', h('div.cd-head', h('span.cd-ib', ic('radar', 18)), h('span.cd-label', 'Radar')), h('h2.cd-q', 'Le pre-opportunità del radar arrivano ai responsabili di BU.'), h('div.cd-extra', 'Non sei responsabile di una BU: questo riquadro resta vuoto.'))

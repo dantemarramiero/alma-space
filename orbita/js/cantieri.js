@@ -245,7 +245,9 @@ export async function diarioPage(view, id, params) {
   const zip = () => { location.href = `/api/cantieri/${id}/zip`; };
   let cleanup = null;
   fill(view, h('div.a3-page.a3-diario',
-    h('header.a3-bar', h('a.a3-back', { href: '#/benvenuto?filtro=cantieri' }, ic('chevron-left', 22), 'Alma Space'),
+    h('header.a3-bar', document.body.classList.contains('op-vista') // ALM2-209: gli operai tornano ai loro cantieri, non all'Alma Space dell'ufficio
+      ? h('a.a3-back', { href: '#/cantieri' }, ic('chevron-left', 22), 'Cantieri')
+      : h('a.a3-back', { href: '#/benvenuto?filtro=cantieri' }, ic('chevron-left', 22), 'Alma Space'),
       h('div.a3-bar-r', // ALM2-207: «Aggiungi foto» in bacheca, con questo cantiere già scelto (computer: Nuovo post; telefono: Racconta)
         h('button.a3-chip', { type: 'button', on: { click: () => addFoto(c.id) } }, ic('camera', 16), 'Aggiungi foto'),
         st.photos ? h('button.a3-chip', { type: 'button', on: { click: zip } }, ic('download', 16), 'Scarica per il SAL') : null)),

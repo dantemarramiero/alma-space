@@ -10,6 +10,7 @@ import { garaBox } from './crm-concorrenza.js';
 import { garaProgettisti } from './crm-progettisti.js';
 import { linksBox, touchBox, touchBadges } from './crm-progetti.js';
 import { newSignalDialog, askBanner, asksBox, filesBox, asksPill, decide, richSummary, editSignalDialog } from './radar-segnala.js';
+import { peoplePairs, keepPair } from './persone-cerca.js';
 const STAGE_LABEL = { programmata: 'Programmata', finanziata: 'Finanziata', progetto: 'Progetto approvato', determina: 'Determina o avviso', vinta_altri: 'Vinta da altri' };
 
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro', sopralluogo: 'Sopralluogo', altro: 'Altro' };
@@ -24,10 +25,10 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/R
 const day = d => (d ? fmtDate(String(d).slice(0, 10)) : '—');
 const eur = n => (n === null || n === undefined || n === '' ? '—' : Number(n) >= 1e6 ? `${(Number(n) / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 2 })} M€` : `${Number(n).toLocaleString('it-IT', { maximumFractionDigits: 0 })} €`);
 const input = (attrs = {}) => h('input.input', attrs);
-const select = (options, value, attrs = {}) => h('select.select', attrs, options.map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
+const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = () => [['', '—'], ...store.users.filter(u => u.active !== false).map(u => [u.id, u.name])];
+const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
 const personName = p => [p.title, p.first_name, p.last_name].filter(Boolean).join(' ');
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const daysTo = d => Math.round((Date.parse(`${String(d).slice(0, 10)}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);

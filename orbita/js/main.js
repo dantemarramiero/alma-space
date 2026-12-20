@@ -8,6 +8,7 @@ import { mioBigliettoView } from './biglietti.js';
 import { h, clear, avatar, loading } from './ui.js';
 import { get, post } from './api.js';
 import { store, loadUsers, loadProjects, moduleVisible } from './store.js';
+import { wireOrgSelects } from './persone-cerca.js';
 import { ticketsView, openTicket } from './tickets.js';
 import { projectsView, projectDetail } from './projects.js';
 import { ganttView } from './gantt.js';
@@ -321,7 +322,9 @@ async function route() {
       await (await import('./agora-almacis.js')).almacisView(view);
       break;
     case 'p':
-      cleanup = keep(seq, homeView(view, new URLSearchParams()));
+      // ALM2-209: per gli operai il post si apre sopra la loro Bacheca, non sopra quella dell'ufficio
+      if (isMobile() && document.body.classList.contains('op-vista')) { markPlace(section); await bachecaOperai(view, new URLSearchParams()); }
+      else cleanup = keep(seq, homeView(view, new URLSearchParams()));
       openPost(Number(parts[1]));
       break;
     case 'u':
@@ -571,6 +574,7 @@ async function start() {
   store.me = await get('/api/me');
   if (!store.me.consenso) await consensoGate(); // ALM2-202: termini e informativa privacy al primo accesso, per tutti
   await Promise.all([loadUsers(), loadProjects()]);
+  wireOrgSelects(); // ALM2-212: le tendine delle persone accettano anche chi non è mai entrato
   drawMe();
   setupMobile();
   setupSearch(); setupNavButtons(); // casella di ricerca nella barra laterale, lente sul telefono, «/» e Ctrl+K

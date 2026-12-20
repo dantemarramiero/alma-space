@@ -6,6 +6,7 @@ import { get, post } from './api.js';
 import { store } from './store.js';
 import { ic, dots, pill, emptyState, cvModal } from './crm-v2.js';
 import { nice } from './crm-concorrenza.js';
+import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 const it1 = n => Number(n || 0).toLocaleString('it-IT', { maximumFractionDigits: 1 });
 const eur = n => (!n ? '—' : n >= 1e6 ? `${it1(n / 1e6)} M€` : n >= 1e4 ? `${Math.round(n / 1e3).toLocaleString('it-IT')} k€` : `${Math.round(n).toLocaleString('it-IT')} €`);
@@ -481,7 +482,7 @@ export function nuovoProgettista({ ente = null, onSaved } = {}) {
   const name = h('input', { id: 'pq-n1', autocomplete: 'off', placeholder: 'es. Studio Ingegneria Rossi' });
   const cf = h('input', { id: 'pq-n2', autocomplete: 'off', placeholder: '11 cifre o 16 caratteri' });
   const tipo = h('select', { id: 'pq-n3' }, [['societa', 'Società di ingegneria'], ['studio', 'Studio associato'], ['libero', 'Libero professionista'], ['rtp', 'Raggruppamento (RTP)']].map(([v, l]) => h('option', { value: v }, l)));
-  const owner = h('select', { id: 'pq-n4' }, (store.users || []).filter(u => u.active !== false).map(u => h('option', { value: u.id, selected: u.id === f.owner_id }, u.name)));
+  const owner = h('select', { id: 'pq-n4' }, peopleOptions(f.owner_id));
   const match = h('div');
   const areeBox = h('div.pq-chipsel');
   let labels = [];

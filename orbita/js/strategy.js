@@ -12,6 +12,7 @@ import { icon } from './icons.js';
 import { projectDetail } from './projects.js';
 import { openTicket } from './tickets.js';
 import { performanceView } from './performance.js';
+import { peopleNames, userIdOf } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
 
 // l'anno dell'Hoshin Kanri che si guarda: si sceglie in testata e resta ricordato su questo computer
 const YEAR_KEY = 'alma.hkYear';
@@ -737,7 +738,7 @@ function contenutiPage(container, tabKey, opt) {
   fill(container,
     head(h('span', 'Contenuti ', h('b', 'dell’Hoshin')), h('div.row', h('span.hk-saved#hk-saved'), h('a.btn', { href: '#/strategy/hoshin' }, icon('grid-3x3'), 'Vedi la mappa'))),
     h('div.ct-bar', tabs, hint), body,
-    h('datalist#ct-people', store.users.filter(u => u.name && u.active !== false).map(u => h('option', { value: u.name }))));
+    h('datalist#ct-people', peopleNames().map(n => h('option', { value: n }))));
   const reload = async () => { await load(); draw(); };
   const go = k => { tab = k; history.replaceState(null, '', `#/strategy/contenuti/${k}`); draw(); };
   function draw() {
@@ -1265,7 +1266,7 @@ function newA3Dialog({ funcId = null, areaId = null } = {}) {
   const cache = { [YEAR]: D };
   const name = h('input.input', { autofocus: true, maxlength: 300, placeholder: 'Es. Impianti FV su capannoni industriali' });
   const owner = h('input.input', { list: 'a3n-people', maxlength: 120, placeholder: 'Cerca una persona…' });
-  const people = h('datalist#a3n-people', store.users.filter(u => u.name && u.active !== false).map(u => h('option', { value: u.name })));
+  const people = h('datalist#a3n-people', peopleNames().map(n => h('option', { value: n })));
   const area = h('select.select', { 'aria-label': 'Area' });
   const kpi = h('select.select', { 'aria-label': 'KPI' });
   const target = h('input.input', { maxlength: 300, placeholder: 'Es. 5 MW installati' });
@@ -1473,11 +1474,11 @@ function addMembers(p, onDone) {
   const chosen = new Set();
   const search = h('input.input', { type: 'search', placeholder: 'Cerca un collega', 'aria-label': 'Cerca un collega' });
   const list = h('div.a3i-list');
-  const others = store.users.filter(u => u.active !== false && u.id !== store.me.id);
+  const others = (store.people?.length ? store.people.filter(u => (u.id || u.email) && u.id !== store.me.id) : store.users.filter(u => u.active !== false && u.id !== store.me.id)); // ALM2-212: tutte le persone
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    fill(list, others.filter(u => !q || u.name.toLowerCase().includes(q)).slice(0, 40).map(u => h('label.a3i-person', { class: chosen.has(u.id) ? 'on' : '' },
-      h('input', { type: 'checkbox', checked: chosen.has(u.id), on: { change: e => { e.target.checked ? chosen.add(u.id) : chosen.delete(u.id); draw(); } } }),
+    fill(list, others.filter(u => !q || u.name.toLowerCase().includes(q)).slice(0, 40).map(u => h('label.a3i-person', { class: u.id && chosen.has(u.id) ? 'on' : '' },
+      h('input', { type: 'checkbox', checked: Boolean(u.id) && chosen.has(u.id), on: { change: async e => { if (!e.target.checked) { chosen.delete(u.id); return draw(); } try { chosen.add(await userIdOf(u)); } catch (err) { toast(err.message, 'err'); } draw(); } } }),
       avatar(u, 28), h('span', h('strong', u.name), u.job_title ? h('small', u.job_title) : null))));
   };
   search.addEventListener('input', draw);
@@ -1499,7 +1500,7 @@ function addMembers(p, onDone) {
 // Invitare colleghi nell'A3: entrano nel team e ricevono una email allegra con l'A3 e la nota di chi invita.
 async function openInvite(p, onDone) {
   const chosen = new Set();
-  const others = store.users.filter(u => u.active !== false && u.id !== store.me.id);
+  const others = (store.people?.length ? store.people.filter(u => (u.id || u.email) && u.id !== store.me.id) : store.users.filter(u => u.active !== false && u.id !== store.me.id)); // ALM2-212: tutte le persone
   const search = h('input.input', { type: 'search', placeholder: 'Cerca un collega', 'aria-label': 'Cerca un collega' });
   const list = h('div.a3i-list');
   const chips = h('div.a3i-chips');
@@ -1507,8 +1508,8 @@ async function openInvite(p, onDone) {
   const past = h('div.a3i-past');
   const drawList = () => {
     const q = search.value.trim().toLowerCase();
-    fill(list, others.filter(u => !q || u.name.toLowerCase().includes(q)).slice(0, 40).map(u => h('label.a3i-person', { class: chosen.has(u.id) ? 'on' : '' },
-      h('input', { type: 'checkbox', checked: chosen.has(u.id), on: { change: e => { e.target.checked ? chosen.add(u.id) : chosen.delete(u.id); drawList(); drawChips(); } } }),
+    fill(list, others.filter(u => !q || u.name.toLowerCase().includes(q)).slice(0, 40).map(u => h('label.a3i-person', { class: u.id && chosen.has(u.id) ? 'on' : '' },
+      h('input', { type: 'checkbox', checked: Boolean(u.id) && chosen.has(u.id), on: { change: async e => { if (!e.target.checked) chosen.delete(u.id); else { try { chosen.add(await userIdOf(u)); } catch (err) { toast(err.message, 'err'); } } drawList(); drawChips(); } } }),
       avatar(u, 28), h('span', h('strong', u.name), u.job_title ? h('small', u.job_title) : null))));
   };
   const drawChips = () => fill(chips, chosen.size ? [...chosen].map(id => h('span.pill.a3i-chip', userById(id)?.name || '', h('button', { type: 'button', 'aria-label': 'Togli', on: { click: () => { chosen.delete(id); drawList(); drawChips(); } } }, '×'))) : h('span.muted.small', 'Nessuno scelto'));

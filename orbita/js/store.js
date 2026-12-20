@@ -1,12 +1,15 @@
 // Dati condivisi tra le viste: utente collegato, persone, progetti.
 import { get } from './api.js';
 
-export const store = { me: null, users: [], projects: [], areas: [] };
+export const store = { me: null, users: [], people: null, projects: [], areas: [] };
 // ALM2-171: il modulo c'è per me? («off» = spento per tutti, «adm» = solo amministratori)
 export const moduleVisible = key => { const s = store.me?.moduli?.[key] || 'on'; return s === 'on' || (s === 'adm' && Boolean(store.me?.is_admin)); };
 
+// ALM2-212: insieme agli account anche le persone dell'organigramma (store.people), per le tendine dei moduli.
 export async function loadUsers() {
-  store.users = await get('/api/users');
+  const [users, org] = await Promise.all([get('/api/users'), get('/api/org', { quiet: true }).catch(() => null)]);
+  store.users = users;
+  if (org) store.people = (org.people || []).filter(p => !p.suspended).map(p => ({ ...p, id: p.user_id || null, avatar_id: p.photo_id || null }));
   return store.users;
 }
 

@@ -47,6 +47,7 @@
 .op-ico.or, .op-tag.op-tile-badge.or { background: var(--a2-orange-t); color: var(--a2-orange-d); }
 .op-ico.gr { background: var(--a2-green-t); color: var(--a2-green); }
 .op-ico.bl { background: var(--a2-blue-t); color: var(--a2-blue); }
+.op-ico.gy { background: var(--a2-line, #F1EFEB); color: var(--a2-ink, #3F3F3F); }
 .op-ico.ye, .op-tag.ye { background: var(--a2-amber-t); color: var(--a2-amber); }
 
 /* numeri dell'anno */
