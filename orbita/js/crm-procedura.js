@@ -116,7 +116,7 @@ export async function riunionePage(container) {
 
   const buName = r.bu ? r.bu_label : 'tutte le BU';
   fill(container, h('div.cv.cv-rm',
-    pageTop({ eyebrow: ['Alma CRM · I miei progetti'], heading: title('Riunione', 'commerciale'),
+    pageTop({ eyebrow: ['CRM · I miei progetti'], heading: title('Riunione', 'commerciale'),
       sub: `${cap(monthName(r.month))} ${r.month.slice(0, 4)} · le pre-opportunità che ogni BU sta portando avanti. Pronta da proiettare.`,
       actions: [
         h('button.btn', { type: 'button', on: { click: () => go({ month: r.prev, all: false }) } }, `‹ ${cap(prevName)}`),
@@ -152,7 +152,7 @@ export async function riunionePage(container) {
 // «Continua con un passo»: un compito con chi e entro quando, nel progetto
 function stepDialog(p, done) {
   const t = h('input.input', { placeholder: 'Es. sopralluogo con l\'ufficio tecnico', maxlength: 200 });
-  const who = h('select.select', peopleOptions(p.owner_id));
+  const who = h('select.select', peopleOptions(p.owner_id, { noOperai: true }));
   const due = h('input.input', { type: 'date', value: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) });
   const m = cvModal({ title: 'Continua con un passo', body: [h('p.cv-muted', p.name),
     h('label.cv-fld', h('span', 'Prossimo passo'), t), h('label.cv-fld', h('span', 'Chi'), who), h('label.cv-fld', h('span', 'Entro'), due)],
@@ -167,7 +167,7 @@ function stepDialog(p, done) {
 }
 
 function ownerDialog(p, done) {
-  const who = h('select.select', peopleOptions(p.owner_id));
+  const who = h('select.select', peopleOptions(p.owner_id, { noOperai: true }));
   const m = cvModal({ title: 'Cambia responsabile', body: [h('p.cv-muted', `${p.name}. Chi lo seguiva resta nella squadra.`), h('label.cv-fld', h('span', 'Nuovo responsabile'), who)],
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'),
       h('button.btn.btn-primary', { type: 'button', on: { click: async e => {

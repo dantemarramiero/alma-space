@@ -73,7 +73,7 @@ export async function hrPointView(view, parts = []) {
     on: { click: e => { st.teams = k === 'teams'; [...where.children].forEach((b, i) => { const on = (i === 1) === st.teams; b.classList.toggle('or', on); b.classList.toggle('line', !on); b.setAttribute('aria-pressed', String(on)); }); if (st.slot) loadWeek(); } } },
   k === 'teams' ? 'In videochiamata Teams' : 'In sede')));
   fill(box,
-    pageTop({ eyebrow: 'Alma Agorà · HR Point', heading: title('Prendi un', 'appuntamento'), sub: 'Scegli il motivo, poi un orario libero: arriva l\'invito nel tuo calendario Outlook.',
+    pageTop({ eyebrow: 'Alma Space · HR Point', heading: title('Prendi un', 'appuntamento'), sub: 'Scegli il motivo, poi un orario libero: arriva l\'invito nel tuo calendario Outlook.',
       actions: [where, d.is_hr || d.can_admin ? h('a.btn', { href: '#/hr-point/hr' }, ic('settings', 15), 'Orari e appuntamenti') : null] }),
     mineBox,
     h('div.hp-grid',

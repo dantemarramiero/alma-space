@@ -51,7 +51,7 @@ async function homePage(box) {
     .map(x => h('button.pr-chip', { type: 'button', on: { click: () => ask(`Mi serve un fornitore di ${x}`) } }, x));
   const tile = (cls, label, big, sub, href) => h('a.pr-tile', { class: cls, href }, h('span.pr-tile-l', label), h('span.pr-tile-n', big), h('span.pr-tile-s', sub));
   fill(box,
-    pageTop({ eyebrow: 'Alma Procurement', heading: title('Di cosa hai', 'bisogno', '?') }),
+    pageTop({ eyebrow: 'Acquisti', heading: title('Di cosa hai', 'bisogno', '?') }),
     h('section.cv-card.pr-ask-card', form,
       h('div.pr-chips', h('span.pr-sub', 'Prova:'), chips),
       h('p.pr-sub', 'Alma cerca nel capitolato, nel CRM, nei DDT di BOSS e sul web; chi trova entra nel CRM.')),

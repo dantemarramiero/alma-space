@@ -49,7 +49,7 @@ export async function itView(container, parts = []) {
   const page = parts[1] || 'strumenti';
   if (page === 'strumenti') return myToolsView(container);
   if (!store.me.software) {
-    return fill(container, h('div.card.empty', 'Questa parte di Alma IT è del team IT. ', h('a', { href: '#/it/strumenti' }, 'Vai ai tuoi strumenti')));
+    return fill(container, h('div.card.empty', 'Questa parte di IT è del team IT. ', h('a', { href: '#/it/strumenti' }, 'Vai ai tuoi strumenti')));
   }
   // base di conoscenza del team IT (ALM2-131)
   const params = new URLSearchParams(location.hash.split('?')[1] || '');

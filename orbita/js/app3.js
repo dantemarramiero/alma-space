@@ -101,10 +101,10 @@ export function agoraView(view, params) {
     : new URLSearchParams(params.get('tutto') === '1' ? {} : { compatto: '1' }));
   view.querySelector('.bacheca')?.classList.add('a3-agora');
   view.querySelector('.m-today')?.remove();
-  view.querySelector('.composer-v2')?.remove(); // per scrivere c'è il + («Post in Agorà»)
+  view.querySelector('.composer-v2')?.remove(); // per scrivere c'è il + («Post in Alma Space»)
   const date = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
   const head = h('header.a3-head',
-    h('div.a3-head-t', h('span.a3-eyebrow', `ALMA AGORÀ · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)), '!')),
+    h('div.a3-head-t', h('span.a3-eyebrow', `ALMA SPACE · ${date}`), h('h1.a3-hello', 'Ciao, ', h('strong', firstName(store.me)), '!')),
     h('div.a3-head-r', store.me.posta_voce ? roundLink('#/posta-voce', 'Posta in macchina', 'car') : null, roundLink('#/biglietto', 'Il mio biglietto da visita', 'qr-code'), meBtn()));
   const today = h('section.a3-day',
     h('span.a3-day-k', 'LA TUA GIORNATA'),
@@ -212,7 +212,7 @@ export function agoraView(view, params) {
   return cleanup;
 }
 
-// evento in Agorà (ALM2-102, tavola F4): il più vicino a cui si può ancora rispondere, prima quelli senza risposta;
+// evento in Alma Space (ALM2-102, tavola F4): il più vicino a cui si può ancora rispondere, prima quelli senza risposta;
 // «Vengo / Non vengo» a un tocco. Il giorno dell'evento (o dopo, se ci sono foto) invita a caricare le foto.
 async function eventCard(evs) {
   if (!Array.isArray(evs?.upcoming)) return null;
@@ -268,7 +268,7 @@ export function openPlus() {
       big('Compito', 'A te o a un collega', 'square-check', 'white gr', () => taskSheet())),
     h('div.a3-grid2',
       small('Il mio biglietto', 'qr-code', 'or', () => { location.hash = '#/biglietto'; }),
-      small('Post in Agorà', 'camera', 'bl', async () => { const { openComposer } = await import('./feed.js'); openComposer({ onCreated: () => { location.hash = '#/benvenuto'; rerender(); } }); })),
+      small('Post in Alma Space', 'camera', 'bl', async () => { const { openComposer } = await import('./feed.js'); openComposer({ onCreated: () => { location.hash = '#/benvenuto'; rerender(); } }); })),
     h('button.a3-more', { type: 'button', on: { click: () => { close(); openPlusAltro(); } } }, 'Ticket, richiesta di supporto, mezzo, segnalazione IT ›')), { label: 'Crea' });
 }
 

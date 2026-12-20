@@ -12,6 +12,7 @@ import { get, post, patch } from './api.js';
 import { store } from './store.js';
 import { ic, pill, cvModal, emptyState } from './crm-v2.js';
 import { linkEventToProject } from './project-meetings.js';
+import { crmPeople } from './persone-cerca.js'; // ALM2-214: senza operai
 
 const KINDS = [
   ['crm', 'Clienti e aziende del CRM'], ['prj', 'Progetti e trattative'], ['inv', 'Inviti da confermare'],
@@ -137,7 +138,7 @@ export async function calendarioPage(container) {
     h('span.pm-rcpt-w', colInput, colList));
   colInput.addEventListener('input', debounce(() => {
     const q = colInput.value.trim().toLowerCase();
-    const opts = q.length < 2 ? [] : (store.people?.length ? store.people : store.users).filter(u => u.id !== store.me.id && u.email && u.active !== false && (u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) && !st.colleagues.some(c => c.address === u.email.toLowerCase())).slice(0, 6);
+    const opts = q.length < 2 ? [] : crmPeople().filter(u => u.id !== store.me.id && u.email && u.active !== false && (u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) && !st.colleagues.some(c => c.address === u.email.toLowerCase())).slice(0, 6);
     colList.hidden = !opts.length;
     fill(colList, opts.map(u => h('button', { type: 'button', on: { mousedown: ev => { ev.preventDefault(); st.colleagues.push({ name: u.name, address: u.email.toLowerCase() }); colInput.value = ''; colList.hidden = true; drawCols(); cal.refetchEvents(); } } }, h('b', u.name), h('small', u.email))));
   }, 150));

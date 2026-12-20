@@ -13,7 +13,7 @@ import { ambitoSelect, ambQs } from './hr.js';
 
 const eur = n => (n == null ? '—' : `${Math.round(n).toLocaleString('it-IT')} €`);
 const itDate = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
-const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'Alma HR · onboarding'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
+const head = (title, sub, right) => h('div.page-head', h('div', h('div.hr-eyebrow', 'HR · onboarding'), h('h1', title), sub ? h('div.sub', sub) : null), right || null);
 const howTo = (...t) => h('div.hr-howto', h('b', 'Come si legge'), ' · ', ...t);
 const field = (label, input) => h('label.field', h('span', label), input);
 const initials = n => String(n || '').split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -133,7 +133,7 @@ export async function pianoView(c, id) {
     h('div.hr-li', h('span', h('span.hr-av', 'HR'), 'Team HR'), h('span.small.muted', 'HR')), h('div.hr-li', h('span', h('span.hr-av', 'QH'), 'QHSE'), h('span.small.muted', 'formazione')));
   const hrEdit = acc === 'hr' ? h('button.btn', { type: 'button', on: { click: () => editOnb(id, o, reload) } }, 'Date e sede') : null;
   fill(c, h('a.hr-back', { href: '#/hr/onboarding' }, '‹ Onboarding'),
-    h('div.page-head', h('div.hr-row', h('div.hr-avatar', initials(o.nome)), h('div', h('div.hr-eyebrow', 'Alma HR · piano di inserimento'), h('h1', `${o.nome}${o.ruolo ? ` · ${o.ruolo}${o.grade ? ` (G${o.grade})` : ''}` : ''}`),
+    h('div.page-head', h('div.hr-row', h('div.hr-avatar', initials(o.nome)), h('div', h('div.hr-eyebrow', 'HR · piano di inserimento'), h('h1', `${o.nome}${o.ruolo ? ` · ${o.ruolo}${o.grade ? ` (G${o.grade})` : ''}` : ''}`),
       h('div.sub', `${o.area || '—'} · ${o.sede} · ${o.giorno > 0 ? `in azienda da ${o.giorno} ${o.giorno === 1 ? 'giorno' : 'giorni'}` : `entra il ${itDate(o.inizio)}`} · fine prova ${itDate(o.fine_prova)}${o.stato !== 'aperto' ? ` · ${o.stato}` : ''}`))),
     h('div.hr-row', hrEdit, o.boss_url ? h('a.btn', { href: o.boss_url, target: '_blank', rel: 'noopener' }, 'Scheda su BOSS ↗') : null)),
     h('div.hr-row', { style: { marginBottom: '12px' } }, h('div', { style: { flex: 1 } }, prog(fatti, tasks.length)), h('span.small.muted', `${fatti} di ${tasks.length} compiti${late ? ` · ${late} in ritardo` : ''}`)),

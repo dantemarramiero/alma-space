@@ -540,7 +540,7 @@ export async function devicesView(container, params) {
 
 // ── gruppo IT ──────────────────────────────────────────────────────────────────────────────────────────────
 export async function teamView(container) {
-  const body = head(container, 'Gruppo IT', 'Chi vede questa parte di Alma IT e usa gli strumenti IT di Alma, oltre al reparto IT dell\'organigramma.');
+  const body = head(container, 'Gruppo IT', 'Chi vede questa parte di IT e usa gli strumenti IT di Alma, oltre al reparto IT dell\'organigramma.');
   const [d, org] = await Promise.all([get('/api/it/team'), get('/api/org').catch(() => ({ people: [] }))]);
   let emails = [...d.emails];
   const people = (org.people || []).filter(p => p.email);

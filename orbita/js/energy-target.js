@@ -19,7 +19,7 @@ const day = d => (d ? fmtDate(String(d).slice(0, 10)) : '');
 const when = iso => (iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '');
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const daysTo = d => Math.round((Date.parse(`${String(d).slice(0, 10)}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);
-const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = () => [['', '—'], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 
 // Scadenza come pillola: rossa se passata o entro 3 giorni, ambra entro 7.
 function duePill(d, prefix = '') {
@@ -184,7 +184,7 @@ export async function targetTab(box, projectId, oppId) {
     const d = await get(`/api/energy/opportunities/${id}/iter`, { quiet: true });
     renderIter(box, d, { selected: null, editing: false });
   } catch (err) {
-    fill(box, h('div.card.empty', err.status === 403 ? 'Il progetto lo vedono solo i membri di Alma Energy.' : err.message));
+    fill(box, h('div.card.empty', err.status === 403 ? 'Il progetto lo vedono solo i membri di Energy.' : err.message));
   }
 }
 

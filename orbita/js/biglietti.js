@@ -220,7 +220,7 @@ export async function bigliettiTab(box) {
   const leads = await leadsPanel(n => drawTabs(n));
 
   fill(box,
-    pageTop({ eyebrow: 'Alma CRM · Contatti', heading: title('', 'Biglietti da visita'), sub: 'Quelli che ricevi diventano contatti, il tuo lo dai con un QR' }),
+    pageTop({ eyebrow: 'CRM · Contatti', heading: title('', 'Biglietti da visita'), sub: 'Quelli che ricevi diventano contatti, il tuo lo dai con un QR' }),
     tabs,
     h('div.cv-cols.w420.bv-cols', h('div.cv-stack', reader.el, leads), side));
   if (/[?&]condivisi=/.test(location.hash)) await takeShared(reader);

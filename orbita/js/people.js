@@ -3,7 +3,7 @@ import { h, clear, avatar, toast } from './ui.js';
 import { userById } from './store.js';
 import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
 
-export function peoplePicker({ selected = [], onChange, label = '+ Persona' }) {
+export function peoplePicker({ selected = [], onChange, label = '+ Persona', noOperai = false }) { // noOperai: Radar/CRM (ALM2-214)
   let ids = [...selected];
   const root = h('div.people');
   let menu = null;
@@ -64,7 +64,7 @@ export function peoplePicker({ selected = [], onChange, label = '+ Persona' }) {
     };
     input.addEventListener('input', draw);
     draw();
-    orgPeople().then(p => { people = p; if (menu) draw(); }).catch(() => { people = []; if (menu) draw(); });
+    orgPeople().then(p => { people = noOperai ? p.filter(x => !x.operaio) : p; if (menu) draw(); }).catch(() => { people = []; if (menu) draw(); });
   }
 
   render();

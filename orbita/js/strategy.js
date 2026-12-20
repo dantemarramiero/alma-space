@@ -146,7 +146,7 @@ export async function strategyView(container, parts = []) {
   if (page === 'a3') return a3Page(container, Number(parts[2]));
 }
 
-const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Alma Strategy · Hoshin Kanri ', yearPicker()), h('h1', title)), right || null);
+const head = (title, right) => h('div.page-head.hk-head', h('div', h('div.hk-eyebrow', 'Strategia · Hoshin Kanri ', yearPicker()), h('h1', title)), right || null);
 
 // ═══ Hoshin Kanri: due viste dello stesso anno (ALM2-167, canvas approvato il 13/12/2026) ══════════════
 // «Mappa completa» (la vista iniziale): la X-Matrix con i blocchi al loro posto. Aree di staff e BU a sinistra, con le fasce a L
@@ -1310,7 +1310,7 @@ function newA3Dialog({ funcId = null, areaId = null } = {}) {
     } catch { create.disabled = false; }
   } } }, 'Crea A3');
   const m = modal({
-    title: h('div', h('div.hk-eyebrow', 'Alma Strategy'), h('h2', 'Nuovo ', h('b', 'A3'))),
+    title: h('div', h('div.hk-eyebrow', 'Strategia'), h('h2', 'Nuovo ', h('b', 'A3'))),
     body: h('div.a3n',
       field('Nome', name),
       h('div.a3n-two', field('Area', area), field('Owner', owner, people)),
@@ -1445,7 +1445,7 @@ async function invitePage(container, id) {
   fill(container, h('div.a3r',
     h('section.a3r-card',
       h('div.a3r-band', { style: { background: color } },
-        h('span.a3r-k', 'Alma Strategy · richiesta di partecipare'),
+        h('span.a3r-k', 'Strategia · richiesta di partecipare'),
         h('h1', i.mine ? (done ? (i.status === 'accepted' ? 'Sei nel team di questo A3' : 'Hai risposto di no') : `${i.invited_by_name || 'Un collega'} ti chiede di entrare nel team`) : `Richiesta a ${i.user_name}`)),
       h('div.a3r-body',
         h('span.a3r-func', [func?.name, d.area].filter(Boolean).join(' · ')),

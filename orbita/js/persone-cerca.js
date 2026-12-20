@@ -34,7 +34,8 @@ export async function userIdOf(p) {
 // Scelte per una tendina: [valore, nome, { hidden }]. Le persone dell'organigramma (chi non è mai entrato vale «org:<oid>»);
 // gli account fuori dall'organigramma (o non più attivi) arrivano «hidden»: le tendine li mostrano solo se sono già il valore
 // salvato, così un responsabile di prima non sparisce né si perde salvando. `accounts`: solo chi ha già l'account (filtri).
-export function peoplePairs({ accounts = false, exclude = [] } = {}) {
+// `noOperai` (ALM2-214, tendine del CRM): gli operai restano solo come valore già salvato.
+export function peoplePairs({ accounts = false, exclude = [], noOperai = false } = {}) {
   const skip = new Set(exclude.map(String));
   const org = store.people;
   if (!org?.length) { // organigramma non ancora letto: come prima, gli account attivi
@@ -42,7 +43,7 @@ export function peoplePairs({ accounts = false, exclude = [] } = {}) {
   }
   const inOrg = new Set(org.filter(p => p.id).map(p => p.id));
   const pairs = org.filter(p => (p.id || (!accounts && p.email)) && !skip.has(String(p.id)))
-    .map(p => [p.id || `org:${p.oid}`, p.name, {}]);
+    .map(p => [p.id || `org:${p.oid}`, p.name, { hidden: noOperai && Boolean(p.operaio) }]);
   for (const u of store.users) if (!inOrg.has(u.id) && !skip.has(String(u.id))) pairs.push([u.id, u.name, { hidden: true }]);
   return pairs;
 }
@@ -82,15 +83,18 @@ export function wireOrgSelects() {
 }
 
 // <option> per le tendine scritte a mano: stesse regole di peoplePairs; il valore salvato resta sempre tra le scelte.
-export const peopleOptions = (value, opts) =>
+export const peopleOptions = (value, opts) => // opts come peoplePairs
   keepPair(value, peoplePairs(opts)).map(([k, label]) => h('option', { value: String(k), selected: String(k) === String(value ?? '') }, label));
 
 // Gli account che sono persone dell'organigramma (per filtri e schede che servono solo a chi è già entrato).
-export function peopleAccounts() {
+export function peopleAccounts({ noOperai = false } = {}) {
   if (!store.people?.length) return store.users.filter(u => u.active !== false && !u.suspended_at);
-  const ids = new Set(store.people.filter(p => p.id).map(p => p.id));
+  const ids = new Set(store.people.filter(p => p.id && !(noOperai && p.operaio)).map(p => p.id));
   return store.users.filter(u => ids.has(u.id));
 }
 
 // Nomi per i suggerimenti (datalist) dei campi in cui si scrive il nome della persona.
 export const peopleNames = () => [...new Set((store.people?.length ? store.people : store.users.filter(u => u.active !== false)).map(p => p.name).filter(Boolean))];
+
+// Persone dell'organigramma per gli elenchi del CRM (colleghi da invitare, destinatari): senza operai (ALM2-214).
+export const crmPeople = () => (store.people?.length ? store.people.filter(p => !p.operaio) : store.users);

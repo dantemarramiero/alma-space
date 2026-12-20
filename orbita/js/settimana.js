@@ -88,7 +88,7 @@ export async function settimanaView(container, params) {
         h('h2', `${name} ${Number(day.slice(8, 10))}`, day === todayIso ? h('span.wk-now', ' oggi') : null),
         list.length ? list : h('p.small.muted', 'Niente in agenda.'));
     })),
-    h('p.small.muted', 'Ogni riquadro apre il suo dettaglio. La Home di Alma Agorà ne mostra solo oggi.'));
+    h('p.small.muted', 'Ogni riquadro apre il suo dettaglio. La Home di Alma Space ne mostra solo oggi.'));
 }
 
 // Pagina unica dei ticket: «I miei» di partenza, «Creati da me» e «Tutti» con un clic.

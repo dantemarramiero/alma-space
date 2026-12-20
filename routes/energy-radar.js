@@ -101,7 +101,7 @@ function registerEnergyRadar(app, { db, radarFetch }) {
     let cost = 0;
     const errors = [];
     try { added.database_ce = await fromCe(db, settings); } catch (err) { errors.push(`Database CE: ${err.message}`); }
-    try { added.impianti = await fromImpianti(db, settings); } catch (err) { errors.push(`Alma Impianti: ${err.message}`); }
+    try { added.impianti = await fromImpianti(db, settings); } catch (err) { errors.push(`Impianti: ${err.message}`); }
     if (web && settings.web && apiKey) {
       for (const search of R.SEARCHES) {
         if ((await spentThisMonth()) + cost >= settings.quota_eur) { errors.push('Quota del mese finita: la ricerca web riparte il mese prossimo o alzando la quota'); break; }
@@ -279,7 +279,7 @@ function registerEnergyRadar(app, { db, radarFetch }) {
   async function runIfDue() {
     if (!(await isDue(db))) return false;
     const out = await runRadar();
-    console.log(`[energy-radar] giro fatto: Database CE ${out.added.database_ce}, Alma Impianti ${out.added.impianti}, web ${out.added.web}, ${out.cost.toFixed(2)} €${out.errors.length ? ` · ${out.errors.join(' · ')}` : ''}`);
+    console.log(`[energy-radar] giro fatto: Database CE ${out.added.database_ce}, Impianti ${out.added.impianti}, web ${out.added.web}, ${out.cost.toFixed(2)} €${out.errors.length ? ` · ${out.errors.join(' · ')}` : ''}`);
     return true;
   }
   if (!process.env.NODE_TEST_CONTEXT) {

@@ -49,7 +49,7 @@ export function statusLine(e) {
     e.rsvp_by && e.rsvp_open ? ` · adesioni entro il ${dm(e.rsvp_by)}` : '', mine);
 }
 
-// «Vengo / Non vengo / +1 ospite»: risponde e ridisegna (usata anche dalla carta in Agorà sul telefono)
+// «Vengo / Non vengo / +1 ospite»: risponde e ridisegna (usata anche dalla carta in Alma Space sul telefono)
 export async function answer(e, ans, guests = 0) {
   try {
     const r = await put(`/api/eventi/${e.id}/risposta`, { answer: ans, guests });
@@ -244,7 +244,7 @@ function openEditor(ev, onSaved) {
     try {
       const r = ev ? await patch(`/api/eventi/${ev.id}`, body) : await post('/api/eventi', body);
       m.close();
-      toast(ev ? 'Evento aggiornato' : 'Evento creato: ora lo vedono tutti in Agorà');
+      toast(ev ? 'Evento aggiornato' : 'Evento creato: ora lo vedono tutti in Alma Space');
       onSaved(r);
     } catch { saveBtn.disabled = false; }
   }
@@ -253,7 +253,7 @@ function openEditor(ev, onSaved) {
     nav,
     h('div.eve-cols', pane,
       h('aside.eve-prev', h('span.eve-prev-lbl', 'COSÌ LO VEDONO TUTTI'), preview,
-        h('p.eve-prev-note', ev ? 'Salvando, chi ha già detto «Vengo» riceve un avviso se cambi giorno, ora o posto.' : 'Creato l\'evento, lo vedono tutti in Agorà e nel calendario della Home.'))));
+        h('p.eve-prev-note', ev ? 'Salvando, chi ha già detto «Vengo» riceve un avviso se cambi giorno, ora o posto.' : 'Creato l\'evento, lo vedono tutti in Alma Space e nel calendario della Home.'))));
   const m = modal({ title: '', body: bodyEl, left: [foot], actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), nextBtn, saveBtn] });
   m.box.classList.add('eve-modal');
   fill(m.head, cover);
@@ -493,7 +493,7 @@ async function detailPage(view, id) {
     const scrollY = window.scrollY;
     fill(view, h('div.evp',
       h('nav.evp-crumbs', { 'aria-label': 'Percorso' },
-        h('span.evp-path', h('a', { href: '#/benvenuto' }, 'Alma Agorà'), ' › ', h('a', { href: '#/eventi' }, 'Eventi'), ' › ', h('strong', d.title)), tools),
+        h('span.evp-path', h('a', { href: '#/benvenuto' }, 'Alma Space'), ' › ', h('a', { href: '#/eventi' }, 'Eventi'), ' › ', h('strong', d.title)), tools),
       hero(d, reload),
       h('div.evp-grid',
         h('div.evp-main', programCard(d), choicesCard(d), commentsCard(d, reload), albumCard(d, reload)),
@@ -545,11 +545,11 @@ async function listPage(view) {
     const past = e => h('a.ev-past', { href: `#/eventi/${e.id}` }, h('span', e.title), h('span.ev-muted', e.photo_count ? plural(e.photo_count, 'foto', 'foto') : dm(e.starts_on)));
     fill(view, h('div.evl',
       h('header.evl-head',
-        h('div', h('div.ev-eyebrow', 'ALMA AGORÀ'), h('h1.ev-h1', 'Eventi e ', h('b', 'iniziative')), h('p.ev-sub', 'Cene, formazione, giornate in cantiere, feste: chi viene, il programma, il biglietto, le foto.')),
+        h('div', h('div.ev-eyebrow', 'ALMA SPACE'), h('h1.ev-h1', 'Eventi e ', h('b', 'iniziative')), h('p.ev-sub', 'Cene, formazione, giornate in cantiere, feste: chi viene, il programma, il biglietto, le foto.')),
         eventiTabs('eventi'), // ALM2-127: Eventi · Iniziative solidali · Concluse
         h('button.btn.btn-primary.ev-new', { type: 'button', on: { click: () => openEditor(null, r => { location.hash = `#/eventi/${r.id}`; }) } }, ic('plus', 16), 'Nuovo evento')),
       h('div.ev-sec', 'PROSSIMI'),
-      data.upcoming.length ? h('div.evl-grid', data.upcoming.map(item)) : h('div.ev-detail.ev-empty', ic('calendar', 28), h('p', 'Nessun evento in programma. Creane uno: lo vedranno tutti in Agorà.')),
+      data.upcoming.length ? h('div.evl-grid', data.upcoming.map(item)) : h('div.ev-detail.ev-empty', ic('calendar', 28), h('p', 'Nessun evento in programma. Creane uno: lo vedranno tutti in Alma Space.')),
       data.past.length ? [h('div.ev-sec', 'PASSATI'), h('div.evl-past', data.past.map(past))] : null));
   };
   await draw();

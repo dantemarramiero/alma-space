@@ -237,7 +237,7 @@ function isMine(owner) {
   return initials.every(i => rest.some(w => w.startsWith(i)));
 }
 
-// polso dell'Hoshin Kanri: una riga scura; toccandola sale il foglio con True North, pillar e numeri (anche in Agorà)
+// polso dell'Hoshin Kanri: una riga scura; toccandola sale il foglio con True North, pillar e numeri (anche in Alma Space)
 export function hoshinPulse(hk, today = todayISO()) {
   if (!hk?.projects?.length && !hk?.true_north) return null;
   const year = hk.year || new Date().getFullYear();
@@ -536,16 +536,16 @@ export function esploraView(view) {
     h('label.a2-search', icon('search', { size: 16 }), q),
     h('span.a2-section', 'Almacis'),
     h('nav.a2-tiles',
-      tile('#/almacis', 'Almacis', 'building', '#FFF1E5', '#B54E0A'), // ALM2-123: cultura, documenti, link (la Bacheca è in Agorà)
+      tile('#/almacis', 'Almacis', 'building', '#FFF1E5', '#B54E0A'), // ALM2-123: cultura, documenti, link (la Bacheca è in Alma Space)
       tile('#/persone', 'Persone', 'users', '#E8F0F7', '#2F6FA3'),
       tile('#/idee', 'Idee', 'lightbulb', '#F3ECFA', '#6A4A96'),
       tile('#/eventi', 'Eventi', 'calendar', '#E9F1FB', '#24658C'), // ALM2-102
-      tile('#/strategy/hoshin', 'Strategy', 'target', '#2C2C2C', '#FFB27A'),
+      tile('#/strategy/hoshin', 'Strategia', 'target', '#2C2C2C', '#FFB27A'),
       tile('#/projects', 'Progetti', 'folder', '#E7F5EC', '#1F6A41'),
       tile('#/mezzi', 'Mezzi', 'car', '#F1EFEB', '#2C2C2C')),
     h('span.a2-section', 'Strumenti'),
     h('nav.a2-card.a2-lines',
-      store.me.energy ? line('#/energy/vicino', 'Alma Energy', 'zap') : null,
+      store.me.energy ? line('#/energy/vicino', 'Energy', 'zap') : null,
       store.me.crm ? line('#/crm/lead', 'CRM', 'contact') : null,
       store.me.crm ? line('#/crm/fiere', 'Fiere', 'landmark') : null, // ALM2-109 (V19-7)
       store.me.posta_voce ? line('#/posta-voce', 'Posta in macchina', 'car') : null,
@@ -678,7 +678,7 @@ function drawBarUfficio(bar) {
   } } }, h('span.m-tab-ico', icon(ico, { size: 23 }), badge || null), h('span', label));
   bar.style.setProperty('--n', '5');
   bar.replaceChildren(
-    tab('#/benvenuto', 'agora', 'users', 'Agorà'),
+    tab('#/benvenuto', 'agora', 'users', 'Alma Space'),
     tab('#/crm', 'crm', 'contact', 'CRM'),
     h('button.m-tab.m-plus2', { type: 'button', 'aria-label': 'Crea: contatto, biglietto, nota, compito', on: { click: () => import('./app3.js').then(m => m.openPlus()) } }, h('span', icon('plus', { size: 26 }))),
     tab('#/compiti', 'compiti', 'square-check', 'Compiti', h('span.nav-badge.a2-badge', { 'data-badge3': 'compiti', hidden: true })),

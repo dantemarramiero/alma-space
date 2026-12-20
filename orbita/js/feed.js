@@ -41,7 +41,7 @@ export function homeView(view, params) {
       : [stories.el, isMobile() ? todayCard() : null, composerCard(() => reload(), filter)],
     pinnedBox, list, sentinel);
 
-  const feedHead = tag ? null : h('div.page-head.feed-head', h('div', h('span.feed-eyebrow', 'ALMA AGORÀ'), h('h1', 'La ', h('strong', 'Bacheca'), ' di Almacis')),
+  const feedHead = tag ? null : h('div.page-head.feed-head', h('div', h('span.feed-eyebrow', 'ALMA SPACE'), h('h1', 'La ', h('strong', 'Bacheca'), ' di Almacis')),
     h('nav.seg.feed-filters', { 'aria-label': 'Filtro' }, FILTERS.map(([k, l]) => h('a', { href: k ? `#/?filtro=${k}` : '#/', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l))));
   fill(view, h('div.bacheca', feedHead, h('div.home', feedCol, sideColumn())));
 
@@ -252,7 +252,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   title.addEventListener('input', drawPreview);
 
   const body = h('div.pc',
-    h('div.pc-who', avatar(store.me, 44), h('span', h('strong', store.me.name), h('small', 'Pubblica in Alma Agorà · lo vedono tutti'))),
+    h('div.pc-who', avatar(store.me, 44), h('span', h('strong', store.me.name), h('small', 'Pubblica in Alma Space · lo vedono tutti'))),
     kinds,
     h('div.pc-grid',
       h('div.pc-main', title, withMentions(text), strip, garaBox,

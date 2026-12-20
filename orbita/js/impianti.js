@@ -12,7 +12,7 @@ import { radarTab, openSignal, newSignalDialog, TILES } from './crm-radar.js';
 import { garaProgettisti, progettistaCard, progettistiView } from './crm-progettisti.js';
 
 // ALM2-92: il CRM di Alma Impianti = le pagine del CRM centrale con l'area fissa su Impianti (come Alma Energy, ALM2-89)
-const LOCK = { asa: 'impianti', label: 'Alma Impianti', eyebrow: 'CRM Impianti', findLeads: '#/impianti/nuovi-lead', leadBase: '#/impianti/crm/lead' };
+const LOCK = { asa: 'impianti', label: 'Impianti', eyebrow: 'CRM Impianti', findLeads: '#/impianti/nuovi-lead', leadBase: '#/impianti/crm/lead' };
 
 const SECTORS = [['depurazione', 'Depurazione', '#0057B8'], ['fotovoltaico', 'Fotovoltaico', '#E0A400'], ['biometano', 'Biometano', '#2E8B57'], ['edilizia', 'Impianti in edilizia', '#7A5AF8'], ['efficientamento', 'Efficientamento', '#FF8A26']];
 const PHASES = [['greenfield', 'Da sviluppare'], ['autorizzato', 'Autorizzato (RTB)'], ['costruzione', 'In costruzione'], ['esercizio', 'In esercizio']];
@@ -100,7 +100,7 @@ async function daFarePage(box, { fresh = false } = {}) {
       h('dt', 'Aspettare una risposta'), h('dd', `${cfg.wait_days} giorni lavorativi`)));
 
   fill(box,
-    pageTop({ eyebrow: 'Alma Impianti · Da fare', heading: title('Chi chiamare, chi', 'non ha risposto'),
+    pageTop({ eyebrow: 'Impianti · Da fare', heading: title('Chi chiamare, chi', 'non ha risposto'),
       sub: `Il CRM legge la tua posta inviata e i tuoi compiti: se mandi un'email e nessuno risponde, dopo ${cfg.wait_days} giorni lavorativi te lo ricorda qui.`,
       actions: [h('button.btn', { type: 'button', class: dfState.miei ? 'on' : '', 'aria-pressed': String(dfState.miei), on: { click: () => { dfState.miei = !dfState.miei; again(); } } }, dfState.miei ? 'Solo i miei ✓' : 'Solo i miei'),
         h('button.btn', { type: 'button', title: 'Rilegge la posta adesso', on: { click: () => again({ fresh: true }) } }, ic('refresh-cw', 14), 'Aggiorna')] }),
@@ -144,7 +144,7 @@ async function fondiPage(box, openId) {
   const aside = h('aside.cv-card.im-drawer', sel ? loading() : emptyState('landmark', 'Scegli un fondo'));
   fill(box,
     pageTop({ eyebrow: 'Clienti · Fondi e investitori', heading: title('Chi', 'finanzia', 'gli impianti'),
-      sub: 'Un fondo vale dieci clienti: ogni impianto del suo portafoglio è un lavoro da costruire. Gli stessi fondi li vede Alma Energy, con la sua etichetta.',
+      sub: 'Un fondo vale dieci clienti: ogni impianto del suo portafoglio è un lavoro da costruire. Gli stessi fondi li vede Energy, con la sua etichetta.',
       actions: [h('a.btn', { href: '#/impianti/nuovi-lead/fondi' }, ic('sparkles', 15), 'Trova fondi con Alma'), h('button.btn.btn-primary', { type: 'button', on: { click: () => newFundDialog(id => again(id)) } }, ic('plus', 15), 'Nuovo fondo')] }),
     kpis,
     h('div.im-main', h('section.cv-card.im-list', rows), aside));
@@ -166,7 +166,7 @@ async function fundDrawer(box, id, refresh) {
       h('dt', 'Regioni'), h('dd', m.regions.length ? m.regions.join(', ') : 'tutta Italia'),
       h('dt', 'Fase'), h('dd', m.phases.length ? m.phases.map(k => PHASES.find(p => p[0] === k)?.[1] || k).join(', ') : 'qualsiasi'),
       h('dt', 'Cerca EPC'), h('dd', m.seeks_epc ? 'Sì' : 'No'),
-      h('dt', 'Lo seguono'), h('dd', m.bus.map(b => (b === 'energy' ? 'Alma Energy' : 'Alma Impianti')).join(' e ')),
+      h('dt', 'Lo seguono'), h('dd', m.bus.map(b => (b === 'energy' ? 'Energy' : 'Impianti')).join(' e ')),
       m.notes ? h('dt', 'Note') : null, m.notes ? h('dd', m.notes) : null)
       : h('p.im-sub', 'Mandato da compilare: senza, il fondo non si abbina ai progetti.'),
     h('div.im-sec-l', `Progetti che combaciano${r.matches.length ? ` · ${r.matches.length}` : ''}`),
@@ -176,8 +176,8 @@ async function fundDrawer(box, id, refresh) {
       : h('p.im-sub', m ? 'Nessun progetto del radar Impianti combacia adesso.' : '—'),
     h('div.im-sec-l', 'Cosa ha fatto di recente'),
     r.recent?.length ? h('div.im-ledger', r.recent.map(x => h('div.im-hist', h('span.im-sub.im-nw', fmtDate(String(x.created_at).slice(0, 10))),
-      h('span', x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.title) : x.title, x.bu === 'energy' ? h('span.im-sub', ' · Alma Energy') : null))))
-      : h('p.im-sub', 'Nessuna notizia nel radar su questo fondo. Le portano i giri notturni del radar e di Alma Energy.'),
+      h('span', x.url ? h('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.title) : x.title, x.bu === 'energy' ? h('span.im-sub', ' · Energy') : null))))
+      : h('p.im-sub', 'Nessuna notizia nel radar su questo fondo. Le portano i giri notturni del radar e di Energy.'),
     h('div.im-dr-acts',
       h('button.btn.btn-primary', { type: 'button', on: { click: () => mandateDialog(id, m, refresh) } }, m ? 'Modifica il mandato' : 'Compila il mandato'),
       h('button.btn', { type: 'button', on: { click: () => stepDialog({ subjectId: id, subjectName: f.name, onSaved: refresh }) } }, 'Nuovo compito'),
@@ -203,7 +203,7 @@ function mandateDialog(id, m, onSaved) {
   const multi = (options, selected) => { const set = new Set(selected); const el = h('div.cv-chips'); const draw = () => fill(el, options.map(([k, l]) => h('button.cv-chip', { type: 'button', class: set.has(k) ? 'on' : '', 'aria-pressed': String(set.has(k)), on: { click: () => { set.has(k) ? set.delete(k) : set.add(k); draw(); } } }, l))); draw(); return { el, get value() { return [...set]; } }; };
   const techs = multi(SECTORS.map(([k, l]) => [k, l]), m.techs);
   const phases = multi(PHASES, m.phases);
-  const bus = multi([['impianti', 'Alma Impianti'], ['energy', 'Alma Energy']], m.bus);
+  const bus = multi([['impianti', 'Impianti'], ['energy', 'Energy']], m.bus);
   const regions = multi(REGIONS.map(x => [x, x]), m.regions);
   const mil = v => (v ? String(Number(v) / 1e6) : '');
   const tmin = input({ type: 'number', min: 0, step: '0.1', value: mil(m.ticket_min), placeholder: 'es. 5', style: { width: '120px' } });
@@ -247,7 +247,7 @@ async function progettistiPage(box, openId) {
   }) : [emptyState('ruler', prState.f ? 'Nessun progettista in questo gruppo.' : 'Nessun progettista nel CRM. Si aggiungono da Concorrenza e gare → Progettisti, o col tipo «Progettista» su una scheda.')];
   const aside = h('aside.cv-card.im-drawer', sel ? loading() : emptyState('ruler', 'Scegli un progettista'));
   fill(box,
-    pageTop({ eyebrow: 'Alma Impianti · Progettisti', heading: title('I progettisti:', 'dare e avere'),
+    pageTop({ eyebrow: 'Impianti · Progettisti', heading: title('I progettisti:', 'dare e avere'),
       sub: 'Pubblici da ANAC e privati che conosciamo. Il rapporto regge se lo scambio è in equilibrio: qui vedi chi ci ha portato lavoro e a chi dobbiamo ricambiare.',
       actions: [h('a.btn', { href: '#/crm/concorrenza/progettisti' }, 'Classifica ANAC')] }),
     h('section.im-alerts', alert('da_ricambiare', t.da_ricambiare, 'da ricambiare: ci hanno dato più di quanto abbiamo dato'), alert('fermo', t.fermo, `fermi da più di ${r.settings.cadence.progettista} giorni`),
@@ -312,7 +312,7 @@ async function homePage(box) {
   const data = store.crmData || await get('/api/crm');
   store.crmData = data;
   fill(box,
-    pageTop({ eyebrow: 'Alma Impianti · Home', heading: title('La settimana di', 'Alma Impianti'), sub: `${parts[0].toUpperCase()}${parts.slice(1)}.`,
+    pageTop({ eyebrow: 'Impianti · Home', heading: title('La settimana di', 'Impianti'), sub: `${parts[0].toUpperCase()}${parts.slice(1)}.`,
       actions: [h('a.btn', { href: '#/impianti/radar' }, 'Apri il radar'), h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, () => homePage(box)) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
     h('section.im-sectors-row', r.sectors.map(s => h('a.im-sector', { href: '#/impianti/radar' },
       h('div.im-sector-h', h('span.im-dot', { style: { background: s.color } }), h('b', s.label)),
@@ -352,7 +352,7 @@ async function oppListPage(box) {
   const chip = (k, l, n) => h('button.im-alert', { type: 'button', class: oppState.st === k ? 'on' : '', 'aria-pressed': String(oppState.st === k), on: { click: () => { oppState.st = k; again(); } } }, h('b', String(n)), l);
   const go = id => { location.hash = `#/impianti/opportunita/${id}`; };
   fill(box,
-    pageTop({ eyebrow: 'Alma Impianti · Opportunità', heading: title('Le opportunità', 'della BU'),
+    pageTop({ eyebrow: 'Impianti · Opportunità', heading: title('Le opportunità', 'della BU'),
       sub: 'Quelle con «Interessa» dal radar o già su BOSS, con la fase e chi paga, chi progetta, dove si fa. Le offerte restano in BOSS.',
       actions: [h('a.btn', { href: '#/impianti/radar' }, 'Trovane altre nel radar')] }),
     h('section.im-stages', chip('', 'aperte', all.filter(o => o.imp_stage !== 'persa').length), STAGES.map(([k, l]) => chip(k, l, all.filter(o => o.imp_stage === k).length)), chip('persa', 'perse', all.filter(o => o.imp_stage === 'persa').length)),
@@ -459,7 +459,7 @@ async function energivoriPage(box) {
   const toLeads = async ids => {
     const out = await post('/api/crm/impianti/energivori/lead', { ids });
     ids.forEach(id => enPicked.delete(id));
-    toast(`${out.leads} ${out.leads === 1 ? 'azienda è ora un lead' : 'aziende sono ora lead'} di Alma Impianti${out.created < out.leads ? ` (${out.leads - out.created} già nel CRM)` : ''}: le trovi in Lead`);
+    toast(`${out.leads} ${out.leads === 1 ? 'azienda è ora un lead' : 'aziende sono ora lead'} di Impianti${out.created < out.leads ? ` (${out.leads - out.created} già nel CRM)` : ''}: le trovi in Lead`);
     again();
   };
   const regions = Object.keys(r.regions).sort((a, b) => a.localeCompare(b, 'it'));
@@ -512,7 +512,7 @@ function howDialog(est) {
   const m = cvModal({ size: 'sm', title: h('h2', 'Come si calcola'),
     body: h('div.en-form',
       h('p', h('b', 'Punteggio (0–100): '), 'consumo di energia fino a 60 punti (pieno da circa 100 GWh l\'anno) e tetto libero fino a 40 punti (pieno da 20.000 m²).'),
-      h('p', h('b', 'Elenco CSEA: '), 'riporta solo P. IVA, ragione sociale e classe di agevolazione, senza consumi né comune. Queste aziende partono da 40 punti perché sono certificate energivore; la classe si vede e si filtra ma non pesa sul punteggio. Con «Fai diventare lead» entrano nel CRM come lead di Alma Impianti, dove «Cerca su internet» completa sede e settore.'),
+      h('p', h('b', 'Elenco CSEA: '), 'riporta solo P. IVA, ragione sociale e classe di agevolazione, senza consumi né comune. Queste aziende partono da 40 punti perché sono certificate energivore; la classe si vede e si filtra ma non pesa sul punteggio. Con «Fai diventare lead» entrano nel CRM come lead di Impianti, dove «Cerca su internet» completa sede e settore.'),
       h('p', h('b', 'Risparmio stimato: '), `il ${Math.round(est.efficiency * 100)}% del consumo con l'efficienza, più l'energia del fotovoltaico sul tetto (${est.kwp_per_m2} kWp per m², ${est.mwh_per_kwp} MWh per kWp l'anno), a ${est.price_mwh} € per MWh.`),
       h('p', h('b', 'Incentivi: '), 'Transizione 5.0 se c\'è un consumo, certificati bianchi oltre 10 GWh, autoconsumo se c\'è il tetto. Da verificare caso per caso.'),
       h('p.im-sub', 'Sono stime per scegliere chi chiamare prima: i numeri veri vengono dalla diagnosi energetica.')),
@@ -555,7 +555,7 @@ function fundsFinder(box) {
   const picked = new Set();
   const add = h('button.btn.btn-primary', { type: 'button', disabled: true, on: { click: async () => {
     const r = await post('/api/crm/impianti/fondi/aggiungi', { funds: found.filter((_, i) => picked.has(i)) });
-    toast(`${r.added} ${r.added === 1 ? 'fondo è ora un lead' : 'fondi sono ora lead'} di Alma Impianti, col mandato proposto da Alma: li trovi in Lead`);
+    toast(`${r.added} ${r.added === 1 ? 'fondo è ora un lead' : 'fondi sono ora lead'} di Impianti, col mandato proposto da Alma: li trovi in Lead`);
     found = found.map((f, i) => (picked.has(i) ? { ...f, existing: { id: r.ids[[...picked].indexOf(i)] || 0, name: f.name } } : f)); picked.clear(); draw();
   } } }, 'Fai diventare lead');
   const draw = () => {
@@ -578,7 +578,7 @@ function fundsFinder(box) {
     go.disabled = false;
   } } }, ic('search', 14), 'Cerca');
   fill(box, h('section.cv-card.pad', h('div.im-filters', sector, region, go, h('span.cv-grow'), h('a.btn.btn-sm', { href: '#/impianti/fondi' }, 'Mandati dei fondi'), add),
-    h('p.cv-hint', 'Alma cerca in rete fondi e investitori che finanziano impianti in Italia e cercano un costruttore. Tu scegli: quelli spuntati diventano lead di Alma Impianti col tipo «Fondo o investitore» e il mandato trovato (poi lo correggi). Ogni ricerca costa pochi centesimi sul budget del radar Impianti.'),
+    h('p.cv-hint', 'Alma cerca in rete fondi e investitori che finanziano impianti in Italia e cercano un costruttore. Tu scegli: quelli spuntati diventano lead di Impianti col tipo «Fondo o investitore» e il mandato trovato (poi lo correggi). Ogni ricerca costa pochi centesimi sul budget del radar Impianti.'),
     out));
 }
 
@@ -588,7 +588,7 @@ async function nuoviLeadPage(box, tab) {
   fill(box,
     h('a.im-crumb', { href: '#/impianti/crm/lead' }, '‹ Lead'),
     pageTop({ eyebrow: 'CRM Impianti · Lead', heading: title('Trova', 'nuovi lead'),
-      sub: 'Aziende energivore dall\'elenco CSEA e fondi d\'investimento trovati da Alma: quelli che scegli diventano lead di Alma Impianti e li segui dalla pagina Lead.' }),
+      sub: 'Aziende energivore dall\'elenco CSEA e fondi d\'investimento trovati da Alma: quelli che scegli diventano lead di Impianti e li segui dalla pagina Lead.' }),
     h('div.im-filters', h('div.cv-seg', { role: 'tablist', 'aria-label': 'Dove cercare' },
       [['energivori', 'Aziende energivore'], ['fondi', 'Fondi d\'investimento']].map(([k, l]) => h('a', { href: `#/impianti/nuovi-lead/${k}`, role: 'tab', class: k === tab ? 'on' : '', 'aria-selected': String(k === tab) }, l)))),
     inner);

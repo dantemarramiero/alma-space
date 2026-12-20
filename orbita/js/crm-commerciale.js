@@ -28,7 +28,7 @@ const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = (empty = '—') => [['', empty], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = (empty = '—') => [['', empty], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const userName = id => store.users.find(u => u.id === Number(id))?.name || '';
 const personName = p => [p.title, p.first_name, p.last_name].filter(Boolean).join(' ');
 
@@ -415,7 +415,7 @@ export async function weekTab(box, data, { userId = null } = {}) {
       : emptyState('check', 'Tutti i tuoi lead hanno un prossimo passo.')));
 
   fill(box,
-    pageTop({ eyebrow: ['Alma CRM', pill(longDay(today), 'line')], heading: title('La mia', 'settimana'), sub: h('span', sentence),
+    pageTop({ eyebrow: ['CRM', pill(longDay(today), 'line')], heading: title('La mia', 'settimana'), sub: h('span', sentence),
       actions: [who, h('button.btn.btn-primary', { type: 'button', on: { click: () => newSignalDialog(data, again) } }, ic('plus', 15), 'Segnala un\'opportunità')] }),
     radarToTreatCard(toTreat), // ALM2-147 (tavola A): subito sotto la frase, prima dei contatori
     self && new Date().getDay() === 1 ? dupBanner('subject') : null, // il lunedì: i doppioni delle mie aziende (canvas v15)
@@ -471,8 +471,8 @@ export async function settingsTab(box, data, section = 'radar', { asaTab, import
   body.addEventListener('input', dirty);
   body.addEventListener('change', dirty);
   fill(box,
-    settingsCrumb('Alma CRM'),
-    pageTop({ eyebrow: 'Alma CRM · direzione', heading: title('', 'Impostazioni', 'del CRM'), sub: 'Tutto quello che decide come lavora il CRM commerciale. I promemoria cambiano subito, il radar dal giorno dopo.' }),
+    settingsCrumb('CRM'),
+    pageTop({ eyebrow: 'CRM · direzione', heading: title('', 'Impostazioni', 'del CRM'), sub: 'Tutto quello che decide come lavora il CRM commerciale. I promemoria cambiano subito, il radar dal giorno dopo.' }),
     h('div.cv-settings', nav, h('div.cv-sbody', body, bar)));
 
   if (section === 'asa') { onSave = null; return asaTab?.(body); }

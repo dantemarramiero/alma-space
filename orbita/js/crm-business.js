@@ -57,7 +57,7 @@ const field = (label, control, hint) => h('label.nb-fl', h('span.nb-lbl', label)
 const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = (none = '—') => [['', none], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = (none = '—') => [['', none], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const empty = (text, iconName = 'list', action = null) => h('div.nb-empty-s', h('span.nb-ki.nota', ic(iconName)), h('span', text), action);
 const av = (name, cls = '') => h('span.nb-av', { class: cls, title: name || '' }, initials(name || '?'));
 const pill = (text, cls = '') => h('span.nb-pill', { class: cls }, text);
@@ -134,7 +134,7 @@ export async function businessView(container, parts = [], crmData = {}) {
     ctx.refresh = () => businessView(container, [], crmData);
     setTimeout(() => initiativeForm(ctx, preset), 0);
   }
-  const head = h('div.page-head.nb-head', h('div', h('div.en-eyebrow', 'Alma CRM · Strategia commerciale'), h('h1', 'Nuovi ', h('b', 'business')),
+  const head = h('div.page-head.nb-head', h('div', h('div.en-eyebrow', 'CRM · Strategia commerciale'), h('h1', 'Nuovi ', h('b', 'business')),
     h('div.sub', 'Le aree d\'affari in cui stiamo provando a entrare.')),
   d.initiatives.length ? h('div.nb-actions', viewSeg('elenco'), btn('Chiedi un\'idea', () => ideaDialog(ctx), { ico: 'lightbulb' }), btn('Nuova iniziativa', () => initiativeForm({ ...ctx }), { primary: true, ico: 'plus' })) : null);
   if (!d.initiatives.length) return fill(container, h('div.nb', head, emptyState(ctx)));
@@ -182,7 +182,7 @@ async function riepilogoView(container, crmData) {
   const again = () => riepilogoView(container, crmData);
   const t = d.totals;
   const stamp = `${dm(d.today)} alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
-  const head = h('div.page-head.nb-head', h('div', h('div.en-eyebrow', 'Alma CRM · Strategia commerciale'), h('h1', 'Nuovi ', h('b', 'business')),
+  const head = h('div.page-head.nb-head', h('div', h('div.en-eyebrow', 'CRM · Strategia commerciale'), h('h1', 'Nuovi ', h('b', 'business')),
     h('div.sub', `Riepilogo per la riunione di direzione · dati di oggi, ${stamp}`)),
   h('div.nb-actions', viewSeg('riepilogo'), d.open.length ? btn('Esporta per la riunione', () => window.print(), { primary: true, ico: 'file-text' }) : null));
   if (!d.open.length) {
@@ -282,7 +282,7 @@ function riepilogoPrint(d, stamp) {
   const t = d.totals;
   const row = (label, f) => h('tr', h('th', label), d.open.map(i => h('td', f(i))));
   return h('div.nb-print.nb-rp-print', { 'aria-hidden': 'true' },
-    h('div.nb-pr-head', h('div', h('div.en-eyebrow', 'Alma CRM · Nuovi business · riunione di direzione'), h('div.nb-pr-t', 'Riepilogo delle ', h('b', 'iniziative'))),
+    h('div.nb-pr-head', h('div', h('div.en-eyebrow', 'CRM · Nuovi business · riunione di direzione'), h('div.nb-pr-t', 'Riepilogo delle ', h('b', 'iniziative'))),
       h('div.nb-small.muted.nb-right', stamp, h('br'), `${t.open} aperte`)),
     h('div.nb-pr-k', [['Iniziative', String(t.open)], ['Gate da decidere', String(t.decide)], ['Requisiti a posto', `${t.gapsOk} di ${t.gapsTotal}`], ['Spesa', `${eur(t.spent)} / ${eur(t.budget)}`]]
       .map(([l, n]) => h('div', h('div.nb-lbl', l), h('b', n)))),
@@ -1278,7 +1278,7 @@ function outcomesCard(i, o, refresh) {
 function printSheet(i, a, gl) {
   const rows = (title, list) => h('div', h('div.nb-lbl', title), list.length ? list.map(([n, s]) => h('div.nb-pr', h('span', n), h('span.muted', s))) : h('div.nb-pr', h('span.muted', '—')));
   const sheet = h('div.nb-print', { 'aria-hidden': 'true' },
-    h('div.nb-pr-head', h('div', h('div.en-eyebrow', 'Alma CRM · Nuovi business · riunione di direzione'), h('div.nb-pr-t', title2(i.name))),
+    h('div.nb-pr-head', h('div', h('div.en-eyebrow', 'CRM · Nuovi business · riunione di direzione'), h('div.nb-pr-t', title2(i.name))),
       h('div.nb-small.muted.nb-right', day(todayIso()), h('br'), `${i.owner_name || '—'}${i.sponsor_name ? ` · sponsor ${i.sponsor_name}` : ''}`)),
     h('div.nb-row', lightPill(a.light.color, LIGHT[a.light.color]), h('div', a.summary ? a.summary.replace(/\*\*/g, '').split('\n')[0] : a.light.reasons.map(r => r.t).join(' · '))),
     h('div.nb-pr-k', [['Fase', i.phase === 'abbandonata' ? 'Abbandonata' : `${PHASES[PHASE_KEYS.indexOf(i.phase)][1]} (${PHASE_KEYS.indexOf(i.phase) + 1}/5)`], ['Requisiti', `${a.gaps.ok} di ${a.gaps.total}`], ['Clienti contattati', `${a.funnel.contattati} di ${a.funnel.individuati}`], ['Spesa', `${eur(a.spent)} / ${eur(a.budget)}`]]

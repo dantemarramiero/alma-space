@@ -33,7 +33,7 @@ import { businessView } from './crm-business.js';
 import { obiettiviPage, objectivePill, objectiveCard, objectiveDialog } from './crm-obiettivi.js'; // ALM2-148 // ALM2-149: schede delle voci Progetti e Agenda
 import { esitiTab, relazioniTab } from './crm-esiti.js';
 import { ic, dots, pill, av, pageTop, title, card, link, listRow, emptyState, seg, tabsBar as cvTabs, moreMenu, cvModal, choiceChips } from './crm-v2.js';
-import { peoplePairs, keepPair } from './persone-cerca.js';
+import { peoplePairs, keepPair, crmPeople } from './persone-cerca.js';
 
 const TABS = [['settimana', 'Dashboard commerciale'], ['lead', 'Lead'], ['clienti', 'Clienti'], ['fornitori', 'Fornitori'], ['partner', 'Partner e concorrenti'], ['tutte', 'Tutte le anagrafiche'], ['contatti', 'Contatti'], ['asa', 'ASA e accessi'], ['impostazioni', 'Impostazioni'], ['gare', 'Proposte dal radar'], ['sottosoglia', 'Segnali sotto soglia'], ['radar', 'Radar'], ['esiti', 'Vinte e perse'], ['relazioni', 'Chi conosciamo'], ['prima', 'Prima del bando'], ['concorrenza', 'Concorrenza'], ['categorie', 'Categorie merceologiche']]; // categorie: ALM2-134
 const ADMIN_TABS = ['asa', 'impostazioni'];
@@ -69,7 +69,7 @@ const field = (label, control, hint) => h('label.field', h('span', label), contr
 const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = () => [['', '—'], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const rolePills = roles => h('div.en-types', roles.map(r => h('span.pill.crm-role', { class: `crm-r-${r}` }, data.meta.roles[r] || r)));
 const asaPills = asa => h('div.en-types', asa.map(a => h('span.pill.crm-asa', asaLabel(a))));
 const late = d => d && String(d).slice(0, 10) < new Date().toISOString().slice(0, 10);
@@ -78,7 +78,7 @@ const regionOf = code => data.meta.regions.find(r => r.provinces.some(([k]) => k
 const dlist = pairs => h('dl.en-dl', pairs.filter(Boolean).flatMap(([k, val]) => [h('dt', k), h('dd', val ?? '—')]));
 // filtri «owner» e «funzione» delle liste; state.owner / state.fn
 function ownerFunctionFilters(state, load) {
-  const owner = select([['', 'Tutti gli owner'], [String(store.me.id), 'I miei'], ...peoplePairs({ accounts: true, exclude: [store.me.id] })], state.owner,
+  const owner = select([['', 'Tutti gli owner'], [String(store.me.id), 'I miei'], ...peoplePairs({ noOperai: true, accounts: true, exclude: [store.me.id] })], state.owner,
     { 'aria-label': 'Owner', on: { change: e => { state.owner = e.target.value; saveFilter('owner', state.owner); load(); } } });
   const fn = data.functions.length ? select([['', 'Tutte le funzioni'], ...data.functions.map(f => [f, f])], state.fn,
     { 'aria-label': 'Funzione di riferimento', on: { change: e => { state.fn = e.target.value; load(); } } }) : null;
@@ -156,7 +156,7 @@ export async function crmView(container, parts = [], opts = {}) {
   // «Porta avanti» e «I miei progetti» (canvas v9): sala di lancio, portafoglio e scheda del progetto
   if (parts[1] === 'lancio' && ['s', 'i'].includes(parts[2]) && Number(parts[3])) return launchRoom(container, parts[2], Number(parts[3]));
   if ((parts[1] === 'obiettivi' || parts[1] === 'progetti') && parts[2] === 'riunione') return riunionePage(voce('obiettivi', 'riunione')); // riunione commerciale del mese (ALM2-147), scheda di Obiettivi
-  if (parts[1] === 'progetti') { location.replace('#/projects?tipo=opportunita'); return; } // ALM2-164: le opportunità sono progetti di Alma Project
+  if (parts[1] === 'progetti') { location.replace('#/projects?tipo=opportunita'); return; } // ALM2-164: le opportunità sono progetti di Progetti
   if (parts[1] === 'obiettivi') return obiettiviPage(voce('obiettivi', 'obiettivi')); // ALM2-148 (tavola A)
   if (parts[1] === 'calendario') return calendarioPage(container); // il proprio Outlook coi colori del CRM (ALM2-65), da «Dalla tua agenda»
   if (parts[1] === 'fiere') return fierePage(container, parts.slice(2), data); // fiere con partecipanti, Outlook e contatti segnati da soli (ALM2-109), voce a sé (ALM2-164)
@@ -182,7 +182,7 @@ export async function crmView(container, parts = [], opts = {}) {
     const sub = tab === 'partner' ? partnerSub() : tab;
     body = h('div', loading());
     azActs = h('div.cv-top-r');
-    fill(host, h('div.cv-top.cv-az-top', h('div.cv-top-l', h('div.cv-eyebrow', 'Alma CRM'), h('h1.cv-h1', 'Le nostre ', h('b', 'aziende')),
+    fill(host, h('div.cv-top.cv-az-top', h('div.cv-top-l', h('div.cv-eyebrow', 'CRM'), h('h1.cv-h1', 'Le nostre ', h('b', 'aziende')),
       h('p.cv-sub', AZ_HINT[sub] || '')), azActs), aziendeTabs(sub), body);
   }
   const again = () => crmView(container, parts, opts);
@@ -222,11 +222,11 @@ function aziendeTabs(sub) {
 }
 // ALM2-177: i pulsanti della vista vanno nella testata in alto (una volta sola per vista, così «Come si usa» resta al suo posto)
 const azButtons = (...b) => { azActs?.append(...b.filter(Boolean)); };
-// ALM2-89: dentro un'area le intestazioni dicono «CRM Energy» al posto di «Alma CRM»
+// ALM2-89: dentro un'area le intestazioni dicono «CRM Energy» al posto di «CRM» (ALM2-211: era «Alma CRM»)
 function relabel(box) {
   for (const el of box.querySelectorAll('.cv-eyebrow, .cg-kicker, .en-eyebrow')) {
-    const t = [...el.childNodes].find(n => n.nodeType === 3 && n.nodeValue.includes('Alma CRM'));
-    if (t) t.nodeValue = t.nodeValue.replace('Alma CRM', lock.eyebrow || `CRM ${lock.label}`);
+    const t = [...el.childNodes].find(n => n.nodeType === 3 && /^CRM(?= ·|$)/.test(n.nodeValue));
+    if (t) t.nodeValue = t.nodeValue.replace(/^CRM/, lock.eyebrow || `CRM ${lock.label}`);
   }
 }
 
@@ -423,7 +423,7 @@ function reorderView(list, reload) {
   const picked = new Set();
   const canPick = s => data.admin || s.owner_id === store.me.id;
   const count = h('span.cv-grow.cv-small');
-  const owner = select([['', 'Assegna a…'], ...peoplePairs()], '', { 'aria-label': 'Nuovo owner' });
+  const owner = select([['', 'Assegna a…'], ...peoplePairs({ noOperai: true })], '', { 'aria-label': 'Nuovo owner' });
   const assignBtn = h('button.btn.btn-sm', { type: 'button', on: { click: async () => {
     if (!owner.value) return toast('Scegli a chi assegnarli', 'err');
     const r = await post('/api/crm/subjects/bulk', { action: 'assign', ids: [...picked], owner_id: Number(owner.value) });
@@ -534,7 +534,7 @@ async function subjectsTab(box, tab, again) {
       ic('plus', 15), sub === 'clienti' ? 'Nuovo cliente' : sub === 'fornitori' ? 'Nuovo fornitore' : sub === 'partner' ? 'Nuovo partner' : sub === 'concorrenti' ? 'Nuovo concorrente' : azActs ? 'Nuova azienda' : 'Nuova anagrafica')];
   if (azActs) { azButtons(...actions); extra.push(lead); } // ALM2-177: niente titolo a metà pagina, i pulsanti salgono nella testata
   fill(box,
-    azActs ? null : pageTop({ eyebrow: 'Alma CRM · anagrafiche', heading: title('', LIST_TITLE[sub]), sub: lead, actions }),
+    azActs ? null : pageTop({ eyebrow: 'CRM · anagrafiche', heading: title('', LIST_TITLE[sub]), sub: lead, actions }),
     switcher ? h('div.cv-row', switcher) : null,
     dupBanner('subject', sub === 'concorrenti' ? 'concorrente' : sub === 'partner' ? 'partner' : role),
     filterRow(state, () => { state.page = 0; load(); }, { key: true, again, extra }),
@@ -565,7 +565,7 @@ async function roleListTab(box, tab, again) {
   const sup = tab === 'fornitori';
   const role = sup ? 'fornitore' : 'cliente';
   const noun = sup ? 'fornitori' : 'clienti';
-  const tipo = new URLSearchParams(location.hash.split('?')[1] || '').get('tipo') || ''; // dai menu di Alma Impianti
+  const tipo = new URLSearchParams(location.hash.split('?')[1] || '').get('tipo') || ''; // dai menu di Impianti
   const state = { q: '', owner: ownerDefault(), fn: '', key: false, tile: !sup && CLIENT_GROUPS.some(([k]) => k === tipo) ? tipo : '', alert: '', page: 0 };
   const hero = h('div');
   const alerts = h('div');
@@ -1266,7 +1266,7 @@ async function overviewTab(box, s, base, go, people, refresh) {
   const contactsLine = [s.pec && h('a', { href: `mailto:${s.pec}` }, s.pec), s.email && h('a', { href: `mailto:${s.email}` }, s.email), s.phone && h('a', { href: `tel:${s.phone}` }, s.phone), s.website].filter(Boolean);
   const codes = dots([s.boss_code && `BOSS ${s.boss_code}`, s.accounting_code && `Target ${s.accounting_code}`, s.zoho_id && `Zoho ${s.zoho_id}`]);
   const right = [
-    oppCard, // ALM2-164: le opportunità sono progetti di Alma Project
+    oppCard, // ALM2-164: le opportunità sono progetti di Progetti
     linkedToCard('subjects', s.id),
     card({ title: 'Persone', count: people.length, right: people.length ? link('Tutte', { on: { click: () => go('contatti') } }) : null },
       people.length ? people.slice(0, 5).map(x => listRow({ lead: av(personName(x), 'bl'), title: personName(x), meta: dots([x.job, x.is_primary && 'principale']) || null, href: `#/crm/contatti/${x.id}`,
@@ -1907,7 +1907,7 @@ async function contactForm({ contact = null, preset = {}, onSaved }) {
 async function asaTab(box) {
   const { asa } = await get('/api/crm/asa');
   const again = () => asaTab(box);
-  const emails = h('datalist', { id: 'crm-users' }, (store.people || store.users).filter(u => u.email).map(u => h('option', { value: u.email }, u.name)));
+  const emails = h('datalist', { id: 'crm-users' }, crmPeople().filter(u => u.email).map(u => h('option', { value: u.email }, u.name)));
   const asaCard = a => {
     const mail = input({ type: 'email', placeholder: 'email@almacis.it', list: 'crm-users', 'aria-label': `Aggiungi una persona a ${a.label}` });
     const form = h('form.cv-row', { hidden: true, style: { gap: '8px' }, on: { submit: async e => {
@@ -1921,7 +1921,7 @@ async function asaTab(box) {
       h('div.cv-row', h('span.cv-t5.cv-grow', { style: { fontSize: '15px' } }, a.label), a.boss_label ? h('span.cv-hint', `in BOSS: ${a.boss_label}`) : null),
       h('div.cv-row.cv-small.cv-muted', { style: { gap: '12px' } }, h('span', `${a.clients} clienti`), h('span', `${a.leads} lead`)),
       h('div.cv-row.cv-wrap', { style: { gap: '6px' } },
-        people.map(x => h('span.cv-pill.line.big', { title: x.energy ? 'Da Alma Energy' : x.email }, av(x.name || x.email, 'bl'), x.name || x.email,
+        people.map(x => h('span.cv-pill.line.big', { title: x.energy ? 'Da Energy' : x.email }, av(x.name || x.email, 'bl'), x.name || x.email,
           x.energy ? null : h('button.crm-x', { type: 'button', 'aria-label': `Togli ${x.name || x.email}`, on: { click: async () => {
             await del(`/api/crm/asa/${a.key}/members/${encodeURIComponent(x.email)}`);
             again();
@@ -1933,7 +1933,7 @@ async function asaTab(box) {
   const newAsa = input({ placeholder: 'Nome della nuova ASA', maxlength: 60, 'aria-label': 'Nome della nuova ASA' });
   fill(box,
     emails,
-    h('p.cv-small.cv-muted', 'Tutti vedono tutte le anagrafiche: l\'ASA serve per i filtri e per chi riceve segnali e promemoria. I membri di Alma Energy sono dell\'ASA Energy.'),
+    h('p.cv-small.cv-muted', 'Tutti vedono tutte le anagrafiche: l\'ASA serve per i filtri e per chi riceve segnali e promemoria. I membri di Energy sono dell\'ASA Energy.'),
     h('div.cv-grid3', asa.map(asaCard)),
     h('form.cv-card.pad', { on: { submit: async e => {
       e.preventDefault();

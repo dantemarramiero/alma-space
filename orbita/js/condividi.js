@@ -42,7 +42,7 @@ export async function shareDialog({ kind, id, onSent }) {
   const drawWarn = () => {
     const bad = ids.filter(x => blocked.has(x)).map(nameOf);
     fill(warn, bad.length ? h('div.cm-warn', h('span.cm-bang', '!'),
-      h('span', `${bad.join(', ')} ${bad.length === 1 ? one : many}: ${bad.length === 1 ? 'riceverebbe' : 'riceverebbero'} il messaggio ma non ${bad.length === 1 ? 'può' : 'possono'} aprire la scheda. ${bad.length === 1 ? 'Toglila' : 'Toglile'}${kind === 'projects' ? ', oppure aggiungila al progetto dal tab Membri' : kind === 'energy' ? ', oppure chiedi alla direzione di dare Alma Energy' : ', oppure chiedi alla direzione di dare il CRM'}.`)) : null);
+      h('span', `${bad.join(', ')} ${bad.length === 1 ? one : many}: ${bad.length === 1 ? 'riceverebbe' : 'riceverebbero'} il messaggio ma non ${bad.length === 1 ? 'può' : 'possono'} aprire la scheda. ${bad.length === 1 ? 'Toglila' : 'Toglile'}${kind === 'projects' ? ', oppure aggiungila al progetto dal tab Membri' : kind === 'energy' ? ', oppure chiedi alla direzione di dare Energy' : ', oppure chiedi alla direzione di dare il CRM'}.`)) : null);
     pickerBox.querySelectorAll('.person-chip').forEach(chip => {
       const u = data.people.find(x => chip.textContent.includes(x.name));
       chip.classList.toggle('cm-nocrm', Boolean(u && blocked.has(u.id)));

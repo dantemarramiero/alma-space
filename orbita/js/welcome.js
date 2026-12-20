@@ -24,7 +24,7 @@ function greeting() {
 // «Ticket sistema azienda» (assistenza IT): ora porta ad Alma IT, dove si segnala un problema
 const IT_SHORTCUT = /ticket.*sistem|assistenza\s*it|help\s*desk/i;
 function shortcutCard(s, canEdit, edit) {
-  if (IT_SHORTCUT.test(s.label || '')) s = { ...s, url: '#/it/strumenti', hint: 'Assistenza IT: ora porta ad Alma IT', icon: s.icon || 'life-buoy' };
+  if (IT_SHORTCUT.test(s.label || '')) s = { ...s, url: '#/it/strumenti', hint: 'Assistenza IT: ora porta al modulo IT', icon: s.icon || 'life-buoy' };
   const inner = [h('span.wl-ico', icon(s.icon || 'external', { size: 22 })),
     h('span.wl-text', h('strong', s.label), h('span.small.muted', s.url ? s.hint : (canEdit ? 'Indirizzo da impostare' : 'In arrivo')))];
   if (!s.url) return h(canEdit ? 'button.card.wl-shortcut.is-off' : 'div.card.wl-shortcut.is-off', canEdit ? { type: 'button', on: { click: edit } } : {}, inner);

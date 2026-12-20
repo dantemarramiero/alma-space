@@ -117,7 +117,7 @@ async function moveDialog(o, stage, refresh, { back = false } = {}) {
     body: h('div.en-form',
       info.requirements.length ? h('ul.en-reqs', info.requirements.map(r => h('li', { class: r.ok ? 'ok' : 'ko' },
         icon(r.ok ? 'check' : 'x', { size: 15 }), h('div', h('span', r.label), r.ok ? null : h('div.t-meta', r.hint))))) : null,
-      info.creates_project ? h('p.banner', 'Nasce il progetto dell\'opportunità in Alma Space: Gantt, ticket, documenti, email, incontri, note e membri (i membri di Alma Energy).') : null,
+      info.creates_project ? h('p.banner', 'Nasce il progetto dell\'opportunità in Alma Space: Gantt, ticket, documenti, email, incontri, note e membri (i membri di Energy).') : null,
       field('Nota sul passaggio', note)),
     actions: [go],
   });

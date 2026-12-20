@@ -201,7 +201,7 @@ export function openFeedback({ kind = 'tecnico', body = '' } = {}) {
   const send = h('button.btn.btn-primary', { type: 'button', on: { click: submit } }, 'Invia feedback');
   const m = modal({
     title: h('div.fb-head', h('h2', 'Feedback su Alma Space'),
-      h('p.fb-sub', 'Per un problema del computer o del telefono c\'è «Segnala un problema» in Alma IT.')),
+      h('p.fb-sub', 'Per un problema del computer o del telefono c\'è «Segnala un problema» in IT.')),
     body: h('div.fb-form', form.el, h('p.small.muted.fb-note', 'Pagina e dispositivo li aggiungiamo noi.')),
     left: [h('a.btn.btn-ghost.btn-sm', { href: '#/feedback' }, 'Vedi i miei feedback')],
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), send],

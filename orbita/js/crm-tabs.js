@@ -12,6 +12,7 @@ import { dictateButton } from './feedback.js';
 import { uploadNoteFiles, noteFileLinks, meetingWhen } from './project-meetings.js';
 import { proposalSection, syncTwin } from './proposte-persone.js';
 import { ic, dots, pill, card, link, sect, listRow, emptyState, seg, cvModal, mailWho, mailDir } from './crm-v2.js';
+import { crmPeople } from './persone-cerca.js'; // ALM2-214: senza operai
 
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const MONTHS = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
@@ -345,7 +346,7 @@ function scheduleDialog(base, people, onDone) {
   const where = h('input.input', { placeholder: 'Luogo', 'aria-label': 'Luogo' });
   const online = h('input', { type: 'checkbox', role: 'switch' });
   const picked = new Set(people.filter(p => p.email && p.preset).map(p => p.email));
-  const colleagues = (store.people?.length ? store.people : store.users).filter(u => u.active !== false && u.id !== store.me.id).map(u => ({ name: u.name, email: u.email }));
+  const colleagues = crmPeople().filter(u => u.active !== false && u.id !== store.me.id).map(u => ({ name: u.name, email: u.email }));
   const chip = p => h('button.cv-chip', { type: 'button', class: picked.has(p.email) ? 'on' : '', 'aria-pressed': String(picked.has(p.email)), on: { click: e => {
     picked.has(p.email) ? picked.delete(p.email) : picked.add(p.email);
     e.currentTarget.classList.toggle('on', picked.has(p.email));
@@ -447,11 +448,11 @@ export function projectsTab(box, base, { canWrite = true, onCount, newName = '' 
       const done = p.total_tickets ? Math.round(((p.total_tickets - p.open_tickets) / p.total_tickets) * 100) : 0;
       return h('section.cv-card.pad', { style: { gap: '12px' } },
         h('a.cv-row', { href: `#/projects/${p.id}`, style: { textDecoration: 'none', color: 'inherit' } }, h('span.cv-ib', { style: { background: p.color, color: '#fff' } }, ic('folder', 16)),
-          h('div.cv-grow', h('div.cv-t5.cv-ell', p.name), h('div.cv-small.cv-muted', `Alma Project · ${p.owner_name || '—'}`))),
+          h('div.cv-grow', h('div.cv-t5.cv-ell', p.name), h('div.cv-small.cv-muted', `Progetti · ${p.owner_name || '—'}`))),
         h('span.cv-bar', h('i', { style: { width: `${done}%` } })),
         h('div.cv-row', h('span.cv-small.cv-muted.cv-grow', dots([`${p.open_tickets} ticket aperti`, p.due_date && `scade ${fmtDate(p.due_date, { year: true })}`])),
           canWrite ? h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: async () => {
-            if (!await confirmDialog(`Scollegare «${p.name}»? Il progetto resta in Alma Project.`, { ok: 'Scollega' })) return;
+            if (!await confirmDialog(`Scollegare «${p.name}»? Il progetto resta in Progetti.`, { ok: 'Scollega' })) return;
             await del(`${base}/projects/${p.id}`);
             load();
           } } }, 'Scollega') : null));

@@ -22,7 +22,7 @@ export async function categorieTab(box) {
         h('button.cv-lnk.cv-small', { type: 'button', on: { click: () => editDialog(s, draw) } }, 'Modifica'),
         h('button.cv-lnk.cv-small', { type: 'button', on: { click: async () => { await patch(`/api/crm/sottocategorie/${s.id}`, { active: !s.active }); toast(s.active ? `Nascosta «${s.name}»` : `Rimessa «${s.name}»`); draw(); } } }, s.active ? 'Nascondi' : 'Rimetti')) : h('span'));
     fill(box, h('div.cv.sc-page',
-      pageTop({ eyebrow: 'Alma CRM · Fornitori', heading: title('Categorie', 'merceologiche'), sub: 'Le stesse di Target: un fornitore si cerca con le parole che usa l\'amministrazione.',
+      pageTop({ eyebrow: 'CRM · Fornitori', heading: title('Categorie', 'merceologiche'), sub: 'Le stesse di Target: un fornitore si cerca con le parole che usa l\'amministrazione.',
         actions: d.can_edit ? [h('button.btn', { type: 'button', on: { click: () => addDialog(d, cur, draw) } }, ic('plus', 15), 'Sottocategoria'),
           h('button.btn.btn-primary', { type: 'button', on: { click: () => importDialog(d, cur, draw) } }, ic('upload', 15), 'Importa da Target (Excel)')] : [] }),
       h('div.sc-grid',

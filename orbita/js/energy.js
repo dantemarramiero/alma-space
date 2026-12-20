@@ -35,7 +35,7 @@ export const field = (label, control, hint) => h('label.field', h('span', label)
 export const input = (attrs = {}) => h('input.input', attrs);
 export const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = () => [['', '—'], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 export const kindPill = kind => h('span.pill.en-kind', { class: `en-k-${kind}` }, meta.kinds[kind]);
 export const stagePill = (kind, stage) => h('span.pill.en-stage', { class: meta.closedStages?.includes(stage) ? 'en-lost' : stage === 'target' ? 'en-target' : '' }, h('span.dot'), stageLabel(kind, stage));
 
@@ -50,13 +50,13 @@ function read(form) {
 }
 
 export async function energyView(container, parts = []) {
-  if (!store.me.energy) return fill(container, h('div.card.empty', 'Alma Energy è riservato alla BU Energy.'));
+  if (!store.me.energy) return fill(container, h('div.card.empty', 'Energy è riservato alla BU Energy.'));
   // «Vicino a me» sul telefono (app 2.0, 13/11): mappa e opportunità intorno a dove sei
   if (parts[1] === 'vicino') return (await import('./energy-near.js')).nearView(container, new URLSearchParams(location.hash.split('?')[1] || ''));
   // ALM2-89: CRM Energy = le pagine del CRM centrale (Posta, Lead, Clienti, Partner, Contatti, schede) con l'area fissa su Energy
   if (parts[1] === 'crm' || parts[1] === 'posta') {
     const { crmView } = await import('./crm.js');
-    return crmView(container, parts[1] === 'posta' ? ['crm', 'posta', ...parts.slice(2)] : ['crm', ...parts.slice(2)], { lock: { asa: 'energy', label: 'Alma Energy', eyebrow: 'CRM Energy' } });
+    return crmView(container, parts[1] === 'posta' ? ['crm', 'posta', ...parts.slice(2)] : ['crm', ...parts.slice(2)], { lock: { asa: 'energy', label: 'Energy', eyebrow: 'CRM Energy' } });
   }
   // ALM2-93: le pipeline, il Database CE, lo screening e l'elenco delle opportunità stanno dentro il Radar
   const MOVED = { revamping: 'pipeline/revamping', fv: 'pipeline/fv', ppa: 'pipeline/ppa', database: 'impianti/ce', screening: 'impianti/tetti' };
@@ -89,7 +89,7 @@ export async function energyView(container, parts = []) {
   const body = h('div.en-body', loading());
   fill(container,
     // le sezioni sono nel menu laterale del modulo (selettore «Modulo» come in MyWinery): qui il titolo della sezione
-    h('div.page-head', h('div', h('div.en-eyebrow', 'Alma Energy'), h('h1', TABS.find(([k]) => k === tab)[1]))),
+    h('div.page-head', h('div', h('div.en-eyebrow', 'Energy'), h('h1', TABS.find(([k]) => k === tab)[1]))),
     body);
   const data = await get('/api/energy');
   meta = data.meta;
@@ -129,7 +129,7 @@ async function overview(box, data, days = 30) {
     const res = await fetch('/api/energy/cruscotto/excel', { credentials: 'same-origin' });
     if (!res.ok) return toast('Export non riuscito', 'err');
     const url = URL.createObjectURL(await res.blob());
-    const a = h('a', { href: url, download: `Alma Energy ${new Date().toISOString().slice(0, 10)}.xlsx` });
+    const a = h('a', { href: url, download: `Energy ${new Date().toISOString().slice(0, 10)}.xlsx` });
     document.body.append(a);
     a.click();
     a.remove();
@@ -661,19 +661,19 @@ async function openPerson(id, onChange) {
 function membersTab(box, data) {
   const email = input({ type: 'email', placeholder: 'email dell\'account di Alma Space' });
   fill(box, h('section.card.sw-card.en-members',
-    h('h3', 'Chi entra in Alma Energy'),
+    h('h3', 'Chi entra in Energy'),
     h('p.small.muted', 'Solo queste persone vedono il modulo e i suoi dati. Si entra con l\'account Microsoft di Almacis.'),
     h('div.en-links', data.members.map(mb => h('div.en-link',
       h('div.grow', h('strong', mb.name || mb.email), h('div.t-meta', mb.name ? mb.email : 'Non ha ancora fatto l\'accesso ad Alma Space')),
       mb.email === String(store.me.email).toLowerCase() ? h('span.t-meta', 'tu') : h('button.btn.btn-ghost.btn-sm', { type: 'button', on: { click: async () => {
-        if (!await confirmDialog(`Togliere ${mb.name || mb.email} da Alma Energy?`, { ok: 'Togli', danger: true })) return;
+        if (!await confirmDialog(`Togliere ${mb.name || mb.email} da Energy?`, { ok: 'Togli', danger: true })) return;
         await del(`/api/energy/members/${encodeURIComponent(mb.email)}`);
         location.reload();
       } } }, 'Togli')))),
     h('div.en-stage-row', email, h('button.btn', { type: 'button', on: { click: async () => {
       if (!email.value.trim()) return;
       await post('/api/energy/members', { email: email.value });
-      toast('Aggiunto ad Alma Energy');
+      toast('Aggiunto ad Energy');
       location.reload();
     } } }, icon('plus', { size: 15 }), 'Aggiungi'))));
 }

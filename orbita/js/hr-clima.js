@@ -70,7 +70,7 @@ export async function climaView(c) {
     on: { click: () => { try { localStorage.setItem(PER_KEY, k); } catch { /* niente */ } climaView(c); } } }, l)));
 
   const headEl = h('div.page-head.hc-head',
-    h('div', h('div.hr-eyebrow', 'Alma HR'), h('h1', 'Clima'),
+    h('div', h('div.hr-eyebrow', 'HR'), h('h1', 'Clima'),
       h('div.sub', 'Come stanno le persone, dalle faccine della Home. Risposte anonime: mai il voto di una persona, gruppi solo da 5 risposte in su.')),
     h('div.hc-tools', amb, pills));
 
@@ -84,7 +84,7 @@ export async function climaView(c) {
   const kpis = h('div.hc-kpis',
     kpi('Umore medio', [it1(d.media), h('small', ' su 5')], delta(d.delta_media, { label: prima })),
     kpi('Hanno risposto (media al giorno)', d.partecipazione == null ? '—' : `${d.partecipazione}%`,
-      d.partecipazione == null ? h('span.hc-delta.flat', 'servono le persone di BOSS in Alma HR') : delta(d.delta_partecipazione, { unit: ' punti', label: prima })),
+      d.partecipazione == null ? h('span.hc-delta.flat', 'servono le persone di BOSS in HR') : delta(d.delta_partecipazione, { unit: ' punti', label: prima })),
     kpi('Risposte «Male» o «Così così»', `${d.bassi}%`, delta(d.delta_bassi, { unit: ' punti', good: -1, label: prima })),
     kpi('Note anonime ricevute', String(d.note_totali), d.note_totali ? h('a.hc-delta', { href: '#hc-note', on: { click: e => { e.preventDefault(); c.querySelector('#hc-note')?.scrollIntoView({ behavior: 'smooth' }); } } }, 'Leggi le note ›') : h('span.hc-delta.flat', 'nessuna per ora')));
 

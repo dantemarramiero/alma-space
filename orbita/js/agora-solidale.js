@@ -25,10 +25,10 @@ export async function iniziativeView(view, { closed = false } = {}) {
     const d = await get('/api/iniziative');
     const list = closed ? d.closed : d.open;
     fill(view, h('div.cv.ag2-page',
-      pageTop({ eyebrow: 'Alma Agorà', heading: title('Eventi e', 'iniziative'), sub: 'Cene e giornate insieme, e le iniziative solidali: Banco alimentare, Itaca, raccolte.',
+      pageTop({ eyebrow: 'Alma Space', heading: title('Eventi e', 'iniziative'), sub: 'Cene e giornate insieme, e le iniziative solidali: Banco alimentare, Itaca, raccolte.',
         actions: [eventiTabs(closed ? 'concluse' : 'iniziative'), h('button.btn.btn-primary', { type: 'button', on: { click: () => initiativeEditor(null, draw) } }, ic('plus', 15), 'Nuova iniziativa')] }),
       list.length ? h('div.ag2-grid', list.map(i => initiativeCard(i, draw)))
-        : h('section.cv-card', emptyState('heart', closed ? 'Nessuna iniziativa conclusa.' : 'Nessuna iniziativa in corso: creane una, la vedranno tutti in Agorà.')),
+        : h('section.cv-card', emptyState('heart', closed ? 'Nessuna iniziativa conclusa.' : 'Nessuna iniziativa in corso: creane una, la vedranno tutti in Alma Space.')),
       h('p.cv-small.cv-muted', '«Eventi» resta com\'è (cene, convention, visite). Le iniziative hanno un obiettivo che si riempie con chi partecipa.')));
   };
   await draw();
@@ -160,7 +160,7 @@ export async function solidaleView(view, params) {
     const chip = (k, label, count) => h('button.cv-pill.big', { type: 'button', class: f.tab === k ? 'or' : 'line', 'aria-pressed': String(f.tab === k), on: { click: () => { f.tab = k; draw(); } } },
       count !== undefined ? `${label} · ${count}` : label);
     fill(box,
-      pageTop({ eyebrow: 'Alma Agorà', heading: title('Mercatino', 'solidale'),
+      pageTop({ eyebrow: 'Alma Space', heading: title('Mercatino', 'solidale'),
         sub: h('span', 'Oggetti usati e resi di cantiere tra colleghi.', d.initiative ? [' Quello che si paga va a ', h('a', { href: '#/eventi/iniziative' }, d.initiative.title), d.raised ? ` · raccolti ${eur(d.raised)}` : '', '.'] : ''),
         actions: [h('button.btn.btn-primary', { type: 'button', on: { click: () => itemDialog(draw) } }, ic('plus', 15), 'Metti un oggetto')] }),
       h('div.cv-row.cv-wrap.ag2-filters',

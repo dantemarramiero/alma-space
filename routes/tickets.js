@@ -349,7 +349,7 @@ function registerTickets(app, { db, auth, baseUrl, access, notifier, alerts }) {
       if (cols.length) {
         await q.query(`UPDATE tickets SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`,
           [id, ...Object.values(fields)]);
-        await ticketToTask(q, id, fields); // Alma Strategy: la contromisura dell'A3 segue stato, titolo e scadenza
+        await ticketToTask(q, id, fields); // Strategia: la contromisura dell'A3 segue stato, titolo e scadenza
       }
       if (cols.length || assigneeIds) await ticketToStep(q, id, fields, assigneeIds); // Nuovi business: il passo del piano segue il compito (ALM2-79)
       if (assigneeIds) await setAssignees(q, id, assigneeIds);

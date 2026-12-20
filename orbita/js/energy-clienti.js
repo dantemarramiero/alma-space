@@ -24,7 +24,7 @@ export async function clientiView(box, params) {
   const tiles = h('section.en-cl-tiles', { 'aria-label': 'Filtri' }, loading());
   const list = h('section.card.sw-card.en-cl-list', loading());
   fill(box,
-    h('p.muted.en-lead', 'È il CRM centrale, visto da Alma Energy: quello che scrivi qui lo vedono tutte le BU, e viceversa. Ogni tessera è un filtro.'),
+    h('p.muted.en-lead', 'È il CRM centrale, visto da Energy: quello che scrivi qui lo vedono tutte le BU, e viceversa. Ogni tessera è un filtro.'),
     h('div.toolbar.en-sel-toolbar', h('span.grow'),
       h('a.btn', { href: '#/crm' }, 'Apri nel CRM centrale'),
       h('a.btn.btn-primary', { href: '#/energy/aziende' }, icon('plus', { size: 15 }), 'Nuova azienda')),
@@ -115,7 +115,7 @@ async function fondiView(box, reload) {
       } } }, 'Proponi Almacis come EPC')));
   fill(box,
     h('div.en-cl-hero', h('h2', h('b', n === 1 ? '1 fondo' : `${num(n)} fondi`), ' cercano un EPC adesso'),
-      h('p.muted', 'Alma li trova nelle notizie (ogni notte, nel radar energia) e li confronta con i nostri progetti. Sono gli stessi fondi del CRM centrale e di Alma Impianti.')),
+      h('p.muted', 'Alma li trova nelle notizie (ogni notte, nel radar energia) e li confronta con i nostri progetti. Sono gli stessi fondi del CRM centrale e di Impianti.')),
     h('div.en-cl-kpis', kpi('Da chiamare', num(n), true), kpi('Fondi nel CRM', num(d.kpi.fondi)), kpi('In contatto', num(d.kpi.in_contatto)), kpi('Capitale da investire', eurShort(d.kpi.capitale))),
     cards.length ? h('div.en-cl-cards', cards.map(({ kind, x }) => (kind === 'nuovo' ? newsCard(x) : crmCard(x))))
       : h('div.card.empty', 'Nessun fondo nuovo da chiamare: il radar energia ne cerca ogni notte.'),
@@ -171,7 +171,7 @@ async function energivoriView(box, reload) {
       kpi('In contatto', num(d.kpi.in_contatto)), kpi('Risparmio possibile', `${eurShort(d.kpi.risparmio)}/anno`)),
     cards.length ? h('div.en-cl-cards', cards)
       : h('div.card.empty', d.kpi.totale ? 'Nessuno da chiamare adesso: chi c\'è è già in contatto o rimandato.'
-        : 'Ancora nessun energivoro: il radar energia li cerca ogni giorno nelle notizie, e l\'elenco completo si carica da Alma Impianti → Energivori.'),
+        : 'Ancora nessun energivoro: il radar energia li cerca ogni giorno nelle notizie, e l\'elenco completo si carica da Impianti → Energivori.'),
     h('section.card.sw-card', h('div.en-cl-head', h('h2', 'Tutti gli energivori'), h('a.btn.btn-sm', { href: '#/impianti/energivori' }, 'Carica o aggiorna l\'elenco')),
       d.elenco.length ? d.elenco.map(e => h(e.subject_id ? 'a.en-cl-row' : 'div.en-cl-row', e.subject_id ? { href: `#/crm/scheda/${e.subject_id}` } : {},
         h('span.en-cl-av', { style: { background: avColor(e.name) } }, initials(e.name)),

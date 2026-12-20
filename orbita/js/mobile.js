@@ -88,7 +88,7 @@ const TABS = {
   procurement: [['#/procurement/home', 'procurement-home', 'house', 'Home'], ['#/procurement/capitolato', 'procurement-capitolato', 'package', 'Capitolato'], ['#/procurement/chiedi', 'procurement-chiedi', 'sparkles', 'Alma'], ['#/procurement/quotazioni', 'procurement-quotazioni', 'send', 'Quotazioni']],
   energy: [['#/energy/panoramica', 'energy-panoramica', 'layout-dashboard', 'Panoramica'], ['#/energy/radar', 'energy-radar', 'radar', 'Radar'], ['#/energy/target', 'energy-target', 'zap', 'Progetti'], ['#/energy/crm/contatti', 'energy-crm-contatti', 'contact', 'Contatti']],
 };
-let current = { key: 'planet', label: 'Alma Agorà', modules: [] };
+let current = { key: 'planet', label: 'Alma Space', modules: [] };
 
 function drawTabs() {
   const bar = document.getElementById('m-tabs');

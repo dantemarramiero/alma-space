@@ -1244,7 +1244,7 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
   // collegata all'opportunità e le risposte nuove entrano da sole o aspettano il sì di chi l'ha collegata (come ALM2-67).
   const canEnergy = async req => Boolean(energyAccess && await energyAccess.canUse(req));
   async function energyOnly(req) {
-    if (!(await canEnergy(req))) throw new HttpError(403, 'La pipeline di Alma Energy è riservata ai membri del modulo');
+    if (!(await canEnergy(req))) throw new HttpError(403, 'La pipeline di Energy è riservata ai membri del modulo');
   }
   const ROLE_BY_KIND = { ppa_onsite: 'cliente', revamping: 'proprietario', fv_classico: 'sviluppatore' };
 
@@ -1321,7 +1321,7 @@ function registerCrmPosta(app, { db, auth, alerts, notifier, radarFetch, mailFak
     const opp = await db.tx(async q => {
       if (first.conversation_id) {
         const { rows: [dup] } = await q.query('SELECT opportunity_id FROM energy_mail_threads WHERE conversation_id = $1 LIMIT 1', [first.conversation_id]);
-        if (dup) throw new HttpError(409, 'Questa conversazione è già collegata a un\'opportunità di Alma Energy');
+        if (dup) throw new HttpError(409, 'Questa conversazione è già collegata a un\'opportunità di Energy');
       }
       let companyId = null;
       if (useCompany?.kind === 'crm') companyId = useCompany.id;
