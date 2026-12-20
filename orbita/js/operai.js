@@ -77,7 +77,7 @@ export async function operaiHome(view) {
   // dall'azienda: l'ultima comunicazione (o post in evidenza)
   const com = (ag?.azienda || [])[0];
   const fresh = (ag?.azienda || []).filter(p => isNew(p.created_at)).length;
-  const comCard = h('a.op-card.op-com', { href: '#/benvenuto?filtro=comunicazioni' },
+  const comCard = h('a.op-card.op-com', { href: '#/bacheca?f=comunicazioni' }, // ALM2-209: la bacheca degli operai, non l'Agorà dell'ufficio
     h('span.op-com-bar'),
     h('span.op-com-in',
       h('span.op-row', h('span.op-k.or', "DALL'AZIENDA"), fresh ? h('span.op-tag.or', fresh === 1 ? '1 nuova' : `${fresh} nuove`) : null),
@@ -96,10 +96,9 @@ export async function operaiHome(view) {
     h('span.op-ico', { class: cls }, ic(ico, 22)),
     h('span.op-tile-t', h('strong', title), h('small', sub)),
     badge ? h('span.op-tag.op-tile-badge', { class: cls }, badge) : null);
-  const ideasNew = home?.ideas?.month || 0;
   const grid = h('div.op-grid',
     tile('#/hr-point', 'bl', 'calendar', 'HR Point', 'Prendi un appuntamento'),
-    tile('#/idee', 'ye', 'lightbulb', 'Idee', 'Il laboratorio', ideasNew ? `${ideasNew} nuove` : null),
+    tile('#/cantieri', 'gy', 'hard-hat', 'Cantieri', 'Foto e diario'), // ALM2-209: le Idee passano nella barra in basso
     tile('#/mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
@@ -260,7 +259,7 @@ export function drawBarOperai() {
   bar.style.setProperty('--n', '5');
   bar.replaceChildren(
     tab('#/benvenuto', 'agora', 'users', 'Agorà'),
-    tab('#/cantieri', 'cantieri', 'hard-hat', 'Cantieri'),
+    tab('#/idee', 'idee', 'lightbulb', 'Idee'), // ALM2-209: Laboratorio delle idee al posto di Cantieri
     h('a.m-tab.m-plus2', { href: '#/racconta', 'aria-label': 'Racconta il cantiere' }, h('span', icon('plus', { size: 26 }))),
     tab('#/bacheca', 'bacheca', 'layout-dashboard', 'Bacheca'),
     tab('#/io', 'io', 'user', 'Io'));

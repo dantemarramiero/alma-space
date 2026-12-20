@@ -599,10 +599,20 @@ export async function ioView(view) {
   const themeVal = h('span.a2-muted', `${THEMES.find(([k]) => k === theme)[1]} ›`);
   themeBtn.append(themeVal);
   const line = (href, label, ico, right) => h('a.a2-line', { href }, h('span.a2-line-ico', icon(ico, { size: 18 })), h('span', label), right || h('span.a2-muted', '›'));
+  const privacyBtn = () => h('button.a2-line', { type: 'button', on: { click: () => foto.openInformativa() } }, h('span.a2-line-ico', icon('shield-check', { size: 18 })), h('span', 'Privacy e foto'), h('span.a2-muted', '›')); // ALM2-202
+  const phoneLine = () => line('#/notifiche/impostazioni', 'Il mio telefono', 'phone', h('span', { class: `a2-st ${pushCls === 'ok' ? 'green' : pushCls === 'ko' ? 'red' : 'grey'}` }, pushLabel));
+  // ALM2-209 (tavola 22, Dante 20/12): agli operai solo quello che serve; niente numeri, Esplora, Almacis, biglietto, firma, posta CRM, contributo, manuali
+  const operai = document.body.classList.contains('op-vista');
+  const operaiLines = operai ? h('nav.a2-card.a2-lines',
+    line(`#/u/${store.me.id}`, 'Il mio profilo', 'user'),
+    line('#/notifiche/impostazioni', 'Le mie notifiche', 'bell'),
+    phoneLine(),
+    privacyBtn(),
+    themeBtn) : null;
   fill(view, h('div.a2-page.a2-io',
     h('button.a2-textbtn', { type: 'button', style: { alignSelf: 'flex-start' }, on: { click: () => document.getElementById('back').click() } }, '‹ Indietro'),
     h('div.a2-io-top', avatar(me, 84), h('strong', me.name), h('span.a2-muted', [me.job_title, me.department].filter(Boolean).join(' · ') || me.email)),
-    h('div.a2-nums',
+    operai ? null : h('div.a2-nums',
       h('a', { href: '#/lavoro' }, h('strong', String(home.my.open)), h('small', 'ticket aperti')),
       h('a', { href: '#/settimana' }, h('strong', cal ? String(meets) : '–'), h('small', 'incontri questa settimana')),
       h('span', h('strong.orange', String(grazie)), h('small', 'grazie in 30 giorni'))),
@@ -610,7 +620,7 @@ export async function ioView(view) {
       h('span', h('strong', mieMedaglie.length === 1 ? 'Hai una medaglia' : `Hai ${mieMedaglie.length} medaglie`),
         h('small', mieMedaglie.map(m => m.cantiere).join(', ')))) : null,
     foto.vistaCard(), // ALM2-202: gli amministratori guardano l'app come un operaio (tavola 16)
-    h('nav.a2-card.a2-lines',
+    operai ? operaiLines : h('nav.a2-card.a2-lines',
       line('#/esplora', 'Tutte le funzioni', 'grid-3x3'), // app 3.0: Esplora non è più nella barra in basso
       line('#/almacis', 'Almacis: cultura, documenti, link', 'building'), // ALM2-123
       line(`#/u/${store.me.id}`, 'Il mio profilo', 'user'),
@@ -622,8 +632,8 @@ export async function ioView(view) {
       line('#/notifiche/impostazioni', 'Le mie notifiche', 'bell'),
       store.me.is_admin ? line('#/impostazioni', 'Impostazioni di Alma Space', 'settings') : null,
       line('#/impostazioni/manuali', 'Manuali d\'uso', 'book-open'),
-      h('button.a2-line', { type: 'button', on: { click: () => foto.openInformativa() } }, h('span.a2-line-ico', icon('shield-check', { size: 18 })), h('span', 'Privacy e foto'), h('span.a2-muted', '›')), // ALM2-202
-      line('#/notifiche/impostazioni', 'Il mio telefono', 'phone', h('span', { class: `a2-st ${pushCls === 'ok' ? 'green' : pushCls === 'ko' ? 'red' : 'grey'}` }, pushLabel)),
+      privacyBtn(),
+      phoneLine(),
       themeBtn),
     // feedback su Alma Space (ALM2-56): la finestra e «I miei feedback»
     h('nav.a2-card.a2-lines',
@@ -658,7 +668,7 @@ export function drawBar() {
     if (op) m.drawBarOperai(); else drawBarUfficio(bar);
   });
 }
-const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'agora', idee: 'agora', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'agora', racconta: 'agora', cantieri: 'cantieri', bacheca: 'bacheca', io: 'io' };
+const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'bacheca', idee: 'idee', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'agora', racconta: 'agora', cantieri: 'agora', bacheca: 'bacheca', io: 'io' }; // ALM2-209: Idee nella barra, Cantieri dalla home
 function drawBarUfficio(bar) {
   if (bar.dataset.v3 === '1') return;
   bar.dataset.v3 = '1';

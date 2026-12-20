@@ -18,19 +18,22 @@ export async function profileView(view, id) {
     return fill(view, h('div.card.empty', 'Persona non trovata.'));
   }
   const own = p.id === store.me.id;
+  const operai = document.body.classList.contains('op-vista'); // ALM2-209: agli operai niente cose d'ufficio
 
   const stat = (n, label) => h('div.stat', h('strong', String(n)), h('span', label)); // String: h() salterebbe lo 0
   const head = h('header.profile-head',
     h('div.profile-av', ringAvatar(p, 132, { onStory: uid => openStories(uid, { onChange: () => profileView(view, id) }) })),
     h('div.profile-info',
       h('div.profile-name-row', h('h1', p.name),
-        own
+        own && operai
+          ? [h('button.btn', { type: 'button', on: { click: () => editProfile(() => profileView(view, id)) } }, 'Modifica profilo')]
+          : own
           ? [h('button.btn', { type: 'button', on: { click: () => editProfile(() => profileView(view, id)) } }, 'Modifica profilo'),
             h('a.btn', { href: '#/biglietto' }, lucide('qr-code', { size: 16 }), 'Il mio biglietto'),
             h('a.btn', { href: '#/firma' }, lucide('pencil', { size: 16 }), 'La mia firma'),
             h('a.btn', { href: '#/posta-mia' }, lucide('lock', { size: 16 }), 'La mia posta nel CRM')]
           : [messageButton(p), store.me.is_admin ? h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'Compleanno e data di assunzione (per la pagina di benvenuto)', on: { click: () => editDates(p) } }, lucide('cake', { size: 16 }), 'Date') : null]),
-      h('div.profile-stats', stat(p.post_count, p.post_count === 1 ? 'post' : 'post'), stat(p.likes_received, 'mi piace ricevuti'), stat(p.open_tickets, 'ticket aperti')),
+      h('div.profile-stats', stat(p.post_count, p.post_count === 1 ? 'post' : 'post'), stat(p.likes_received, 'mi piace ricevuti'), operai ? null : stat(p.open_tickets, 'ticket aperti')),
       h('div.profile-handle', `@${p.handle}`, p.job_title ? h('span', ` · ${p.job_title}`) : null),
       p.medaglie?.length ? h('a.profile-medals', { href: '#/foto-anno' }, lucide('badge-check', { size: 16 }),
         p.medaglie.length === 1 ? `Medaglia del cantiere ${p.medaglie[0].cantiere}` : `${p.medaglie.length} medaglie dei cantieri: ${p.medaglie.map(m => m.cantiere).join(', ')}`) : null, // ALM2-202
@@ -49,7 +52,7 @@ export async function profileView(view, id) {
   }
 
   const postsBox = p.posts.length ? grid : h('div.empty', own ? 'Non hai ancora pubblicato nulla. Il tuo primo post compare qui.' : 'Nessun post per ora.');
-  if (!own) return fill(view, h('div.profile', head, h('div.profile-tabs', h('span.on', 'Post')), postsBox));
+  if (!own || operai) return fill(view, h('div.profile', head, h('div.profile-tabs', h('span.on', 'Post')), postsBox));
 
   // Nel proprio profilo, come la griglia di Instagram: i post e i progetti (un riquadro colorato per progetto)
   const projects = activeProjects().filter(x => x.status !== 'done');
