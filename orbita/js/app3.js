@@ -14,7 +14,6 @@ import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, s
 import { getMic, releaseMic } from './microfono.js';
 import { sheet, swipeRow, ticketSheet, ticketDone, ticketLater, openPlusAltro, hoshinPulse } from './app2.js';
 import { armCall } from './crm-chiamate.js';
-import { climaFaces } from './clima.js'; // ALM2-201: «Come stai oggi?»
 import { buCell, buName } from './crm-bu.js'; // ALM2-192: BU colorate sotto il nome // ALM2-190: dopo «Chiama», al rientro «Com'è andata?»
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -117,8 +116,8 @@ export function agoraView(view, params) {
   const stories = col?.querySelector('.stories, .stories-bar, .story-bar') || null;
   // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata e «Foto dal cantiere» (storie dai cantieri, C1)
   const foto = fotoButton();
-  const clima = h('section.a3-clima', h('span.clima-q', 'Come stai oggi?'), climaFaces({ phone: true })); // ALM2-201
-  col?.prepend(head, clima, ...(stories ? [stories] : []), today, foto);
+  // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine; resta sul computer
+  col?.prepend(head, ...(stories ? [stories] : []), today, foto);
   siteStories(stories); // le storie dei cantieri davanti a quelle delle persone
   foto.after(pills);
   pills.after(top);
