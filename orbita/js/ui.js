@@ -84,18 +84,6 @@ export function modal({ title, body, actions = [], left = [], wide = false, draw
   return { close, box, head, foot };
 }
 
-// Mercatino (Dante 20/12): il tasto resta ovunque, ma non è ancora pronto: al clic «Arriva presto!»
-export function arrivaPresto(e) {
-  e?.preventDefault?.();
-  e?.stopPropagation?.();
-  const m = modal({
-    title: 'Arriva presto!',
-    body: h('p', { style: { margin: 0 } }, 'Il Mercatino non è ancora pronto: ci stiamo lavorando. Presto qui potrai comprare, vendere e regalare tra colleghi.'),
-    actions: [h('button.btn.btn-primary', { type: 'button', on: { click: () => m.close() } }, 'Ok')],
-  });
-  return m;
-}
-
 export function confirmDialog(message, { ok = 'Conferma', danger = false } = {}) {
   return new Promise(resolve => {
     let done = false;

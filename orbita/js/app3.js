@@ -3,7 +3,7 @@
 // nota, dare un compito, mostrare il proprio biglietto e scansionare quello degli altri. Barra in basso:
 // Agorà · CRM · + · Compiti · Avvisi. Tutto il resto (Esplora, Io) si apre dalla foto in alto.
 // Usa solo API che esistono già (contatti, aziende, note e passi del CRM, ticket, biglietto, Alma per leggere i biglietti).
-import { h, fill, avatar, loading, toast, toISODate, addDays, debounce, timeAgo, arrivaPresto } from './ui.js';
+import { h, fill, avatar, loading, toast, toISODate, addDays, debounce, timeAgo } from './ui.js';
 import { get, post, patch } from './api.js';
 import { store, userById, firstName, activeProjects } from './store.js';
 import { icon } from './icons.js';
@@ -91,10 +91,10 @@ export function voiceButton({ onText, label = 'Tocca e parla', big = false }) {
 // In alto: saluto, il mio QR, una riga sottile per il lavoro, storie, filtri che restano in alto, la news in evidenza
 // grande e «Oggi in Almacis» (compleanni, nuovi arrivi, anniversari con un pulsante); poi il sondaggio e la bacheca.
 // ALM2-123: comunicazioni aziendali, forum e mercatino dalla vecchia intranet
-const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Cantieri'], ['mercatino', 'Mercatino'], ['grazie', 'Grazie']];
+const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Cantieri'], ['mercatino', 'Mercatino solidale'], ['grazie', 'Grazie']];
 export function agoraView(view, params) {
-  // Mercatino non ancora pronto: chi ci arriva da un link vede «Arriva presto!» e resta su «Per te»
-  if (params.get('filtro') === 'mercatino') { arrivaPresto(); history.replaceState(null, '', '#/benvenuto'); }
+  // Mercatino e Cantiere solidale sono una cosa sola (Dante 20/12): il Mercatino solidale, #/solidale
+  if (params.get('filtro') === 'mercatino') { location.replace('#/solidale'); return () => {}; }
   const filter = AGORA_FILTERS.some(([k]) => k && k !== 'mercatino' && k === params.get('filtro')) ? params.get('filtro') : '';
   // ALM2-158: su «Per te» gli ultimi 3 post e i link rapidi in riquadri; «Vedi tutta la Bacheca» (?tutto=1) scorre tutto
   const cleanup = homeView(view, filter ? new URLSearchParams({ filtro: filter })
@@ -111,7 +111,7 @@ export function agoraView(view, params) {
     h('div.a3-day-next', h('span.a3-day-t', '…'), h('span.a3-day-go')),
     h('div.a3-day-chips', h('a.a3-day-chip.red', { href: '#/compiti', hidden: true }), h('a.a3-day-chip', { href: '#/compiti' }, '…')));
   const pills = h('nav.a3-pills.a3-sticky', { 'aria-label': 'Filtro' },
-    AGORA_FILTERS.map(([k, l]) => h('a.a3-pill', { href: k ? `#/benvenuto?filtro=${k}` : '#/benvenuto', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null, on: k === 'mercatino' ? { click: arrivaPresto } : {} }, l)),
+    AGORA_FILTERS.map(([k, l]) => h('a.a3-pill', { href: k === 'mercatino' ? '#/solidale' : k ? `#/benvenuto?filtro=${k}` : '#/benvenuto', class: k === filter ? 'on' : '', 'aria-current': k === filter ? 'page' : null }, l)),
     h('a.a3-pill', { href: '#/persone' }, 'Persone'),
     h('a.a3-pill', { href: '#/eventi' }, 'Eventi')); // ALM2-102
   const top = h('div.a3-piazza');

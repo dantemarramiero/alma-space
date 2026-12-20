@@ -2,7 +2,7 @@
 // informativa privacy, vista operaio per gli amministratori (canvas HcDs5yDWRUeQrefcZZ3tUQ, tavole 1–17, approvato da Dante il 18/12/2026).
 // Le cifre del premio non sono in evidenza per chi partecipa: stanno solo dentro «Come funziona» (tasto «i»);
 // le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per caricarle su Edenred.
-import { h, fill, avatar, loading, toast, modal, isMobile, arrivaPresto } from './ui.js';
+import { h, fill, avatar, loading, toast, modal, isMobile } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store, userById, firstName } from './store.js';
 import { icon } from './icons.js';
@@ -334,9 +334,10 @@ function pubblicataPage(view, p, cantieri, d) {
 
 // ── la Bacheca degli operai (tavola 9) ────────────────────────────────────────────────────────────
 // ALM2-208: «Foto dell'anno» = solo le foto in gara (tavola 20)
-const FILTRI = [['', 'Tutto'], ['gara', "Foto dell'anno", 'trophy'], ['comunicazioni', "Dall'azienda"], ['cantieri', 'Dai cantieri'], ['forum', 'Domande'], ['mercatino', 'Mercatino']];
+const FILTRI = [['', 'Tutto'], ['gara', "Foto dell'anno", 'trophy'], ['comunicazioni', "Dall'azienda"], ['cantieri', 'Dai cantieri'], ['forum', 'Domande'], ['mercatino', 'Mercatino solidale']];
 export async function bachecaOperai(view, params) {
-  if (params?.get('f') === 'mercatino') arrivaPresto(); // Mercatino non ancora pronto
+  // il Mercatino è il Mercatino solidale (Dante 20/12): #/solidale
+  if (params?.get('f') === 'mercatino') { location.replace('#/solidale'); return; }
   const filtro = FILTRI.some(([k]) => k !== 'mercatino' && k === params?.get('f')) ? params.get('f') : '';
   const { postCard, openComposer } = await import('./feed.js');
   const done = () => { toast('Pubblicato in bacheca'); rerender(); };
@@ -376,9 +377,9 @@ export async function bachecaOperai(view, params) {
       h('div.fa-tiles',
         tile('camera', 'Foto', 'or', () => { location.hash = '#/racconta'; }),
         tile('message', 'Domanda', 'bl', () => scrivi({ kind: 'forum' })),
-        tile('gift', 'Vendo o regalo', 'gr', arrivaPresto)),
+        tile('gift', 'Vendo o regalo', 'gr', () => { location.hash = '#/solidale?nuovo=1'; })),
       h('p.op-note', 'Esce subito: la vedono tutti i colleghi, operai e ufficio.')),
-    h('div.op-chips.fa-filters', FILTRI.map(([k, l, ico]) => h('a.op-chip', { href: k ? `#/bacheca?f=${k}` : '#/bacheca', class: k === filtro ? 'on' : '', 'aria-current': k === filtro ? 'true' : null, on: k === 'mercatino' ? { click: arrivaPresto } : {} }, ico ? ic(ico, 16) : null, l))),
+    h('div.op-chips.fa-filters', FILTRI.map(([k, l, ico]) => h('a.op-chip', { href: k === 'mercatino' ? '#/solidale' : k ? `#/bacheca?f=${k}` : '#/bacheca', class: k === filtro ? 'on' : '', 'aria-current': k === filtro ? 'true' : null }, ico ? ic(ico, 16) : null, l))),
     list, more));
   await load().catch(err => fill(list, h('p.op-note', err.message)));
 }

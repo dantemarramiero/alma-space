@@ -1,6 +1,6 @@
 // Bacheca dell'intranet (prima era la Home): storie, nuovo post, post in evidenza + cronologici a scorrimento
 // infinito, filtri (News aziendali, Dai cantieri, Grazie a…, Del mio reparto) e a lato news fissate e argomenti. Profilo e ticket stanno nella Home.
-import { h, clear, fill, avatar, modal, toast, timeAgo, fmtDate, confirmDialog, today, loading, isMobile, arrivaPresto } from './ui.js';
+import { h, clear, fill, avatar, modal, toast, timeAgo, fmtDate, confirmDialog, today, loading, isMobile } from './ui.js';
 import { get, post, del } from './api.js';
 import { store, userById, firstName } from './store.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
@@ -129,7 +129,7 @@ export const POST_KINDS = [['post', 'Post'], ['forum', 'Discussione'], ['mercati
 const KIND_CARD = {
   post: ['Post', 'Una novità, una foto'],
   forum: ['Discussione', 'Nel Forum, con un titolo'],
-  mercatino: ['Mercatino', 'Offro o cerco'],
+  mercatino: ['Mercatino solidale', 'Vendo o regalo un oggetto'],
   comunicazione: ['Comunicazione', "Dall'azienda · amministratori"],
 };
 const KIND_HINT = {
@@ -148,7 +148,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   // ALM2-207: con almeno una foto si sceglie il cantiere e chi l'ha fatta, come in «Racconta il cantiere» sul telefono
   const gara = { cantiere: cantiere0 || null, autori: new Set(), cantieri: null, tutti: false, fa: null, d: null };
   const garaBox = h('div.pc-gara', { hidden: true });
-  // il Mercatino non è ancora pronto: la scheda resta, al clic «Arriva presto!»
+  // «Mercatino» porta al Mercatino solidale (Dante 20/12): lì si mette l'oggetto, non è un post
   let kind = POST_KINDS.some(([k]) => k === kind0) && kind0 !== 'mercatino' && (kind0 !== 'comunicazione' || store.me.is_admin) ? kind0 : 'post';
   const text = h('textarea.pc-text', { placeholder: KIND_HINT[kind], maxLength: TEXT_MAX, autofocus: true, rows: 5, 'aria-label': 'Testo del post' });
   const title = h('input.pc-title', { maxLength: 160, 'aria-label': 'Titolo' });
@@ -161,7 +161,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   const drawKinds = () => {
     fill(kinds, POST_KINDS.filter(([k]) => k !== 'comunicazione' || store.me.is_admin).map(([k]) => h('button.pc-kind', {
       type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: `${k === kind ? 'on' : ''} k-${k}`,
-      on: { click: e => { if (k === 'mercatino') return arrivaPresto(e); kind = k; drawKinds(); drawPreview(); drawGara(); (title.hidden ? text : title).focus(); } } },
+      on: { click: () => { if (k === 'mercatino') { m.close(); location.hash = '#/solidale?nuovo=1'; return; } kind = k; drawKinds(); drawPreview(); drawGara(); (title.hidden ? text : title).focus(); } } },
     h('strong', KIND_CARD[k][0]), h('small', KIND_CARD[k][1]))));
     title.hidden = kind === 'post';
     title.placeholder = kind === 'forum' ? 'Titolo della discussione' : kind === 'mercatino' ? 'Cosa offri o cerchi (es. «Vendo bici da corsa»)' : 'Titolo (facoltativo)';
@@ -625,7 +625,7 @@ function sideColumn() {
       h('span', h('strong', e.title), h('small', [e.starts_time, e.place].filter(Boolean).join(' · ')))))
       : h('div.muted.small', 'Nessun evento in programma.'));
   }).catch(() => fill(events, h('div.muted.small', 'Nessun evento in programma.')));
-  // ALM2-127: il Mercatino della bacheca è diventato il Cantiere solidale
+  // ALM2-127: il Mercatino della bacheca è il Mercatino solidale (ex Cantiere solidale, unito il 20/12)
   get('/api/solidale', { quiet: true }).then(d => {
     const list = (d?.items || []).filter(x => x.status === 'disponibile').slice(0, 4);
     fill(market, list.length ? list.map(x => h('a.side-news', { href: '#/solidale' },
@@ -639,6 +639,6 @@ function sideColumn() {
 
   return h('aside.home-side',
     h('section.side-box', h('div.side-head', h('h2', 'Eventi e iniziative'), h('a.small', { href: '#/eventi' }, 'Tutti')), events),
-    h('section.side-box', h('div.side-head', h('h2', 'Cantiere solidale'), h('a.small', { href: '#/solidale' }, 'Apri')), market),
+    h('section.side-box', h('div.side-head', h('h2', 'Mercatino solidale'), h('a.small', { href: '#/solidale' }, 'Apri')), market),
     h('section.side-box', h('h2', 'Argomenti'), tags));
 }

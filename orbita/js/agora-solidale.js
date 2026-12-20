@@ -146,7 +146,7 @@ async function initiativeEditor(i, after) {
 const CAT_LABEL = { materiali: 'Materiali', attrezzi: 'Attrezzi', arredi: 'Arredi d\'ufficio', elettronica: 'Elettronica', altro: 'Altro' };
 const ORIGIN_LABEL = { cantiere: 'reso di cantiere', ufficio: 'dall\'ufficio', mio: 'da un collega' };
 
-export async function solidaleView(view) {
+export async function solidaleView(view, params) {
   const f = { tab: '', free: false };
   const box = h('div.cv.ag2-page', loading());
   fill(view, box);
@@ -160,7 +160,7 @@ export async function solidaleView(view) {
     const chip = (k, label, count) => h('button.cv-pill.big', { type: 'button', class: f.tab === k ? 'or' : 'line', 'aria-pressed': String(f.tab === k), on: { click: () => { f.tab = k; draw(); } } },
       count !== undefined ? `${label} · ${count}` : label);
     fill(box,
-      pageTop({ eyebrow: 'Alma Agorà', heading: title('Cantiere', 'solidale'),
+      pageTop({ eyebrow: 'Alma Agorà', heading: title('Mercatino', 'solidale'),
         sub: h('span', 'Oggetti usati e resi di cantiere tra colleghi.', d.initiative ? [' Quello che si paga va a ', h('a', { href: '#/eventi/iniziative' }, d.initiative.title), d.raised ? ` · raccolti ${eur(d.raised)}` : '', '.'] : ''),
         actions: [h('button.btn.btn-primary', { type: 'button', on: { click: () => itemDialog(draw) } }, ic('plus', 15), 'Metti un oggetto')] }),
       h('div.cv-row.cv-wrap.ag2-filters',
@@ -171,6 +171,8 @@ export async function solidaleView(view) {
       h('p.cv-small.cv-muted', '«Lo prendo» prenota l\'oggetto e avvisa chi l\'ha messo; si paga al ritiro. I resi di cantiere li mette il magazzino con la commessa da cui arrivano.'));
   };
   await draw();
+  // «Vendo o regalo» e la scheda Mercatino del Nuovo post aprono subito «Metti un oggetto»
+  if (params?.get('nuovo') === '1') { history.replaceState(null, '', '#/solidale'); itemDialog(draw); }
 }
 
 function itemCard(x, after) {
@@ -180,7 +182,7 @@ function itemCard(x, after) {
     : x.mine || x.can_manage
     ? (x.status === 'prenotato'
       ? h('span.cv-row', { style: { gap: '6px' } }, pill(`prenotato da ${x.taker?.name || '—'}`, 'or'), h('button.cv-lnk.cv-small', { type: 'button', on: { click: () => act('stato', { status: 'ritirato' }, 'Segnato come ritirato: grazie!') } }, 'Ritirato'))
-      : h('button.cv-lnk.cv-small', { type: 'button', on: { click: async () => { if (await confirmDialog(`Togliere «${x.title}» dal Cantiere solidale?`, { ok: 'Togli' })) act('stato', { status: 'tolto' }, 'Tolto'); } } }, 'Togli'))
+      : h('button.cv-lnk.cv-small', { type: 'button', on: { click: async () => { if (await confirmDialog(`Togliere «${x.title}» dal Mercatino solidale?`, { ok: 'Togli' })) act('stato', { status: 'tolto' }, 'Tolto'); } } }, 'Togli'))
     : x.status === 'prenotato'
       ? (x.taken_by_me ? h('span.cv-row', { style: { gap: '6px' } }, pill('lo prendi tu', 'gr'), h('button.cv-lnk.cv-small', { type: 'button', on: { click: () => act('lascio', {}, 'Prenotazione tolta') } }, 'Non più')) : pill('prenotato', 'or'))
       : h('button.ag2-take', { type: 'button', on: { click: () => act('prendo', {}, `Prenotato: ${x.owner.name} sa che lo vuoi`) } }, 'Lo prendo');
@@ -224,10 +226,10 @@ function itemDialog(after) {
     try {
       await post('/api/solidale', { title: t.value, origin, category, commessa: origin === 'cantiere' ? commessa.value : '', pickup: pickup.value, price: price.value || null, pickup_by: by.value || null, photo_ids: photos.map(p => p.id) });
     } catch { save.disabled = false; return; }
-    m.close(); toast('Pubblicato nel Cantiere solidale'); after();
+    m.close(); toast('Pubblicato nel Mercatino solidale'); after();
   });
   const m = cvModal({
-    title: h('div', h('div.cv-lbl.rs-eyebrow', 'Cantiere solidale'), h('h2', 'Metti un ', h('b', 'oggetto'))),
+    title: h('div', h('div.cv-lbl.rs-eyebrow', 'Mercatino solidale'), h('h2', 'Metti un ', h('b', 'oggetto'))),
     body: h('div.en-form', photoBox,
       h('label.cv-fld', h('span', 'Cos\'è'), t),
       h('div.cv-fld', h('span', 'Da dove arriva'), origins.el),

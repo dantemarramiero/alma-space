@@ -151,7 +151,7 @@ function registerAgoraSolidale(app, { db, isAdmin, notifier }) {
     if (x.created_by === req.user.id) throw new HttpError(400, 'È un tuo oggetto');
     const { rowCount } = await db.query("UPDATE solidale_items SET status = 'prenotato', taken_by = $2, taken_at = now() WHERE id = $1 AND status = 'disponibile'", [x.id, req.user.id]);
     if (!rowCount) throw new HttpError(409, 'L\'ha appena preso un collega');
-    await notify([x.created_by], req.user.id, `vuole «${x.title}» dal Cantiere solidale${x.price ? ` (${Number(x.price)} €)` : ''}: accordatevi per il ritiro.`, '/solidale');
+    await notify([x.created_by], req.user.id, `vuole «${x.title}» dal Mercatino solidale${x.price ? ` (${Number(x.price)} €)` : ''}: accordatevi per il ritiro.`, '/solidale');
     res.json({ ok: true });
   });
   app.post('/api/solidale/:id/lascio', async (req, res) => {

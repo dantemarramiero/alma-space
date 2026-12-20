@@ -440,8 +440,8 @@ async function route() {
       if (parts[1] === 'iniziative' || parts[1] === 'concluse') await iniziativeView(view, { closed: parts[1] === 'concluse' });
       else await eventiView(view, parts);
       break;
-    case 'solidale': // Cantiere solidale (ALM2-127)
-      await solidaleView(view);
+    case 'solidale': // Mercatino solidale (ALM2-127, ex Cantiere solidale: unito al Mercatino il 20/12)
+      await solidaleView(view, params);
       break;
     case 'org': // l'organigramma è una vista di Persone
       location.replace('#/persone?vista=organigramma');
