@@ -143,8 +143,11 @@ const TEXT_MAX = 5000;
 // Nuovo post (canvas «Proposta · Nuovo post», approvato da Dante il 01/12/2026): chi pubblica in alto, il tipo come
 // quattro schede, il testo in grande senza riquadro, foto in miniature grandi con «Trascina qui», barra degli strumenti
 // (Foto, @ Menziona, # Argomento, Ringrazia, contatore) e a destra l'anteprima com'è nella Home.
-export function openComposer({ onCreated, photos: pickNow = false, text: initial = '', kind: kind0 = 'post' } = {}) {
+export function openComposer({ onCreated, photos: pickNow = false, text: initial = '', kind: kind0 = 'post', cantiere: cantiere0 = null } = {}) {
   const photos = []; // { id?, url, uploading }
+  // ALM2-207: con almeno una foto si sceglie il cantiere e chi l'ha fatta, come in «Racconta il cantiere» sul telefono
+  const gara = { cantiere: cantiere0 || null, autori: new Set(), cantieri: null, tutti: false, fa: null, d: null };
+  const garaBox = h('div.pc-gara', { hidden: true });
   let kind = POST_KINDS.some(([k]) => k === kind0) && (kind0 !== 'comunicazione' || store.me.is_admin) ? kind0 : 'post';
   const text = h('textarea.pc-text', { placeholder: KIND_HINT[kind], maxLength: TEXT_MAX, autofocus: true, rows: 5, 'aria-label': 'Testo del post' });
   const title = h('input.pc-title', { maxLength: 160, 'aria-label': 'Titolo' });
@@ -157,7 +160,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   const drawKinds = () => {
     fill(kinds, POST_KINDS.filter(([k]) => k !== 'comunicazione' || store.me.is_admin).map(([k]) => h('button.pc-kind', {
       type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: `${k === kind ? 'on' : ''} k-${k}`,
-      on: { click: () => { kind = k; drawKinds(); drawPreview(); (title.hidden ? text : title).focus(); } } },
+      on: { click: () => { kind = k; drawKinds(); drawPreview(); drawGara(); (title.hidden ? text : title).focus(); } } },
     h('strong', KIND_CARD[k][0]), h('small', KIND_CARD[k][1]))));
     title.hidden = kind === 'post';
     title.placeholder = kind === 'forum' ? 'Titolo della discussione' : kind === 'mercatino' ? 'Cosa offri o cerchi (es. «Vendo bici da corsa»)' : 'Titolo (facoltativo)';
@@ -165,28 +168,60 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
   };
   if (initial) text.value = initial; // app sul telefono: «Fai gli auguri», «Saluta»… partono con la @menzione
 
+  async function drawGara() {
+    const show = kind === 'post' && photos.length > 0;
+    garaBox.hidden = !show;
+    if (!show) return;
+    if (!gara.fa) {
+      fill(garaBox, h('span.spinner'));
+      const [fa, cl] = await Promise.all([import('./foto-anno.js'), get('/api/cantieri', { quiet: true }).catch(() => ({ cantieri: [] }))]);
+      gara.fa = fa;
+      gara.cantieri = cl.cantieri || [];
+      gara.d = await fa.fotoAnno();
+      if (!gara.cantiere) gara.cantiere = gara.cantieri.find(c => c.mine)?.id || null;
+    }
+    const { cantieri, fa, d } = gara;
+    const pickC = id => { gara.cantiere = id; drawGara(); drawPreview(); };
+    const list = gara.tutti ? cantieri : cantieri.slice(0, 4);
+    if (gara.cantiere && !list.some(c => c.id === gara.cantiere)) list.push(cantieri.find(c => c.id === gara.cantiere));
+    const inGara = gara.cantiere && d?.fase !== 'chiuso';
+    fill(garaBox,
+      h('div.pc-gara-f', h('span.pc-gara-l', 'Quale cantiere'),
+        cantieri.length ? h('div.op-chips',
+          list.filter(Boolean).map(c => h('button.op-chip', { type: 'button', class: c.id === gara.cantiere ? 'on' : '', 'aria-pressed': String(c.id === gara.cantiere), on: { click: () => pickC(c.id) } }, lucide('hard-hat', { size: 16 }), c.name)),
+          !gara.tutti && cantieri.length > 4 ? h('button.op-chip.add', { type: 'button', on: { click: () => { gara.tutti = true; drawGara(); } } }, `Altri ${cantieri.length - 4}`) : null,
+          h('button.op-chip', { type: 'button', class: gara.cantiere ? '' : 'on', 'aria-pressed': String(!gara.cantiere), on: { click: () => pickC(null) } }, 'Nessuno'))
+          : h('small.muted', 'Nessun cantiere aperto in Alma Space.')),
+      h('div.pc-gara-f', h('span.pc-gara-l', 'Chi ha fatto la foto'), fa.autoriChips(store.me.id, gara.autori, () => { drawGara(); drawPreview(); })),
+      inGara ? h('div.fa-gara', lucide('trophy', { size: 18 }), h('span', d?.fase === 'presto' ? `In gara per la Foto dell'anno dal 1° gennaio ${d.anno}` : "In gara per la Foto dell'anno"),
+        h('button.fa-link', { type: 'button', on: { click: () => fa.openInfo(d) } }, 'Come funziona ›')) : null);
+  }
+
   const drawPreview = () => {
     const first = photos[0];
     const body = text.value.replace(/\s+/g, ' ').trim();
     const lead = (kind !== 'post' && title.value.trim()) ? title.value.trim() : body;
     fill(preview,
-      first ? h('span.pc-card-img', h('img', { src: first.url, alt: '' }), photos.length > 1 ? h('span.pc-card-n', `1 / ${photos.length}`) : null)
+      first ? h('span.pc-card-img', first.id ? h('img', { src: mediaUrl(first.id), alt: '' }) : h('span.pc-wait'), photos.length > 1 ? h('span.pc-card-n', `1 / ${photos.length}`) : null)
         : h('span.pc-card-cover', { class: `k-${kind}` }, h('span.pc-quote', { 'aria-hidden': 'true' }, '“'), h('span', lead ? (lead.length > 140 ? `${lead.slice(0, 140)}…` : lead) : 'Il tuo testo')),
       h('span.pc-card-b',
         h('span.pc-card-who', avatar(store.me, 22), h('strong', store.me.name), h('small', 'ora')),
+        // ALM2-207: autori e cantiere su una riga loro
+        first && (gara.autori.size || gara.cantiere) ? h('small.pc-card-where', [gara.autori.size && gara.fa ? `con ${gara.fa.nomeAutori([...gara.autori])}` : null, gara.cantiere ? gara.cantieri?.find(c => c.id === gara.cantiere)?.name : null].filter(Boolean).join(' · ')) : null,
         first && lead ? h('span.pc-card-t', lead.length > 90 ? `${lead.slice(0, 90)}…` : lead) : null));
     counter.textContent = `${text.value.length} / ${TEXT_MAX}`;
   };
 
   const drawStrip = () => {
     fill(strip, ...photos.map((p, i) => h('div.pc-thumb', { class: p.uploading ? 'uploading' : '' },
-      h('img', { src: p.url, alt: '' }),
+      p.id ? h('img', { src: mediaUrl(p.id), alt: '' }) : h('span.pc-wait'),
       p.uploading ? h('span.spinner') : null,
       h('button.pc-thumb-x', { type: 'button', 'aria-label': 'Togli la foto', on: { click: () => { photos.splice(i, 1); drawStrip(); } } }, icon('close', { size: 14 })))),
     photos.length < MAX_PHOTOS ? h('button.pc-drop', { type: 'button', on: { click: addPhotos } },
       h('strong', photos.length ? 'Aggiungi altre foto' : 'Trascina qui le foto'), h('small', `oppure clicca · fino a ${MAX_PHOTOS}`)) : null);
     publish.disabled = photos.some(p => p.uploading);
     drawPreview();
+    drawGara();
   };
 
   async function addFiles(files) {
@@ -219,7 +254,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
     h('div.pc-who', avatar(store.me, 44), h('span', h('strong', store.me.name), h('small', 'Pubblica in Alma Agorà · lo vedono tutti'))),
     kinds,
     h('div.pc-grid',
-      h('div.pc-main', title, withMentions(text), strip,
+      h('div.pc-main', title, withMentions(text), strip, garaBox,
         h('div.pc-tools',
           tool('image', 'Foto', addPhotos),
           tool(null, '@ Menziona', () => insert('@')),
@@ -249,7 +284,10 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
     if (!text.value.trim() && !photos.length && !title.value.trim()) return toast('Scrivi qualcosa o aggiungi una foto', 'err');
     publish.disabled = true;
     try {
-      const p = await post('/api/posts', { body: text.value, media_ids: photos.map(x => x.id), kind, title: kind === 'post' ? '' : title.value.trim() });
+      const conGara = kind === 'post' && photos.length > 0; // ALM2-207
+      const p = await post('/api/posts', { body: text.value, media_ids: photos.map(x => x.id), kind, title: kind === 'post' ? '' : title.value.trim(),
+        cantiere_id: conGara ? gara.cantiere : null, autori: conGara ? [...gara.autori] : [] });
+      if (conGara && gara.cantiere) gara.fa?.fotoAnno(true);
       m.close();
       toast('Post pubblicato');
       onCreated?.(p);

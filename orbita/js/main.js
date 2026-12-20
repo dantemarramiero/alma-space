@@ -393,7 +393,7 @@ async function route() {
       break;
     case 'racconta': // ALM2-202: «Racconta il cantiere» con cantiere e autori della foto
       if (!isMobile()) { location.replace('#/'); return; }
-      await raccontaPage(view);
+      await raccontaPage(view, params);
       break;
     case 'bacheca': // ALM2-202: la Bacheca degli operai (al posto di Mezzi nella barra in basso)
       if (!isMobile()) { location.replace('#/'); return; }
