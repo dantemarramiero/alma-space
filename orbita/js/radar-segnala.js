@@ -126,7 +126,7 @@ export async function newSignalDialog(data, onDone, { open = false, bu: buPre = 
   // 3 · chi decide
   const whoBox = h('div.rs-who');
   const askRow = h('div.rs-who-pick');
-  const picker = peoplePicker({ selected: [], label: '+ Aggiungi un collega', onChange: x => { ids = x.filter(i => i !== store.me.id); drawFoot(); } });
+  const picker = peoplePicker({ noOperai: true, selected: [], label: '+ Aggiungi un collega', onChange: x => { ids = x.filter(i => i !== store.me.id); drawFoot(); } });
   const chanText = () => ['Alma', ch.teams ? 'Teams' : '', ch.mail ? 'email' : ''].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' ed $1');
   function drawWho() {
     const buName = bu ? (data.asa.find(a => a.key === bu)?.label || bu) : '';
@@ -292,7 +292,7 @@ async function askDialog(g, refresh) {
   let ids = [];
   const ch = readChannels();
   let due = plusDays(2);
-  const picker = peoplePicker({ selected: [], label: '+ Collega', onChange: x => { ids = x.filter(i => i !== store.me.id); } });
+  const picker = peoplePicker({ noOperai: true, selected: [], label: '+ Collega', onChange: x => { ids = x.filter(i => i !== store.me.id); } });
   const chan = (key, label) => { const box = h('input', { type: 'checkbox', checked: ch[key] }); const el = h('label.rs-chan', { class: ch[key] ? 'on' : '' }, box, label); box.addEventListener('change', () => { ch[key] = box.checked; el.classList.toggle('on', box.checked); }); return el; };
   const msg = h('input.input', { maxlength: 1000, 'aria-label': 'Messaggio', placeholder: 'Facoltativo' });
   const dues = choiceChips([[plusDays(2), '2 giorni'], [plusDays(7), '1 settimana'], ['', 'Nessuna scadenza']], due, { label: 'Risposta entro', onChange: v => { due = v; } });

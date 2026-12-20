@@ -482,7 +482,7 @@ export function nuovoProgettista({ ente = null, onSaved } = {}) {
   const name = h('input', { id: 'pq-n1', autocomplete: 'off', placeholder: 'es. Studio Ingegneria Rossi' });
   const cf = h('input', { id: 'pq-n2', autocomplete: 'off', placeholder: '11 cifre o 16 caratteri' });
   const tipo = h('select', { id: 'pq-n3' }, [['societa', 'Società di ingegneria'], ['studio', 'Studio associato'], ['libero', 'Libero professionista'], ['rtp', 'Raggruppamento (RTP)']].map(([v, l]) => h('option', { value: v }, l)));
-  const owner = h('select', { id: 'pq-n4' }, peopleOptions(f.owner_id));
+  const owner = h('select', { id: 'pq-n4' }, peopleOptions(f.owner_id, { noOperai: true }));
   const match = h('div');
   const areeBox = h('div.pq-chipsel');
   let labels = [];

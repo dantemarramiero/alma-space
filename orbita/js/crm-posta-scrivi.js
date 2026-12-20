@@ -11,6 +11,7 @@ import { h, fill, toast, loading, debounce, fmtDate, confirmDialog } from './ui.
 import { get, post } from './api.js';
 import { store } from './store.js';
 import { ic } from './crm-v2.js';
+import { crmPeople } from './persone-cerca.js'; // ALM2-214: senza operai
 
 const MAX_FILES = 25 * 1024 * 1024;
 const mb = n => `${(n / 1048576).toLocaleString('it-IT', { maximumFractionDigits: 1 })} MB`;
@@ -124,7 +125,7 @@ export async function openComposer(box, { mode = 'nuova', e = null, crmBar = nul
     const m = before.match(/(^|[\s(])@([^\s@]{1,30}(?: [^\s@]{0,20})?)$/);
     if (!m) return closeMention();
     const q = m[2];
-    const opts = q.length >= 2 ? await suggestions(q) : (store.people?.length ? store.people : store.users).filter(u => u.email && u.id !== store.me?.id && u.name.toLowerCase().startsWith(q.toLowerCase())).slice(0, 6).map(u => ({ name: u.name, address: u.email.toLowerCase(), kind: 'collega' }));
+    const opts = q.length >= 2 ? await suggestions(q) : crmPeople().filter(u => u.email && u.id !== store.me?.id && u.name.toLowerCase().startsWith(q.toLowerCase())).slice(0, 6).map(u => ({ name: u.name, address: u.email.toLowerCase(), kind: 'collega' }));
     mentionState = { node, start: pos - q.length - 1, end: pos, opts: opts.slice(0, 8), sel: 0 };
     drawMention();
   }, 120);

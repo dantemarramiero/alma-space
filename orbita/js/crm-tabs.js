@@ -12,6 +12,7 @@ import { dictateButton } from './feedback.js';
 import { uploadNoteFiles, noteFileLinks, meetingWhen } from './project-meetings.js';
 import { proposalSection, syncTwin } from './proposte-persone.js';
 import { ic, dots, pill, card, link, sect, listRow, emptyState, seg, cvModal, mailWho, mailDir } from './crm-v2.js';
+import { crmPeople } from './persone-cerca.js'; // ALM2-214: senza operai
 
 const DAYS = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const MONTHS = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
@@ -345,7 +346,7 @@ function scheduleDialog(base, people, onDone) {
   const where = h('input.input', { placeholder: 'Luogo', 'aria-label': 'Luogo' });
   const online = h('input', { type: 'checkbox', role: 'switch' });
   const picked = new Set(people.filter(p => p.email && p.preset).map(p => p.email));
-  const colleagues = (store.people?.length ? store.people : store.users).filter(u => u.active !== false && u.id !== store.me.id).map(u => ({ name: u.name, email: u.email }));
+  const colleagues = crmPeople().filter(u => u.active !== false && u.id !== store.me.id).map(u => ({ name: u.name, email: u.email }));
   const chip = p => h('button.cv-chip', { type: 'button', class: picked.has(p.email) ? 'on' : '', 'aria-pressed': String(picked.has(p.email)), on: { click: e => {
     picked.has(p.email) ? picked.delete(p.email) : picked.add(p.email);
     e.currentTarget.classList.toggle('on', picked.has(p.email));

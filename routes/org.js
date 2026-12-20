@@ -71,7 +71,7 @@ function registerOrg(app, { db, auth, notifier, gov }) {
   app.get('/api/org', async (_req, res) => {
     const [people, sync] = await Promise.all([
       db.query(
-        `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.office, o.manager_oid, o.boss_url,
+        `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.office, o.manager_oid, o.boss_url, o.qualifica,
                 u.id AS user_id, COALESCE(u.avatar_id, o.photo_id) AS photo_id,
                 COALESCE(u.entered, false) AS has_profile, COALESCE(u.suspended, false) AS suspended, CASE WHEN u.entered THEN NULLIF(btrim(u.bio), '') END AS bio,
                 (SELECT COUNT(*)::int FROM ticket_assignees a JOIN tickets t ON t.id = a.ticket_id
@@ -84,6 +84,14 @@ function registerOrg(app, { db, auth, notifier, gov }) {
           ORDER BY o.name`),
       db.query('SELECT s.*, u.name AS synced_by_name FROM org_sync s LEFT JOIN users u ON u.id = s.synced_by'),
     ]);
+    // ALM2-214: chi è operaio (stessa regola dell'app operai, con le correzioni a mano) resta fuori dalle tendine del CRM
+    const op = require('../lib/operai');
+    const o = await op.overrides(db);
+    const fold = e => String(e || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    for (const p of people.rows) {
+      const e = fold(p.email);
+      p.operaio = o.no.includes(e) ? false : o.si.includes(e) ? true : op.byRule(p);
+    }
     res.json({ people: people.rows, sync: sync.rows[0] || null });
   });
 

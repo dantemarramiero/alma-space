@@ -20,7 +20,7 @@ const eur = x => (x ? `${(Number(x) / 1e6).toLocaleString('it-IT', { maximumFrac
 const ago = d => (d === 0 ? 'oggi' : d === 1 ? 'ieri' : `${d} giorni fa`);
 const STATE = { ok: ['In regola', 'ok'], todo: ['Da fare', 'todo'], late: ['In ritardo', 'late'] };
 const statePill = s => (STATE[s] ? h('span.cd-state', { class: STATE[s][1] }, STATE[s][0]) : null);
-const userOptions = () => [['', store.me.name], ...peoplePairs({ accounts: true, exclude: [store.me.id] })]; // ALM2-212
+const userOptions = () => [['', store.me.name], ...peoplePairs({ noOperai: true, accounts: true, exclude: [store.me.id] })]; // ALM2-212
 
 // barra a segmenti + legenda (colori come nel canvas: grafite, grigio, arancione, rosso)
 // onPick (squadra, ALM2-163): ogni voce della legenda è un pulsante che apre il dettaglio già filtrato su quella voce

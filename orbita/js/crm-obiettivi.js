@@ -444,7 +444,7 @@ export function riunionePortfolio(r, again) {
   ];
 }
 function ownerDialog(s, again) {
-  const sel = h('select', { 'aria-label': 'Chi lo segue' }, peopleOptions(s.owner_id));
+  const sel = h('select', { 'aria-label': 'Chi lo segue' }, peopleOptions(s.owner_id, { noOperai: true }));
   const m = cvModal({
     size: 'sm', title: h('div', h('h2', 'Cambia chi lo segue'), h('div.cv-subh', s.name)),
     body: h('div.en-form', sel),

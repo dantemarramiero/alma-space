@@ -35,7 +35,7 @@ export const field = (label, control, hint) => h('label.field', h('span', label)
 export const input = (attrs = {}) => h('input.input', attrs);
 export const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = () => [['', '—'], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 export const kindPill = kind => h('span.pill.en-kind', { class: `en-k-${kind}` }, meta.kinds[kind]);
 export const stagePill = (kind, stage) => h('span.pill.en-stage', { class: meta.closedStages?.includes(stage) ? 'en-lost' : stage === 'target' ? 'en-target' : '' }, h('span.dot'), stageLabel(kind, stage));
 

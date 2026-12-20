@@ -104,3 +104,16 @@ test('ALM2-210: scegliere dall\'organigramma chi non è mai entrato gli apre l\'
   assert.equal((await api('POST', '/api/org/persona', { oid: 'boss:77' })).status, 409);
   assert.equal((await api('GET', '/api/org')).body.people.find(p => p.oid === 'boss:77').suspended, true);
 });
+
+test('ALM2-214: /api/org dice chi è operaio (codice BOSS, mestiere, correzione a mano)', async () => {
+  await db.exec(`
+    INSERT INTO org_people (oid, name, email, job_title, department, qualifica) VALUES
+      ('op1', 'Gino Muratore', 'gino@almacis.it', 'Muratore', 'Cantieri', NULL),
+      ('op2', 'Ugo Codice', 'ugo@almacis.it', 'Addetto', 'Cantieri', 'Oq'),
+      ('im1', 'Ivo Ufficio', 'ivo@almacis.it', 'Elettricista', 'Ufficio tecnico', 'It'),
+      ('op3', 'Rino Corretto', 'rino@almacis.it', 'Operaio', 'Cantieri', NULL);`);
+  await require('../lib/operai').setOverride(db, 'rino@almacis.it', false, null);
+  const { people } = (await api('GET', '/api/org')).body;
+  const op = oid => people.find(p => p.oid === oid).operaio;
+  assert.deepEqual([op('op1'), op('op2'), op('im1'), op('op3')], [true, true, false, false]);
+});

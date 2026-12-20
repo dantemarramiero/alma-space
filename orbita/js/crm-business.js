@@ -57,7 +57,7 @@ const field = (label, control, hint) => h('label.nb-fl', h('span.nb-lbl', label)
 const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
-const userOptions = (none = '—') => [['', none], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = (none = '—') => [['', none], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const empty = (text, iconName = 'list', action = null) => h('div.nb-empty-s', h('span.nb-ki.nota', ic(iconName)), h('span', text), action);
 const av = (name, cls = '') => h('span.nb-av', { class: cls, title: name || '' }, initials(name || '?'));
 const pill = (text, cls = '') => h('span.nb-pill', { class: cls }, text);

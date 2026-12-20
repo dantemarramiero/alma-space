@@ -28,7 +28,7 @@ const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = () => [['', '—'], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const personName = p => [p.title, p.first_name, p.last_name].filter(Boolean).join(' ');
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const daysTo = d => Math.round((Date.parse(`${String(d).slice(0, 10)}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);

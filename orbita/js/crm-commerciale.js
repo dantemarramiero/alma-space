@@ -28,7 +28,7 @@ const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const textarea = (value, attrs = {}) => h('textarea.input', { rows: 3, ...attrs }, value || '');
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = (empty = '—') => [['', empty], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = (empty = '—') => [['', empty], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const userName = id => store.users.find(u => u.id === Number(id))?.name || '';
 const personName = p => [p.title, p.first_name, p.last_name].filter(Boolean).join(' ');
 

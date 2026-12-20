@@ -14,7 +14,7 @@ const pct = n => (n === null || n === undefined || n === '' ? '—' : `${Number(
 const input = (attrs = {}) => h('input.input', attrs);
 const select = (options, value, attrs = {}) => h('select.select', attrs, keepPair(value, options).map(([k, label]) => h('option', { value: k, selected: String(k) === String(value ?? '') }, label)));
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
-const userOptions = () => [['', '—'], ...peoplePairs()]; // ALM2-212: persone dell'organigramma
+const userOptions = () => [['', '—'], ...peoplePairs({ noOperai: true })]; // ALM2-212: persone dell'organigramma
 const CHANNELS = { telefonata: 'Telefonata', email: 'Email', incontro: 'Incontro' };
 const RESULT = { vinta: ['Vinta', 'trophy', 'gr'], persa: ['Persa', 'x', 'rd'], non_partecipato: ['Non abbiamo partecipato', 'clock', ''] };
 const daysAgo = d => (d ? Math.round((Date.now() - new Date(d).getTime()) / 864e5) : null);
