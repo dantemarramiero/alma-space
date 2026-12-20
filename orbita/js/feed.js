@@ -419,9 +419,11 @@ export function postCard(p, opts = {}) {
   fill(el,
     head,
     kindHead,
-    hasMedia ? (p.in_gara // ALM2-208: bollino «Foto dell'anno» sulla foto in gara (tavola 20)
+    hasMedia ? (p.in_gara || p.foto_anno // ALM2-208: bollino «Foto dell'anno» sulla foto in gara (tavola 20); a cuori chiusi solo la vincitrice (tavola 11)
       ? h('div.post-gara-wrap', carousel(p.media, { onDoubleTap: () => toggleLike(true) }),
-        h('a.post-gara', { href: '#/foto-anno', title: "In gara per la Foto dell'anno" }, lucide('trophy', { size: 16 }), "Foto dell'anno"))
+        p.foto_anno
+          ? h('a.post-gara.win', { href: '#/foto-anno', title: `La foto dell'anno ${p.foto_anno}` }, lucide('trophy', { size: 16 }), `Foto dell'anno ${p.foto_anno}`)
+          : h('a.post-gara', { href: '#/foto-anno', title: "In gara per la Foto dell'anno" }, lucide('trophy', { size: 16 }), "Foto dell'anno"))
       : carousel(p.media, { onDoubleTap: () => toggleLike(true) })) : null,
     !hasMedia && caption ? h('div.post-text', caption) : null,
     actions,

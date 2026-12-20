@@ -113,6 +113,7 @@ test('Foto dell\'anno: autori, cuori, parità, esclusione, quote e consenso', as
 });
 
 test('ALM2-208: bollino «Foto dell\'anno», filtro della bacheca e «Scegli il cantiere» dopo aver pubblicato', async () => {
+  fa.setClock(() => new Date('2027-06-01T10:00:00Z')); // cuori aperti
   const { rows: [c] } = await db.query("INSERT INTO cantieri (code, name) VALUES ('C-208', 'Ponte sul Pescara') RETURNING id");
   const up = async who => (await db.query("INSERT INTO media (owner_id, mime, data, width, height) VALUES ($1, 'image/jpeg', $2, 10, 10) RETURNING id", [ids[who], Buffer.from([0xff, 0xd8, 0xff])])).rows[0].id;
   const conCantiere = await LUCA('POST', '/api/posts', { body: 'Varo della trave', media_ids: [await up('luca')], cantiere_id: c.id });
@@ -155,4 +156,36 @@ test('ALM2-208: bollino «Foto dell\'anno», filtro della bacheca e «Scegli il 
   await db.query('UPDATE posts SET gara_esclusa_at = now() WHERE id = $1', [conCantiere.body.id]);
   assert.equal(await g(ANNA, conCantiere.body.id), false);
   assert.ok(!(await ANNA('GET', '/api/feed?filter=gara')).body.posts.some(p => p.id === conCantiere.body.id));
+});
+
+test('ALM2-208 «lascia la medaglia»: a cuori chiusi il bollino sparisce e la vincitrice prende «Foto dell\'anno»', async () => {
+  const { rows: [c] } = await db.query("INSERT INTO cantieri (code, name) VALUES ('C-MED', 'Palestra comunale') RETURNING id");
+  const up = async who => (await db.query("INSERT INTO media (owner_id, mime, data, width, height) VALUES ($1, 'image/jpeg', $2, 10, 10) RETURNING id", [ids[who], Buffer.from([0xff, 0xd8, 0xff])])).rows[0].id;
+  // anno a parte (2028) per non mescolarsi con le foto degli altri test
+  const a = await LUCA('POST', '/api/posts', { body: 'Il tetto nuovo', media_ids: [await up('luca')], cantiere_id: c.id });
+  const b = await ANNA('POST', '/api/posts', { body: 'Il cortile', media_ids: [await up('anna')], cantiere_id: c.id });
+  await db.query("UPDATE posts SET created_at = '2028-03-01T10:00:00Z' WHERE id = ANY($1::int[])", [[a.body.id, b.body.id]]);
+  fa.setClock(() => new Date('2028-06-01T10:00:00Z'));
+  assert.equal((await MARCO('POST', `/api/posts/${a.body.id}/like`)).status, 200);
+  assert.equal((await DANTE('POST', `/api/posts/${a.body.id}/like`)).status, 200);
+  assert.equal((await MARCO('POST', `/api/posts/${b.body.id}/like`)).status, 200);
+  await db.query("UPDATE post_likes SET created_at = '2028-07-01T10:00:00Z' WHERE post_id = ANY($1::int[])", [[a.body.id, b.body.id]]);
+
+  // cuori aperti: tutte e due col bollino, nessuna vincitrice
+  let pa = (await ANNA('GET', `/api/posts/${a.body.id}`)).body;
+  assert.equal(pa.in_gara, true);
+  assert.equal(pa.foto_anno, null);
+
+  // dopo il 15/12 alle 23:59: niente bollino; la foto con più cuori è la foto dell'anno
+  fa.setClock(() => new Date('2028-12-16T10:00:00Z'));
+  pa = (await ANNA('GET', `/api/posts/${a.body.id}`)).body;
+  const pb = (await ANNA('GET', `/api/posts/${b.body.id}`)).body;
+  assert.equal(pa.in_gara, false);
+  assert.equal(pa.foto_anno, 2028);
+  assert.equal(pb.in_gara, false);
+  assert.equal(pb.foto_anno, null);
+  // il filtro «Foto dell'anno» mostra la vincitrice, non le altre
+  const feed = (await ANNA('GET', '/api/feed?filter=gara')).body.posts.map(p => p.id);
+  assert.ok(feed.includes(a.body.id));
+  assert.ok(!feed.includes(b.body.id));
 });

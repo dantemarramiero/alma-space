@@ -201,6 +201,8 @@ body.vista-strip-on { padding-top: 40px; }
 .post-gara-wrap { position: relative; }
 .post-gara { position: absolute; top: 12px; left: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: rgba(44, 44, 44, .86); color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
 .post-gara svg { color: var(--a2-orange, var(--orange)); }
+.post-gara.win { background: var(--a2-orange, var(--orange)); color: #2C2C2C; }
+.post-gara.win svg { color: currentColor; }
 .post-gara-site { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; width: fit-content; margin: 6px 14px 2px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--a2-orange-t, var(--orange-soft)); color: var(--a2-orange-d, var(--orange-dark)); font-size: 13px; font-weight: 500; text-decoration: none; }
 .op-chip svg { flex: none; }
 .fa-done-head { margin-top: 16px; }
