@@ -12,7 +12,6 @@ import { storiesBar, loadStories, addStory } from './stories.js';
 import { siteStories } from './cantieri.js';
 import { progressAt } from './welcome.js';
 import { sheet } from './app2.js';
-import { climaFaces } from './clima.js'; // ALM2-201: «Come stai oggi?»
 import { fotoAnno, bannerFotoAnno } from './foto-anno.js'; // ALM2-202
 
 const ic = (name, size = 22) => icon(name, { size });
@@ -104,7 +103,8 @@ export async function operaiHome(view) {
     tile('#/benvenuto?filtro=mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
-  fill(view, h('div.a3-page.op-page', top, h('section.a3-clima', h('span.clima-q', 'Come stai oggi?'), climaFaces({ phone: true })), stories.el, racconta, bannerFotoAnno(fa), comCard, boss, grid, annoCard(hk, home)));
+  // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine, anche nella vista operai
+  fill(view, h('div.a3-page.op-page', top, stories.el, racconta, bannerFotoAnno(fa), comCard, boss, grid, annoCard(hk, home)));
 }
 
 // numeri dell'anno dagli A3 dell'Hoshin Kanri (gli stessi della Home del computer)
