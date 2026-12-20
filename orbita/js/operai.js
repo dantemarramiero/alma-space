@@ -4,7 +4,7 @@
 // Porta un amico, «Il nostro anno in breve». Niente Alma AI, biglietto da visita, CRM, compiti.
 // Chi la vede: store.me.operai (organigramma + correzione degli amministratori); gli amministratori la provano
 // con #/benvenuto?vista=operai (e tornano con ?vista=ufficio).
-import { h, fill, avatar, loading, toast, toISODate, timeAgo } from './ui.js';
+import { h, fill, avatar, loading, toast, toISODate, timeAgo, arrivaPresto } from './ui.js';
 import { get, post } from './api.js';
 import { store, firstName } from './store.js';
 import { icon } from './icons.js';
@@ -92,7 +92,7 @@ export async function operaiHome(view) {
     h('span.op-tile-t', h('strong', 'Apri BOSS'), h('small', 'Rapportino, ore e presenze')),
     ic('external', 22));
 
-  const tile = (href, cls, ico, title, sub, badge) => h('a.op-card.op-tile', { href },
+  const tile = (href, cls, ico, title, sub, badge) => h('a.op-card.op-tile', { href, on: href === '#/mercatino' ? { click: arrivaPresto } : {} },
     h('span.op-ico', { class: cls }, ic(ico, 22)),
     h('span.op-tile-t', h('strong', title), h('small', sub)),
     badge ? h('span.op-tag.op-tile-badge', { class: cls }, badge) : null);
@@ -100,7 +100,7 @@ export async function operaiHome(view) {
   const grid = h('div.op-grid',
     tile('#/hr-point', 'bl', 'calendar', 'HR Point', 'Prendi un appuntamento'),
     tile('#/idee', 'ye', 'lightbulb', 'Idee', 'Il laboratorio', ideasNew ? `${ideasNew} nuove` : null),
-    tile('#/benvenuto?filtro=mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
+    tile('#/mercatino', 'gr', 'gift', 'Mercatino', 'Compra, vendi, regala'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
   // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine, anche nella vista operai
