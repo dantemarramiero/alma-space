@@ -114,13 +114,15 @@ export function agoraView(view, params) {
   const top = h('div.a3-piazza');
   const col = view.querySelector('.feed-col');
   const stories = col?.querySelector('.stories, .stories-bar, .story-bar') || null;
-  // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata e «Foto dal cantiere» (storie dai cantieri, C1)
+  // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata
+  // ALM2-207 (Dante 20/12): «Foto dal cantiere» meno in evidenza per gli impiegati: riga bianca dopo i filtri e il primo riquadro
   const foto = fotoButton();
   // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine; resta sul computer
-  col?.prepend(head, ...(stories ? [stories] : []), today, foto);
+  col?.prepend(head, ...(stories ? [stories] : []), today);
   siteStories(stories); // le storie dei cantieri davanti a quelle delle persone
-  foto.after(pills);
+  today.after(pills);
   pills.after(top);
+  top.after(foto);
   const pinned = col?.querySelectorAll('.feed-list')[0];
 
   // riga del lavoro: prossimo incontro e compiti di oggi
@@ -254,7 +256,7 @@ export function openPlus() {
   const contactOk = Boolean(store.me.crm);
   const close = sheet(h('div.a3-plus',
     h('div.a3-sheet-head', h('h2', 'Cosa vuoi fare?'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
-    h('a.a3-cfoto', { href: '#/cantieri/foto', on: { click: () => close() } }, h('span.a3-cfoto-ico', ic('camera', 22)), h('span.a3-cfoto-t', h('strong', 'Foto dal cantiere'), h('small', 'Va nella storia e nel diario del cantiere')), h('span', { 'aria-hidden': 'true' }, '›')),
+    h('a.a3-cfoto', { href: '#/racconta', on: { click: () => close() } }, h('span.a3-cfoto-ico', ic('camera', 22)), h('span.a3-cfoto-t', h('strong', 'Foto dal cantiere'), h('small', 'In bacheca, con gli autori e in gara')), h('span', { 'aria-hidden': 'true' }, '›')), // ALM2-207
     contactOk ? h('button.a3-cfoto.rs-opp', { type: 'button', on: { click: async () => { close(); (await import('./radar-segnala.js')).newSignalDialog(null, null, { open: true }); } } }, h('span.a3-cfoto-ico', ic('radar', 22)), h('span.a3-cfoto-t', h('strong', 'Opportunità per il Radar'), h('small', 'Con foto e allegati, anche da far decidere a un collega')), h('span', { 'aria-hidden': 'true' }, '›')) : null,
     h('div.a3-grid2',
       contactOk ? big('Contatto o lead', 'Nome, azienda, telefono', 'user-plus', 'dark', () => contactSheet()) : null,

@@ -1,7 +1,7 @@
 // Storie dai cantieri sul telefono (canvas app 3.0, righe C1–C5, Dante 21/11/2026). I cantieri sono le commesse
 // di BOSS (BSAL-1725): finché BOSS non le manda, la direzione le inserisce qui. Una foto va nella storia del cantiere
 // (24 ore), nel post del giorno del cantiere in «Dai cantieri» e nel diario (per sempre).
-import { h, fill, loading, toast } from './ui.js';
+import { h, fill, loading, toast, isMobile } from './ui.js';
 import { get, post, patch } from './api.js';
 import { store, firstName } from './store.js';
 import { icon } from './icons.js';
@@ -41,9 +41,10 @@ function dataToBlob(dataUrl) {
 }
 
 // ═══ C1 · il pulsante grande in Agorà ══════════════════════════════════════════════════════════════════════
+// ALM2-207 (Dante 20/12): per gli impiegati è una riga bianca più in basso e apre «Racconta il cantiere» (bacheca, autori, gara)
 export function fotoButton() {
   const sub = h('small', 'Scegli il cantiere e scatta');
-  const btn = h('a.a3-cfoto', { href: '#/cantieri/foto', hidden: true },
+  const btn = h('a.a3-cfoto.lite', { href: '#/racconta', hidden: true },
     h('span.a3-cfoto-ico', ic('camera', 22)), h('span.a3-cfoto-t', h('strong', 'Foto dal cantiere'), sub), h('span', { 'aria-hidden': 'true' }, '›'));
   (async () => {
     const first = await nearbySites(null);
@@ -53,7 +54,7 @@ export function fotoButton() {
     if (!pos) return;
     const d = await nearbySites(pos);
     const here = d.cantieri.find(c => c.id === d.here);
-    if (here) sub.textContent = `Sei al cantiere ${here.name}`;
+    if (here) { sub.textContent = `Sei al cantiere ${here.name}`; btn.href = `#/racconta?cantiere=${encodeURIComponent(here.id)}`; }
   })();
   return btn;
 }
@@ -225,6 +226,12 @@ export async function fotoPage(view) {
 }
 
 // ═══ C5 · diario del cantiere ═════════════════════════════════════════════════════════════════════════════
+// ALM2-207: dal cantiere si aggiunge una foto in bacheca con il cantiere già scelto
+function addFoto(cantiereId) {
+  if (isMobile()) { location.hash = `#/racconta?cantiere=${encodeURIComponent(cantiereId)}`; return; }
+  import('./feed.js').then(m => m.openComposer({ photos: true, cantiere: cantiereId, onCreated: () => { location.hash = '#/benvenuto'; } }));
+}
+
 export async function diarioPage(view, id, params) {
   fill(view, loading());
   const vista = ['giorni', 'prima', 'video'].includes(params.get('vista')) ? params.get('vista') : 'giorni';
@@ -239,7 +246,9 @@ export async function diarioPage(view, id, params) {
   let cleanup = null;
   fill(view, h('div.a3-page.a3-diario',
     h('header.a3-bar', h('a.a3-back', { href: '#/benvenuto?filtro=cantieri' }, ic('chevron-left', 22), 'Agorà'),
-      st.photos ? h('button.a3-chip', { type: 'button', on: { click: zip } }, ic('download', 16), 'Scarica per il SAL') : null),
+      h('div.a3-bar-r', // ALM2-207: «Aggiungi foto» in bacheca, con questo cantiere già scelto (computer: Nuovo post; telefono: Racconta)
+        h('button.a3-chip', { type: 'button', on: { click: () => addFoto(c.id) } }, ic('camera', 16), 'Aggiungi foto'),
+        st.photos ? h('button.a3-chip', { type: 'button', on: { click: zip } }, ic('download', 16), 'Scarica per il SAL') : null)),
     h('div.a3-who',
       h('span.a3-ini.xl.sq.or', siteIcon(28)),
       h('div.a3-who-t', h('h1', c.name), h('span.a3-muted', [c.address, c.code ? `commessa ${c.code}` : null, c.chief_email ? `capo cantiere ${c.chief_email.split('@')[0].split(/[._-]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}` : null].filter(Boolean).join(' · ')))),

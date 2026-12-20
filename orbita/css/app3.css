@@ -368,6 +368,14 @@
   .a3-cfoto-t strong { font-size: 17px; }
   .a3-cfoto-t small { font-size: 13px; color: #FFE8D4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .a3-cfoto > span:last-child { font-size: 20px; }
+  /* ALM2-207: per gli impiegati «Foto dal cantiere» è una riga bianca, più in basso */
+  .a3-cfoto.lite { min-height: 52px; padding: 0 14px; gap: 10px; border-radius: 14px; background: var(--a2-card); border: 1px solid var(--a2-line); color: var(--a2-ink) !important; }
+  .a3-cfoto.lite[hidden] { display: none; }
+  .a3-bar-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .a3-cfoto.lite .a3-cfoto-ico { width: auto; height: auto; background: none; color: var(--a2-orange-d); }
+  .a3-cfoto.lite .a3-cfoto-t strong { font-size: 14px; }
+  .a3-cfoto.lite .a3-cfoto-t small { font-size: 12px; color: var(--a2-muted); }
+  .a3-cfoto.lite > span:last-child { font-size: 18px; color: var(--a2-muted); }
   /* storie dei cantieri: angoli squadrati e casco, così si distinguono dalle persone */
   .a3-site-stories { display: contents; }
   .a3-site-ring { width: 62px; height: 62px; border-radius: 20px; padding: 2px; border: 2px solid #E0731A; box-sizing: border-box; display: flex; }

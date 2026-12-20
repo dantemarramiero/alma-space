@@ -160,7 +160,8 @@ function editAutori(p, done) {
 }
 
 // chip degli autori: «Io» fisso, i colleghi si tolgono con un tocco, «Aggiungi un collega» apre la ricerca
-function autoriChips(meId, scelti, redraw) {
+// (ALM2-207: anche nel «Nuovo post» del computer)
+export function autoriChips(meId, scelti, redraw) {
   return h('div.op-chips',
     h('span.op-chip.on', `Io · ${nomeBreve(meId)}`),
     [...scelti].map(id => h('button.op-chip.on', { type: 'button', 'aria-label': `Togli ${nomeBreve(id)}`, on: { click: () => { scelti.delete(id); redraw(); } } }, nomeBreve(id), ic('x', 14))),
@@ -186,11 +187,14 @@ function cercaCollega(meId, scelti, redraw) {
 }
 
 // ── «Racconta il cantiere» con gli autori (tavola 2) ──────────────────────────────────────────────
-export async function raccontaPage(view) {
+export async function raccontaPage(view, params) {
   fill(view, loading());
   const [cl, d] = await Promise.all([get('/api/cantieri', { quiet: true }).catch(() => ({ cantieri: [] })), fotoAnno()]);
   const cantieri = cl.cantieri || [];
-  const st = { cantiere: cl.here || cantieri.find(c => c.mine)?.id || null, photos: [], tutti: false, busy: false };
+  // ALM2-207: dalla home arriva il cantiere dove sei (GPS); altrimenti lo cerco qui sotto, senza aspettarlo
+  const asked = params?.get?.('cantiere');
+  const fromLink = cantieri.some(c => String(c.id) === asked) ? cantieri.find(c => String(c.id) === asked).id : null;
+  const st = { cantiere: fromLink || cl.here || cantieri.find(c => c.mine)?.id || null, photos: [], tutti: false, busy: false, scelto: Boolean(fromLink) };
   const autori = new Set();
 
   const photoBox = h('div.fa-photo');
@@ -222,9 +226,9 @@ export async function raccontaPage(view) {
     if (st.cantiere && !show.some(c => c.id === st.cantiere)) show.push(cantieri.find(c => c.id === st.cantiere));
     fill(cantChips,
       show.filter(Boolean).map(c => h('button.op-chip', { type: 'button', class: c.id === st.cantiere ? 'on' : '', 'aria-pressed': String(c.id === st.cantiere),
-        on: { click: () => { st.cantiere = c.id; drawCant(); drawGara(); } } }, c.name)),
+        on: { click: () => { st.cantiere = c.id; st.scelto = true; drawCant(); drawGara(); } } }, c.name)),
       !st.tutti && cantieri.length > 4 ? h('button.op-chip.add', { type: 'button', on: { click: () => { st.tutti = true; drawCant(); } } }, `Altri ${cantieri.length - 4}`) : null,
-      h('button.op-chip', { type: 'button', class: st.cantiere ? '' : 'on', 'aria-pressed': String(!st.cantiere), on: { click: () => { st.cantiere = null; drawCant(); drawGara(); } } }, 'Nessuno'));
+      h('button.op-chip', { type: 'button', class: st.cantiere ? '' : 'on', 'aria-pressed': String(!st.cantiere), on: { click: () => { st.cantiere = null; st.scelto = true; drawCant(); drawGara(); } } }, 'Nessuno'));
   };
   const autBox = h('div');
   const drawAut = () => fill(autBox, autoriChips(store.me.id, autori, drawAut));
@@ -261,6 +265,16 @@ export async function raccontaPage(view) {
 
   const storia = () => import('./stories.js').then(m => m.addStory(() => { location.hash = '#/benvenuto'; }));
   drawCant(); drawAut(); drawPhotos();
+  if (!st.scelto && cantieri.length) (async () => { // ALM2-207: il cantiere dove sei, se il telefono lo dice
+    const { where, nearbySites } = await import('./cantieri.js');
+    const pos = await where();
+    if (!pos || st.scelto || !view.contains(gara)) return;
+    const near = await nearbySites(pos);
+    if (near.here && !st.scelto && cantieri.some(c => c.id === near.here)) { st.cantiere = near.here; drawCant(); drawGara(); }
+  })();
+  // ALM2-207: gli impiegati hanno anche lo scatto veloce per il solo diario del cantiere (gli operai no: per loro non cambia nulla)
+  const { vistaOperai } = await import('./operai.js');
+  const diario = vistaOperai(params) ? null : h('a.fa-diario', { href: '#/cantieri/foto' }, ic('book-open', 16), 'Solo nel diario del cantiere, veloce ›');
   fill(view, h('div.a3-page.op-page.op-form.fa-page',
     back(),
     head('NUOVO', 'Racconta il ', h('strong', 'cantiere')),
@@ -273,7 +287,8 @@ export async function raccontaPage(view) {
     gara,
     h('div.op-fld', h('label', { for: 'rc-testo' }, 'Due parole (se vuoi)'), h('div.op-with-mic', text, mic)),
     h('p.op-note', 'Esce subito in bacheca: la vedono tutti i colleghi. Le storie spariscono dopo 24 ore e non sono in gara.'),
-    pub));
+    pub,
+    diario));
 }
 
 // ── la Bacheca degli operai (tavola 9) ────────────────────────────────────────────────────────────
