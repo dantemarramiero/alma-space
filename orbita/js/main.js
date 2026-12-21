@@ -602,6 +602,7 @@ async function start() {
   // Alma IT: le voci del team IT solo per amministratori e team IT (il server lo rifiuta comunque agli altri)
   for (const el of document.querySelectorAll('[data-it-team]')) el.hidden = !store.me.software;
   document.getElementById('nav-pm-skills').hidden = !(store.me.is_admin || store.me.hr); // ALM2-143/179: catalogo delle competenze (in HR), amministratori e team HR
+  document.getElementById('nav-cantieri').hidden = !store.me.is_admin; // ALM2-217: elenco e diario dei cantieri sul computer, per gli amministratori
   document.getElementById('nav-crm-settings').hidden = !store.me.is_admin; // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)
   document.getElementById('nav-crm-admin-label').hidden = !store.me.is_admin;
