@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { mediaUrl } from './media.js';
 import { sheet } from './app2.js';
 import { voiceButton } from './app3.js';
+import { campoCantiere, cantiereIniziale, scegliCantiere, nomeCantiere } from './cantiere-scelta.js'; // ALM2-219
 
 const ic = (name, size = 20) => icon(name, { size });
 const itDay = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -120,7 +121,7 @@ export async function fotoPage(view) {
   const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const native = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
   const chip = h('button.a3-cam-chip', { type: 'button', on: { click: () => chooseSite(() => drawChip()) } });
-  const drawChip = () => fill(chip, ic('map-pin', 18), state.site ? `${state.site.name}${state.site.distance != null ? ` · ${meters(state.site.distance)}` : ''}` : 'Scegli il cantiere', ic('chevron-down', 16));
+  const drawChip = () => fill(chip, ic('map-pin', 18), state.site ? `${nomeCantiere(state.site).title}${state.site.distance != null ? ` · ${meters(state.site.distance)}` : ''}` : 'Scegli il cantiere', ic('chevron-down', 16));
   drawChip();
 
   const shrink = (src, w, hh) => {
@@ -146,14 +147,9 @@ export async function fotoPage(view) {
   // ALM2-113: la foto la fa la fotocamera del telefono (niente «Consenti?» dell'iPhone a ogni foto)
   const shoot = () => native.click();
 
+  // ALM2-219: la ricerca dei cantieri (mai l'elenco intero)
   function chooseSite(after) {
-    const close = sheet(h('div.a3-form',
-      h('div.a3-sheet-head', h('h2', 'Quale cantiere?')),
-      h('div.a3-card.a3-list', state.sites.map(c => h('button.a3-row.a3-site-row', { type: 'button', on: { click: () => { state.site = c; close(); after?.(); } } },
-        h('span.a3-ini.sq.or', siteIcon(18)),
-        h('span.a3-row-t', h('strong', c.name), h('small', [c.code, c.distance != null ? meters(c.distance) : null, c.mine ? 'la mia squadra' : null].filter(Boolean).join(' · '))),
-        state.site?.id === c.id ? ic('check', 18) : null))),
-      store.me.is_admin ? h('a.a3-link.center', { href: '#/cantieri', on: { click: () => close() } }, 'Gestisci i cantieri') : null), { label: 'Quale cantiere?', tall: true });
+    scegliCantiere({ cantieri: state.sites, value: state.site?.id, ultimo: state.ultimo, nessuno: false, onPick: c => { if (c) state.site = c; after?.(); } });
   }
 
   // C3: anteprima, cantiere, frase (anche dettata) e un solo pulsante
@@ -163,11 +159,9 @@ export async function fotoPage(view) {
     const caption = h('input.a3-search-in', { placeholder: 'Cosa si vede? (facoltativo)', maxlength: 500, 'aria-label': 'Didascalia' });
     const voice = voiceButton({ label: '', onText: t => { caption.value = caption.value ? `${caption.value} ${t}` : t; } });
     if (voice) { voice.classList.add('a3-mic', 'a3-mic-or'); voice.setAttribute('aria-label', 'Detta'); }
-    const chips = h('div.a3-chips.a3-site-chips');
-    const drawChips = () => fill(chips, state.sites.slice(0, 6).map(c => h('button.a3-chip', { type: 'button', class: state.site?.id === c.id ? 'on' : '', 'aria-pressed': String(state.site?.id === c.id),
-      on: { click: () => { state.site = c; drawChips(); } } }, state.site?.id === c.id ? siteIcon(16) : null, c.name, c.distance != null && c.distance <= 500 ? ' · qui' : '')),
-    state.sites.length > 6 ? h('button.a3-chip', { type: 'button', on: { click: () => chooseSite(drawChips) } }, 'Altri…') : null);
-    drawChips();
+    // ALM2-219 (tavola 24): barra Cerca + cantiere scelto
+    const chips = campoCantiere({ cantieri: state.sites, value: state.site?.id, ultimo: state.ultimo, nessuno: false,
+      onChange: id => { state.site = state.sites.find(c => c.id === id) || state.site; } }).el;
     const thumbs = h('div.a3-pub-thumbs');
     const drawThumbs = () => fill(thumbs, state.shots.map((src, i) => h('span.a3-pub-thumb', h('img', { src, alt: `Foto ${i + 1}` }),
       h('button', { type: 'button', 'aria-label': 'Togli', on: { click: () => { state.shots.splice(i, 1); if (!state.shots.length) { location.hash = '#/benvenuto'; return; } drawThumbs(); } } }, ic('x', 14)))),
@@ -217,10 +211,11 @@ export async function fotoPage(view) {
   // cantiere: il più vicino (o della mia squadra), mentre la fotocamera si accende
   (async () => {
     const first = await nearbySites(null);
-    state.sites = first.cantieri; state.site = state.site || first.cantieri[0] || null; drawChip();
+    state.sites = first.cantieri; state.ultimo = first.ultimo; // ALM2-219: prima l'ultimo cantiere dove ho pubblicato
+    state.site = state.site || first.cantieri.find(c => c.id === cantiereIniziale(first.cantieri, { ultimo: first.ultimo, here: first.here })) || null; drawChip();
     if (!first.cantieri.length) toast('Non ci sono ancora cantieri: li aggiunge la direzione (poi arriveranno da BOSS)', 'err');
     pos = await where();
-    if (pos) { const d = await nearbySites(pos); state.sites = d.cantieri; if (d.here) state.site = d.cantieri.find(c => c.id === d.here); else if (!state.site) state.site = d.cantieri[0]; drawChip(); }
+    if (pos) { const d = await nearbySites(pos); state.sites = d.cantieri; if (d.here) state.site = d.cantieri.find(c => c.id === d.here); drawChip(); }
   })();
   return leave;
 }

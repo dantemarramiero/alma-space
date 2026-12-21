@@ -12,6 +12,7 @@ import { ticketCard } from './tickets.js';
 import { openGrazieLoading } from './grazie.js';
 import { linkTiles } from './agora-links.js';
 import { editShortcuts } from './welcome.js';
+import { campoCantiere, cantiereIniziale, nomeCantiere } from './cantiere-scelta.js'; // ALM2-219
 
 const MAX_PHOTOS = 10;
 const CAPTION_CUT = 220;
@@ -179,20 +180,16 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
       gara.fa = fa;
       gara.cantieri = cl.cantieri || [];
       gara.d = await fa.fotoAnno();
-      if (!gara.cantiere) gara.cantiere = gara.cantieri.find(c => c.mine)?.id || null;
+      gara.ultimo = cl.ultimo || null;
+      if (!gara.cantiere) gara.cantiere = cantiereIniziale(gara.cantieri, { ultimo: cl.ultimo, here: cl.here }); // ALM2-219: prima l'ultimo dove ho pubblicato
     }
     const { cantieri, fa, d } = gara;
     const pickC = id => { gara.cantiere = id; drawGara(); drawPreview(); };
-    const list = gara.tutti ? cantieri : cantieri.slice(0, 4);
-    if (gara.cantiere && !list.some(c => c.id === gara.cantiere)) list.push(cantieri.find(c => c.id === gara.cantiere));
     const inGara = gara.cantiere && d?.fase !== 'chiuso';
     fill(garaBox,
       h('div.pc-gara-f', h('span.pc-gara-l', 'Quale cantiere'),
-        cantieri.length ? h('div.op-chips',
-          list.filter(Boolean).map(c => h('button.op-chip', { type: 'button', class: c.id === gara.cantiere ? 'on' : '', 'aria-pressed': String(c.id === gara.cantiere), on: { click: () => pickC(c.id) } }, lucide('hard-hat', { size: 16 }), c.name)),
-          !gara.tutti && cantieri.length > 4 ? h('button.op-chip.add', { type: 'button', on: { click: () => { gara.tutti = true; drawGara(); } } }, `Altri ${cantieri.length - 4}`) : null,
-          h('button.op-chip', { type: 'button', class: gara.cantiere ? '' : 'on', 'aria-pressed': String(!gara.cantiere), on: { click: () => pickC(null) } }, 'Nessuno'))
-          : h('small.muted', 'Nessun cantiere aperto in Alma Space.')),
+        // ALM2-219 (tavola 24): barra Cerca + cantiere scelto, niente più elenco di pillole
+        campoCantiere({ cantieri, value: gara.cantiere, ultimo: gara.ultimo, onChange: pickC }).el),
       h('div.pc-gara-f', h('span.pc-gara-l', 'Chi ha fatto la foto'), fa.autoriChips(store.me.id, gara.autori, () => { drawGara(); drawPreview(); })),
       inGara ? h('div.fa-gara', lucide('trophy', { size: 18 }), h('span', d?.fase === 'presto' ? `In gara per la Foto dell'anno dal 1° gennaio ${d.anno}` : "In gara per la Foto dell'anno"),
         h('button.fa-link', { type: 'button', on: { click: () => fa.openInfo(d) } }, 'Come funziona ›')) : null);
@@ -208,7 +205,7 @@ export function openComposer({ onCreated, photos: pickNow = false, text: initial
       h('span.pc-card-b',
         h('span.pc-card-who', avatar(store.me, 22), h('strong', store.me.name), h('small', 'ora')),
         // ALM2-207: autori e cantiere su una riga loro
-        first && (gara.autori.size || gara.cantiere) ? h('small.pc-card-where', [gara.autori.size && gara.fa ? `con ${gara.fa.nomeAutori([...gara.autori])}` : null, gara.cantiere ? gara.cantieri?.find(c => c.id === gara.cantiere)?.name : null].filter(Boolean).join(' · ')) : null,
+        first && (gara.autori.size || gara.cantiere) ? h('small.pc-card-where', [gara.autori.size && gara.fa ? `con ${gara.fa.nomeAutori([...gara.autori])}` : null, gara.cantiere ? nomeCantiere(gara.cantieri?.find(c => c.id === gara.cantiere)).title : null].filter(Boolean).join(' · ')) : null,
         first && lead ? h('span.pc-card-t', lead.length > 90 ? `${lead.slice(0, 90)}…` : lead) : null));
     counter.textContent = `${text.value.length} / ${TEXT_MAX}`;
   };

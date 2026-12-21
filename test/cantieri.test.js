@@ -172,3 +172,18 @@ test('sincronizzazione da BOSS: unisce per codice commessa, BOSS comanda nome, s
   assert.equal(p.body.name, 'Scuola Via Roma — Montesilvano');
   assert.equal(p.body.address, 'Via Roma 1');
 });
+
+test('ALM2-219: «ultimo» è il cantiere dove ho pubblicato per ultimo (post o foto), solo il mio', async () => {
+  const c1 = (await DIR('POST', '/api/cantieri', { code: 'U-219-1', name: 'Ultimo uno' })).body;
+  const c2 = (await DIR('POST', '/api/cantieri', { code: 'U-219-2', name: 'Ultimo due' })).body;
+  const prima = (await ALTRO('GET', '/api/cantieri')).body;
+  assert.equal(prima.ultimo, null);
+  assert.equal((await ALTRO('POST', '/api/posts', { body: 'primo', cantiere_id: c1.id })).status, 201);
+  await db.query("UPDATE posts SET created_at = now() - interval '2 days' WHERE cantiere_id = $1", [c1.id]);
+  assert.equal((await ALTRO('POST', '/api/posts', { body: 'secondo', cantiere_id: c2.id })).status, 201);
+  const dopo = (await ALTRO('GET', '/api/cantieri')).body;
+  assert.equal(dopo.ultimo, c2.id);
+  assert.ok(dopo.cantieri.find(c => c.id === c1.id).my_last_at);
+  // per un collega che non ha mai pubblicato non c'è un «ultimo»
+  assert.equal((await SARA('GET', '/api/cantieri')).body.cantieri.find(c => c.id === c2.id).my_last_at, null);
+});

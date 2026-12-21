@@ -112,3 +112,35 @@
 
 /* gli operai non hanno Alma AI (decisione di Dante, canvas ALM2-160) */
 body.op-vista .al-fab { display: none !important; }
+
+/* ALM2-219 «Quale cantiere»: barra Cerca + cantiere scelto (tavola 24) e finestra di ricerca (tavole 25–26) */
+.cs-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cs-bar { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--a2-line); background: var(--a2-card); color: var(--a2-muted); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.cs-bar > svg { color: var(--a2-ink); }
+.cs-sel { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 14px; border-radius: 16px; border: 2px solid var(--a2-ink); background: var(--a2-card); color: var(--a2-ink); font: inherit; text-align: left; cursor: pointer; }
+.cs-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--a2-soft); color: var(--a2-ink); }
+.cs-ico.or { background: var(--a2-orange-t); color: var(--a2-orange-d); }
+.cs-ico.bl { background: var(--a2-blue-t, #E8F0F7); color: var(--a2-blue, #2F6FA3); }
+.cs-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.cs-t strong { font-size: 15px; font-weight: 500; line-height: 1.25; color: var(--a2-ink); overflow-wrap: anywhere; }
+.cs-sel .cs-t strong { font-weight: 700; }
+.cs-t small { font-size: 13px; color: var(--a2-muted); }
+.cs-ok { width: 28px; height: 28px; border-radius: 50%; background: var(--a2-dark, #2C2C2C); color: #fff; display: grid; place-items: center; flex: none; }
+.cs-empty { margin: 0; font-size: 14px; color: var(--a2-muted); }
+.cs-sheet { gap: 14px; }
+.cs-sheet .a3-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-sheet .a3-sheet-head h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--a2-ink); text-align: left; }
+.cs-sheet .a3-round { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--a2-line); background: var(--a2-card); color: var(--a2-ink); display: grid; place-items: center; cursor: pointer; flex: none; }
+.cs-search { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--a2-orange); background: var(--a2-card); color: var(--a2-ink); }
+.cs-in { flex: 1; min-width: 0; border: 0 !important; outline: 0; background: none !important; box-shadow: none !important; padding: 0 !important; font: inherit; font-size: 16px; color: var(--a2-ink); }
+.cs-out { display: flex; flex-direction: column; gap: 14px; }
+.cs-sec { display: flex; flex-direction: column; gap: 8px; }
+.cs-k { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--a2-muted); }
+.cs-list { display: flex; flex-direction: column; padding: 2px 14px; border-radius: 18px; border: 1px solid var(--a2-line); background: var(--a2-card); }
+.cs-row { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--a2-text); cursor: pointer; width: 100%; }
+.cs-row + .cs-row { border-top: 1px solid var(--a2-soft); }
+.cs-note { margin: 0; font-size: 13px; color: var(--a2-muted); text-align: center; }
+.cs-none { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--a2-line); background: var(--a2-card); color: var(--a2-text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.cs-none span { display: inline-flex; align-items: center; gap: 6px; }
+.cs-in::-webkit-search-cancel-button { display: none; }
+.cs-hit { background: none; color: var(--a2-orange-d); font-weight: 700; }

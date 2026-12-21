@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { sheet } from './app2.js';
 import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
+import { campoCantiere, cantiereIniziale, scegliCantiere } from './cantiere-scelta.js'; // ALM2-219
 
 const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
@@ -201,7 +202,8 @@ export async function raccontaPage(view, params) {
   // ALM2-207: dalla home arriva il cantiere dove sei (GPS); altrimenti lo cerco qui sotto, senza aspettarlo
   const asked = params?.get?.('cantiere');
   const fromLink = cantieri.some(c => String(c.id) === asked) ? cantieri.find(c => String(c.id) === asked).id : null;
-  const st = { cantiere: fromLink || cl.here || cantieri.find(c => c.mine)?.id || null, photos: [], tutti: false, busy: false, scelto: Boolean(fromLink) };
+  // ALM2-219: già scelto il cantiere dove ho pubblicato l'ultima volta (poi GPS, poi la mia squadra)
+  const st = { cantiere: cantiereIniziale(cantieri, { fromLink, ultimo: cl.ultimo, here: cl.here }), photos: [], busy: false, scelto: Boolean(fromLink || (cl.ultimo && cantieri.some(c => c.id === cl.ultimo))) };
   const autori = new Set();
 
   const photoBox = h('div.fa-photo');
@@ -227,16 +229,8 @@ export async function raccontaPage(view, params) {
     drawPhotos();
   }
 
-  const cantChips = h('div.op-chips');
-  const drawCant = () => {
-    const show = st.tutti ? cantieri : cantieri.slice(0, 4);
-    if (st.cantiere && !show.some(c => c.id === st.cantiere)) show.push(cantieri.find(c => c.id === st.cantiere));
-    fill(cantChips,
-      show.filter(Boolean).map(c => h('button.op-chip', { type: 'button', class: c.id === st.cantiere ? 'on' : '', 'aria-pressed': String(c.id === st.cantiere),
-        on: { click: () => { st.cantiere = c.id; st.scelto = true; drawCant(); drawGara(); } } }, c.name)),
-      !st.tutti && cantieri.length > 4 ? h('button.op-chip.add', { type: 'button', on: { click: () => { st.tutti = true; drawCant(); } } }, `Altri ${cantieri.length - 4}`) : null,
-      h('button.op-chip', { type: 'button', class: st.cantiere ? '' : 'on', 'aria-pressed': String(!st.cantiere), on: { click: () => { st.cantiere = null; st.scelto = true; drawCant(); drawGara(); } } }, 'Nessuno'));
-  };
+  // ALM2-219 (tavola 24): barra Cerca + cantiere scelto, niente più elenco di pillole
+  const campo = campoCantiere({ cantieri, value: st.cantiere, ultimo: cl.ultimo, onChange: id => { st.cantiere = id; st.scelto = true; drawGara(); } });
   const autBox = h('div');
   const drawAut = () => fill(autBox, autoriChips(store.me.id, autori, drawAut));
 
@@ -270,13 +264,13 @@ export async function raccontaPage(view, params) {
   });
 
   const storia = () => import('./stories.js').then(m => m.addStory(() => { location.hash = '#/benvenuto'; }));
-  drawCant(); drawAut(); drawPhotos();
+  drawAut(); drawPhotos();
   if (!st.scelto && cantieri.length) (async () => { // ALM2-207: il cantiere dove sei, se il telefono lo dice
     const { where, nearbySites } = await import('./cantieri.js');
     const pos = await where();
     if (!pos || st.scelto || !view.contains(gara)) return;
     const near = await nearbySites(pos);
-    if (near.here && !st.scelto && cantieri.some(c => c.id === near.here)) { st.cantiere = near.here; drawCant(); drawGara(); }
+    if (near.here && !st.scelto && cantieri.some(c => c.id === near.here)) { st.cantiere = near.here; campo.set(near.here); drawGara(); }
   })();
   // ALM2-207: gli impiegati hanno anche lo scatto veloce per il solo diario del cantiere (gli operai no: per loro non cambia nulla)
   const { vistaOperai } = await import('./operai.js');
@@ -288,7 +282,7 @@ export async function raccontaPage(view, params) {
       h('button', { type: 'button', role: 'radio', 'aria-checked': 'false', on: { click: storia } }, 'Storia · 24 ore'),
       h('button.on', { type: 'button', role: 'radio', 'aria-checked': 'true' }, 'Post in bacheca')),
     photoBox,
-    h('div.op-fld', h('span.op-lbl', 'Quale cantiere'), cantieri.length ? cantChips : h('p.op-note', 'Nessun cantiere aperto in Alma Space.')),
+    h('div.op-fld', h('span.op-lbl', 'Quale cantiere'), campo.el),
     h('div.op-fld', h('span.op-lbl', 'Chi ha fatto la foto'), autBox),
     gara,
     h('div.op-fld', h('label', { for: 'rc-testo' }, 'Due parole (se vuoi)'), h('div.op-with-mic', text, mic)),
@@ -308,18 +302,12 @@ function pubblicataPage(view, p, cantieri, d) {
       h('span', h('strong', "È in gara per la Foto dell'anno"),
         h('small', `Cantiere ${p.cantiere_name || ''}.${altri.length ? ` Autori: ${autoriConTu([p.author_id, ...altri])}.` : ''}`)));
   } else if (foto && !p.cantiere_id && d?.fase !== 'chiuso') {
-    const scegli = () => {
-      let close = () => {};
-      const pick = c => async () => {
-        try { close(); pubblicataPage(view, await put(`/api/posts/${p.id}/cantiere`, { cantiere_id: c.id }), cantieri, d); }
-        catch (err) { toast(err.message, 'err'); }
-      };
-      close = sheet(h('div.op-sheet',
-        h('div.a3-sheet-head', h('h2', 'Quale cantiere'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
-        cantieri.length
-          ? h('div.op-chips', cantieri.map(c => h('button.op-chip', { type: 'button', on: { click: pick(c) } }, c.name)))
-          : h('p.op-note', 'Non ci sono ancora cantieri aperti in Alma Space: arrivano da BOSS.')), { label: 'Quale cantiere' });
-    };
+    // ALM2-219: la stessa ricerca di Racconta, mai l'elenco intero
+    const scegli = () => scegliCantiere({ cantieri, nessuno: false, onPick: async c => {
+      if (!c) return;
+      try { pubblicataPage(view, await put(`/api/posts/${p.id}/cantiere`, { cantiere_id: c.id }), cantieri, d); }
+      catch (err) { toast(err.message, 'err'); }
+    } });
     esito = [
       h('div.op-card.fa-done-no', h('p', d?.fase === 'presto' ? `Questa foto non è in gara: manca il cantiere. La gara parte il 1° gennaio ${d.anno}.` : 'Questa foto non è in gara: manca il cantiere.'),
         h('button.op-btn.dk', { type: 'button', on: { click: scegli } }, ic('map-pin', 20), 'Scegli il cantiere'))];
