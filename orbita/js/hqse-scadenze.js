@@ -7,7 +7,7 @@ const top = (light, bold, sub, actions) => pageTop({ eyebrow: 'HQSE · Qualifica
 const fld = (label, control, hint) => h('label.cv-fld', h('span', label), control, hint ? h('span.cv-hint', hint) : null);
 const input = (attrs = {}) => h('input.input', attrs);
 const tile = (label, big, sub, acc) => h('div.cv-card.hq-tile', { class: acc ? 'acc' : '' }, h('span.hq-lbl', label), h('span.hq-big', String(big)), h('span.hq-sub', sub));
-const cancel = m => h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla');
+const cancel = modal => h('button.btn', { type: 'button', on: { click: () => modal().close() } }, 'Annulla'); // modal è una funzione: la finestra non esiste ancora quando si costruiscono i pulsanti
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const leftLabel = n => (n < 0 ? `scaduto da ${-n} ${n === -1 ? 'giorno' : 'giorni'}` : n === 0 ? 'scade oggi' : n === 1 ? 'domani' : `tra ${n} giorni`);
 
@@ -63,7 +63,7 @@ export function prorogaDialog(doc, done) {
       fld('Quanti giorni', giorni, 'Al massimo quelli scritti nella regola del documento (30 se non c\'è).'),
       fld('Motivo', reason),
       h('label.hq-check', avvisa, 'Avvisa il fornitore via email')),
-    actions: [cancel(m), ok],
+    actions: [cancel(() => m), ok],
   });
 }
 
@@ -85,7 +85,7 @@ function derogaDialog(site, firm, person, blocker, done) {
     body: h('div.hq-form',
       h('p', h('b', person ? person.name : firm.name), ` può entrare senza «${blocker.name}» solo in questo cantiere, fino alla data scelta (massimo 30 giorni).`),
       fld('Fino al', until), fld('Autorizzata da', by), fld('Motivo', reason)),
-    actions: [cancel(m), ok],
+    actions: [cancel(() => m), ok],
   });
 }
 
@@ -181,7 +181,7 @@ export async function associaDialog(site, done, preset = null) {
     body: h('div.hq-form', fld('Fornitore', pick), h('div.hq-two-f', fld('Dal', from), fld('Al', to)), fld('Lavorazione', lav),
       h('div.cv-fld', h('span', 'Dipendenti che entrano'), people),
       h('p.hq-sub', 'Alma aggiunge la CL7 e le checklist della commessa, e scrive al fornitore cosa caricare.')),
-    actions: [cancel(m), ok],
+    actions: [cancel(() => m), ok],
   });
   if (preset) loadPeople();
 }
