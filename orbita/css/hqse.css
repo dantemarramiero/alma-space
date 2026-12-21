@@ -193,3 +193,15 @@ a.hq-ev { text-decoration: none; }
   background: var(--cv-soft); text-align: center; color: var(--cv-orange); cursor: pointer; }
 .hq-drop b { color: var(--cv-ink); }
 .hq-drop.on, .hq-drop:hover { border-color: var(--cv-orange); }
+
+/* Anagrafica fornitori (canvas del 21/12/2026) */
+.hq-ana { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; padding: 16px; }
+.hq-ana .wide { grid-column: 1 / -1; }
+.hq-cols { position: relative; }
+.hq-cols summary { list-style: none; cursor: pointer; }
+.hq-cols-b { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; display: grid; gap: 6px; padding: 12px 14px; min-width: 190px; background: var(--ap-bg); border: 1px solid var(--cv-line); border-radius: 18px; box-shadow: var(--ap-shadow); }
+.hq-cols-b label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+@media (max-width: 700px) { .hq-ana { grid-template-columns: 1fr 1fr; } }
+.hq-ana-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 16px 16px 0; font-size: 16px; }
+.hq-ana-f { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
+.hq-list + div { margin-top: 16px; }
