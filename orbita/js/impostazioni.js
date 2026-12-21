@@ -78,6 +78,8 @@ async function panoramica(body, { go }) {
         p.refused_today ? `${p.refused_today} ${p.refused_today === 1 ? 'accesso rifiutato' : 'accessi rifiutati'} oggi` : 'Nessun accesso rifiutato oggi', p.refused_today ? 'rd' : ''),
       tile('integrazioni', 'plug', 'Integrazioni', 'I servizi collegati ad Alma Space. Oggi Microsoft 365: accesso, OneDrive, Outlook, Teams.',
         p.microsoft ? 'Microsoft 365 collegato' : 'Microsoft 365 non configurato', p.microsoft ? 'gr' : 'am'),
+      h('a.cv-card.pad.imp-tile', { href: '#/cantieri' }, h('span.imp-ico', ic('hard-hat', 20)), h('h3.cv-t', 'Cantieri'),
+        h('p.cv-small.cv-muted.imp-p', 'Le commesse lette da BOSS e il diario di ogni cantiere, con le foto per giorno. Le foto si pubblicano dal telefono.'), pill('Elenco e diario')),
       tile('moduli', 'grid', 'Moduli', 'Quali moduli sono accesi e le impostazioni proprie di Alma, CRM, Mezzi, Energy, HR Point e Notifiche.', '6 moduli'),
       tile('manuali', 'book-open', 'Manuali d\'uso', 'Come si usa il CRM, passo per passo. Li vedono tutti, anche chi non è amministratore.', '17 manuali del CRM')));
   void go;
