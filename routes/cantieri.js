@@ -64,15 +64,19 @@ function registerCantieri(app, { db, live, isAdmin }) {
     const all = req.query.tutti === '1';
     const { rows } = await db.query(
       `SELECT c.*, (SELECT COUNT(*)::int FROM cantiere_foto f WHERE f.cantiere_id = c.id AND f.hidden_at IS NULL) AS photos,
-              (SELECT MAX(f.created_at) FROM cantiere_foto f WHERE f.cantiere_id = c.id AND f.hidden_at IS NULL) AS last_photo_at
-         FROM cantieri c ${all ? '' : "WHERE c.status = 'aperto'"} ORDER BY lower(c.name)`);
+              (SELECT MAX(f.created_at) FROM cantiere_foto f WHERE f.cantiere_id = c.id AND f.hidden_at IS NULL) AS last_photo_at,
+              -- ALM2-219: quando ho pubblicato l'ultima volta in questo cantiere (foto del diario o post in bacheca)
+              GREATEST((SELECT MAX(f.created_at) FROM cantiere_foto f WHERE f.cantiere_id = c.id AND f.author_id = $1),
+                       (SELECT MAX(p.created_at) FROM posts p WHERE p.cantiere_id = c.id AND p.author_id = $1)) AS my_last_at
+         FROM cantieri c ${all ? '' : "WHERE c.status = 'aperto'"} ORDER BY lower(c.name)`, [req.user.id]);
     const mine = lower(u.email);
     const out = rows.map(c => ({ ...c, mine: c.member_emails.includes(mine) || c.chief_email === mine, distance: meters(here, c) }));
     out.sort((a, b) => (a.distance ?? 1e12) - (b.distance ?? 1e12) || Number(b.mine) - Number(a.mine) || String(b.last_photo_at || '').localeCompare(String(a.last_photo_at || '')));
     // il più vicino entro 500 m vince; altrimenti i miei vengono prima
     const near = out[0]?.distance != null && out[0].distance <= 500 ? [out.shift()] : [];
     const rest = [...out.filter(c => c.mine), ...out.filter(c => !c.mine)];
-    res.json({ cantieri: [...near, ...rest], here: near[0]?.id || null, can_manage: isAdmin(req) });
+    const ultimo = out.concat(near).filter(c => c.my_last_at).sort((a, b) => new Date(b.my_last_at) - new Date(a.my_last_at))[0];
+    res.json({ cantieri: [...near, ...rest], here: near[0]?.id || null, ultimo: ultimo?.id || null, can_manage: isAdmin(req) });
   });
 
   app.post('/api/cantieri', async (req, res) => {
