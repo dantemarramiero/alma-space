@@ -8,6 +8,7 @@ const H = require('../lib/hqse');
 const S = require('../lib/hqse-stato');
 const P = require('../lib/hqse-portale');
 const C = require('../lib/hqse-carica');
+const A = require('../lib/hqse-anagrafica');
 
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -130,6 +131,13 @@ function registerHqse(app, { db, config, hqsePortale }) {
        FROM hqse_suppliers q JOIN crm_subjects c ON c.id = q.subject_id WHERE ${where.join(' AND ')} ORDER BY lower(c.name) LIMIT 2000`, params);
     const st = await states(rows.map(r => r.id));
     res.json(rows.map(r => ({ ...r, docs: st[r.id].docs, workers: st[r.id].workers })));
+  });
+
+  // Anagrafica completa (canvas del 21/12/2026): tutte le informazioni di ogni fornitore + aggiornamento dal file, solo campi vuoti
+  app.get(`${BASE}/anagrafica`, async (_req, res) => res.json(await A.list(db)));
+  app.post(`${BASE}/anagrafica/aggiorna`, async (req, res) => {
+    try { res.json(await A.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
+    catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }
   });
 
   app.post(`${BASE}/fornitori`, async (req, res) => {

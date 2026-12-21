@@ -34,6 +34,7 @@ export async function hqseView(container, parts = []) {
     if (page === 'reminder') return Z.remindersPage(body);
     return Number(parts[2]) ? Z.sitePage(body, Number(parts[2])) : Z.sitesPage(body);
   }
+  if (page === 'anagrafica') return (await import('./hqse-anagrafica.js')).anagraficaPage(body);
   if (page === 'widget') return widgetPage(body, cfg);
   if (page === 'regole') return rulesPage(body, cfg, { checklist: Number(parts[2]) || null, doc: Number(parts[3]) || null });
   return suppliersPage(body, cfg);
