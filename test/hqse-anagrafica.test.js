@@ -92,3 +92,21 @@ test('l\'elenco ha tutte le informazioni; file senza Denominazione = errore chia
   const bad = await D('POST', `${B}/anagrafica/aggiorna`, { csv: 'A;B\n1;2' });
   assert.equal(bad.status, 400);
 });
+
+test('scheda del fornitore: dati anagrafici e «Modifica» (CRM + HQSE)', async () => {
+  const id = (await one('SELECT id FROM hqse_suppliers WHERE subject_id = ' + subj)).id;
+  const g = await D('GET', `${B}/fornitori/${id}`);
+  assert.equal(g.body.address, 'Via Nuova 1');
+  assert.equal(g.body.pec, 'pec@esistente.it');
+  assert.equal(g.body.manager, 'Mario Rossi');
+  const p = await D('PATCH', `${B}/fornitori/${id}/anagrafica`, { phone: '0612345', manager: 'Luca Bianchi', pec: 'NUOVA@PEC.IT', website: 'esistente.it', is_client: false, vat: 'IT 01234567891' });
+  assert.equal(p.status, 200);
+  const c = await one('SELECT phone, pec, website, vat FROM crm_subjects WHERE id = ' + subj);
+  assert.deepEqual([c.phone, c.pec, c.website, c.vat], ['0612345', 'nuova@pec.it', 'https://esistente.it', '01234567891']);
+  const h = await one('SELECT manager, is_client FROM hqse_suppliers WHERE id = ' + id);
+  assert.deepEqual([h.manager, h.is_client], ['Luca Bianchi', false]);
+  assert.equal((await D('PATCH', `${B}/fornitori/${id}/anagrafica`, { vat: '123' })).status, 400);
+  assert.equal((await D('PATCH', `${B}/fornitori/${id}/anagrafica`, { email: 'non-una-mail' })).status, 400);
+  assert.equal((await D('PATCH', `${B}/fornitori/${id}/anagrafica`, { vat: '02345678901' })).status, 409); // è di Nuova Ditta
+  assert.equal((await D('PATCH', `${B}/fornitori/${id}/anagrafica`, {})).status, 400);
+});
