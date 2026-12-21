@@ -214,6 +214,7 @@ async function supplierPage(box, id, cfg) {
       heading: title('', s.name),
       sub: h('span.hq-tags', pill(cfg.status[s.status], STATUS_TONE[s.status]), s.risk ? pill(`Rischio ${cfg.risks[s.risk].toLowerCase()}`, 'line') : null,
         s.whitelist === true ? pill('Whitelist: sì', 'line') : s.whitelist === false ? pill('Whitelist: no', 'line') : null,
+        s.is_client ? pill('Anche cliente', 'line') : null,
         h('a.cv-pill.line', { href: `#/crm/scheda/${s.subject_id}` }, 'Scheda CRM')),
       actions: [h('button.btn', { type: 'button', on: { click: () => levelDialog(s, cfg, reload) } }, 'Livello proposto'), h('button.btn', { type: 'button', on: { click: () => invite(s, reload) } }, ic('send', 16), 'Invita al portale'), h('button.btn', { type: 'button', on: { click: () => editQualifica(s, cfg, reload) } }, 'Modifica qualifica')],
     }),
@@ -222,6 +223,7 @@ async function supplierPage(box, id, cfg) {
       tile('Documenti dell\'azienda', `${d.ok || 0} / ${d.total || 0}`, docsSub),
       tile('Dipendenti in regola', `${s.workers.ok} / ${s.workers.total}`, s.workers.total ? `${s.workers.total - s.workers.ok} con documenti mancanti` : 'arrivano dal portale (fase 2)'),
       tile('Cantieri', String(s.sites.length), s.sites.length ? s.sites.map(x => x.code).join(', ') : 'nessuno associato')),
+    anagraficaCard(s, reload),
     h('div.hq-two',
       checklistsCard(s, cfg, reload),
       h('div.hq-col',
@@ -230,6 +232,46 @@ async function supplierPage(box, id, cfg) {
           s.sites.length ? s.sites.map(x => h('a.hq-ev', { href: `#/hqse/cantieri/${x.id}` }, h('span', h('b', x.code), ` · ${x.name}`))) : emptyState('hard-hat', 'Non è ancora associato a un cantiere: si fa dalla pagina Cantieri.', h('a.btn', { href: '#/hqse/cantieri' }, 'Vai ai cantieri'))),
         card({ title: 'Storico', icon: 'clock', count: s.history.length },
           s.history.length ? s.history.map(e => h('div.hq-ev', h('span', e.text), h('span.hq-sub', dots([e.actor ? `da ${e.actor}` : 'automatico', fmtDateTime(e.at)])))) : emptyState('clock', 'Niente ancora.')))));
+}
+
+// Riquadro «Anagrafica» (canvas approvato il 21/12/2026): tutti i dati dell'azienda; barra arancione = casella nata col file di Vittoria
+const dmy = v => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
+function anagraficaCard(s, reload) {
+  const f = (label, value, isNew) => h('div', { class: isNew ? 'hq-new' : '' }, h('span.hq-sub', label), h('div', value || h('span.hq-miss', 'manca')));
+  const inAddr = s.city && (s.address || '').toLowerCase().includes(s.city.toLowerCase());
+  const place = inAddr ? '' : [s.zip, s.city].filter(Boolean).join(' ');
+  const prov = s.province && !(s.address || '').toUpperCase().includes(` ${s.province}`) ? `(${s.province})` : '';
+  const mail = a => (a ? h('a', { href: `mailto:${a}` }, a) : '');
+  const ext = u => (u ? h('a', { href: u, target: '_blank', rel: 'noopener' }, u.replace(/^https?:\/\//, '')) : '');
+  return h('section.cv-card.hq-anag',
+    h('div.hq-anag-h', h('b', 'Anagrafica'), h('button.cv-lnk', { type: 'button', on: { click: () => anagraficaDialog(s, reload) } }, 'Modifica')),
+    h('div.hq-ana',
+      f('Denominazione', s.name), f('P.IVA', s.vat), f('Codice fiscale', s.tax_code),
+      h('div.wide', f('Indirizzo', [[s.address, place].filter(Boolean).join(' — '), prov].filter(Boolean).join(' '))),
+      f('Responsabile', s.manager, true), f('Telefono', s.phone), f('Attività', s.activity, true),
+      f('Email', mail(s.email)), f('PEC', mail(s.pec)), f('Sito web', ext(s.website)),
+      f('Codice Vittoria', s.vittoria_code, true), f('Creato in Vittoria il', dmy(s.vittoria_created_on), true), f('Anche cliente', s.is_client === true ? 'Sì' : s.is_client === false ? 'No' : '', true),
+      h('div.wide', f('Note', s.notes))));
+}
+
+function anagraficaDialog(s, reload) {
+  const t = (k, label, extra = {}) => { const i = input({ value: s[k] || '', ...extra }); i.dataset.k = k; return [k, fld(label, i)]; };
+  const cl = h('select.input', { 'data-k': 'is_client' }, [['', 'Non indicato'], ['si', 'Sì'], ['no', 'No']].map(([k, l]) => h('option', { value: k, selected: k === (s.is_client === true ? 'si' : s.is_client === false ? 'no' : '') }, l)));
+  const notes = h('textarea.input', { rows: 3, 'data-k': 'notes' }, s.notes || '');
+  const fields = [t('name', 'Denominazione'), t('vat', 'P.IVA'), t('tax_code', 'Codice fiscale'), t('address', 'Indirizzo'), t('city', 'Città'), t('province', 'Provincia', { maxlength: 2 }), t('zip', 'CAP', { maxlength: 5 }),
+    t('manager', 'Responsabile'), t('phone', 'Telefono'), t('activity', 'Attività'), t('email', 'Email', { type: 'email' }), t('pec', 'PEC', { type: 'email' }), t('website', 'Sito web'),
+    t('vittoria_code', 'Codice Vittoria')];
+  const ok = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    const body = { is_client: cl.value === '' ? null : cl.value === 'si', notes: notes.value };
+    for (const [k, el] of fields) body[k] = el.querySelector('input').value.trim();
+    ok.disabled = true;
+    try { await patch(`/api/hqse/fornitori/${s.id}/anagrafica`, body); m.close(); toast('Anagrafica aggiornata'); reload(); } catch (e) { ok.disabled = false; toast(e.message, 'err'); }
+  } } }, 'Salva');
+  const m = cvModal({
+    title: `Anagrafica di ${s.name}`,
+    body: h('div.hq-form', h('div.hq-grid2', fields.map(([, el]) => el), fld('Anche cliente', cl)), fld('Note', notes), h('p.hq-sub', 'I dati dell\'azienda si salvano nel CRM (anagrafica unica), gli altri in HQSE.')),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
+  });
 }
 
 function checklistsCard(s, cfg, reload) {

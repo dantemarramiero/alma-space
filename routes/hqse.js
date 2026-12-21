@@ -24,7 +24,7 @@ function registerHqse(app, { db, config, hqsePortale }) {
   const states = ids => S.computeStates(db, ids, todayRome());
 
   async function supplierOr404(id) {
-    const { rows: [s] } = await db.query(`SELECT q.*, c.name, c.vat, c.city, c.province, c.roles FROM hqse_suppliers q JOIN crm_subjects c ON c.id = q.subject_id WHERE q.id = $1`, [id]);
+    const { rows: [s] } = await db.query(`SELECT q.*, c.name, c.vat, c.city, c.province, c.roles, c.tax_code, c.address, c.zip, c.phone, c.email, c.pec, c.website FROM hqse_suppliers q JOIN crm_subjects c ON c.id = q.subject_id WHERE q.id = $1`, [id]);
     if (!s) throw new HttpError(404, 'Fornitore non trovato');
     return s;
   }
@@ -242,6 +242,42 @@ function registerHqse(app, { db, config, hqsePortale }) {
     if (f.level && f.level !== s.level) said.push(`livello «${H.LEVELS[f.level]}»`);
     if (f.risk !== undefined && f.risk !== s.risk) said.push(`rischio «${H.RISKS[f.risk]}»`);
     if (said.length) await event(s.id, `Cambiato ${said.join(', ')}`, req.user.id);
+    res.json({ ok: true });
+  });
+
+  // «Modifica» nel riquadro Anagrafica (canvas del 21/12/2026): i dati dell'azienda stanno nel CRM, quelli di qualifica in HQSE
+  app.patch(`${BASE}/fornitori/:id/anagrafica`, async (req, res) => {
+    const s = await supplierOr404(Number(req.params.id));
+    const b = req.body || {};
+    const txt = (k, label, max = 200) => (b[k] === undefined ? undefined : v.text(b[k], label, { max }));
+    const mail = (k, label) => { const t = txt(k, label); if (t && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) throw new HttpError(400, `${label}: indirizzo non valido`); return t === undefined ? t : t.toLowerCase(); };
+    const crm = {
+      name: txt('name', 'denominazione'), vat: txt('vat', 'P.IVA', 20), tax_code: txt('tax_code', 'codice fiscale', 20), address: txt('address', 'indirizzo'), city: txt('city', 'città', 100),
+      province: txt('province', 'provincia', 2), zip: txt('zip', 'CAP', 5), phone: txt('phone', 'telefono', 40), email: mail('email', 'Email'), pec: mail('pec', 'PEC'), website: txt('website', 'sito web'),
+    };
+    if (crm.name !== undefined && !crm.name) throw new HttpError(400, 'La denominazione non può essere vuota');
+    if (crm.vat !== undefined) {
+      crm.vat = crm.vat.replace(/^IT/i, '').replace(/\D/g, '');
+      if (crm.vat && crm.vat.length !== 11) throw new HttpError(400, 'La P.IVA deve avere 11 cifre');
+      if (crm.vat) {
+        const { rows: [dup] } = await db.query("SELECT name FROM crm_subjects WHERE regexp_replace(vat, '\\D', '', 'g') = $1 AND id <> $2 AND merged_into IS NULL LIMIT 1", [crm.vat, s.subject_id]);
+        if (dup) throw new HttpError(409, `La P.IVA è già di ${dup.name} nel CRM`);
+      }
+    }
+    if (crm.tax_code !== undefined) crm.tax_code = crm.tax_code.toUpperCase();
+    if (crm.province !== undefined) crm.province = crm.province.toUpperCase();
+    if (crm.zip && !/^\d{5}$/.test(crm.zip)) throw new HttpError(400, 'Il CAP ha 5 cifre');
+    if (crm.website) crm.website = /^https?:\/\//i.test(crm.website) ? crm.website : `https://${crm.website}`;
+    const hq = { activity: txt('activity', 'attività'), manager: txt('manager', 'responsabile'), vittoria_code: txt('vittoria_code', 'codice Vittoria', 60), notes: txt('notes', 'note', 4000),
+      is_client: b.is_client === undefined ? undefined : b.is_client === null ? null : Boolean(b.is_client) };
+    const apply = async (table, id, f) => {
+      const ks = Object.keys(f).filter(k => f[k] !== undefined);
+      if (ks.length) await db.query(`UPDATE ${table} SET ${ks.map((k, i) => `${k} = $${i + 2}`).join(', ')}${table === 'hqse_suppliers' ? ', updated_at = now()' : ''} WHERE id = $1`, [id, ...ks.map(k => f[k])]);
+      return ks.length;
+    };
+    const n = (await apply('crm_subjects', s.subject_id, crm)) + (await apply('hqse_suppliers', s.id, hq));
+    if (!n) throw new HttpError(400, 'Niente da salvare');
+    await event(s.id, 'Aggiornati i dati anagrafici', req.user.id);
     res.json({ ok: true });
   });
 

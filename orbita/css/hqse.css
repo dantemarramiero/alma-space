@@ -205,3 +205,9 @@ a.hq-ev { text-decoration: none; }
 .hq-ana-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 16px 16px 0; font-size: 16px; }
 .hq-ana-f { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
 .hq-list + div { margin-top: 16px; }
+
+/* Riquadro Anagrafica nella scheda del fornitore (canvas del 21/12/2026) */
+.hq-anag { margin-bottom: 16px; }
+.hq-anag-h { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 0; font-size: 16px; }
+.hq-new { border-left: 3px solid var(--cv-orange); padding-left: 8px; }
+.hq-miss { display: inline-block; padding: 0 10px; border-radius: 999px; font-size: 12px; color: var(--ap-warning); background: color-mix(in srgb, var(--ap-warning) 14%, var(--ap-white)); }
