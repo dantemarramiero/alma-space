@@ -114,3 +114,13 @@ test('fornitore in qualifica dal CRM: checklist dal tipo di appalto, stato dei d
   assert.equal(list.body.length, 1);
   assert.equal(list.body[0].docs.respinti, 1);
 });
+
+test('HQSE: un amministratore lo vede anche fuori dall\'elenco HQSE_UTENTI (ALM2-219)', () => {
+  const prima = process.env.HQSE_UTENTI;
+  process.env.HQSE_UTENTI = 'dante.marramiero@almacis.it';
+  try {
+    assert.equal(H.canSee('dante.marramiero@almacis.it'), true, 'chi sta nell\'elenco');
+    assert.equal(H.canSee('altro@almacis.it'), false, 'chi non è né nell\'elenco né amministratore');
+    assert.equal(H.canSee('altro@almacis.it', true), true, 'amministratore');
+  } finally { if (prima === undefined) delete process.env.HQSE_UTENTI; else process.env.HQSE_UTENTI = prima; }
+});

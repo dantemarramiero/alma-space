@@ -13,9 +13,9 @@ const A = require('../lib/hqse-anagrafica');
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 
-function registerHqse(app, { db, config, hqsePortale }) {
+function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
 
-  app.use(BASE, (req, _res, next) => next(req.user && H.canSee(req.user.email) ? undefined : new HttpError(403, 'HQSE non è ancora aperto a te')));
+  app.use(BASE, (req, _res, next) => next(req.user && H.canSee(req.user.email, isAdmin(req)) ? undefined : new HttpError(403, 'HQSE non è ancora aperto a te')));
   app.use(BASE, (_req, _res, next) => H.ready(db).then(() => next(), next));
 
   const event = (supplierId, text, actorId) => db.query('INSERT INTO hqse_events (supplier_id, text, actor_id) VALUES ($1, $2, $3)', [supplierId, text, actorId || null]);
