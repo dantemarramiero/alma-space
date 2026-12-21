@@ -45,6 +45,7 @@ import { vistaOperai, operaiHome, annoPage, portaAmicoPage } from './operai.js';
 import { fotoAnnoPage, raccontaPage, bachecaOperai, consensoGate, vistaStrip } from './foto-anno.js'; // ALM2-202
 import { agoraView, crmHome, contactPage as contactPage3, scanPage, mioBiglietto, compitiView } from './app3.js';
 import { fotoPage, diarioPage, cantieriPage } from './cantieri.js';
+import { cantieriDesktop, diarioDesktop } from './cantieri-admin.js';
 import { isMobile } from './ui.js';
 import { almaView, setupAlma } from './alma.js';
 import { openFeedback, feedbackView } from './feedback.js';
@@ -409,7 +410,11 @@ async function route() {
       await annoPage(view);
       break;
     case 'cantieri': // storie dai cantieri (app 3.0): foto, diario, elenco (cantieri = commesse BOSS, BSAL-1725)
-      if (!isMobile()) { clear(view).append(h('div.card.empty', h('p', 'Le foto e il diario dei cantieri per ora si usano dal telefono.'))); break; }
+      if (!isMobile()) { // computer: elenco e diario per la direzione (ALM2-217); la foto si scatta dal telefono
+        if (store.me?.is_admin && parts[1] !== 'foto') { if (Number(parts[1])) await diarioDesktop(view, Number(parts[1])); else await cantieriDesktop(view); }
+        else clear(view).append(h('div.card.empty', h('p', 'Le foto e il diario dei cantieri per ora si usano dal telefono.')));
+        break;
+      }
       if (parts[1] === 'foto') cleanup = keep(seq, (await fotoPage(view)) || null);
       else if (Number(parts[1])) cleanup = keep(seq, (await diarioPage(view, Number(parts[1]), params)) || null);
       else await cantieriPage(view);
