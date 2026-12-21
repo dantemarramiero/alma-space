@@ -236,6 +236,8 @@ function registerCantieri(app, { db, live, isAdmin }) {
   });
 }
 
+const DA_NON_SVUOTARE = ['client', 'address', 'lat', 'lng', 'chief_email'];
+
 // Formato atteso da BOSS: { commesse: [{ code, name, client, address, lat, lng, chief_email, members: [email], status: 'aperto'|'chiuso', starts_on, ends_on }] }
 async function syncFromBoss(db, { url = process.env.BOSS_CANTIERI_URL, token = process.env.BOSS_CANTIERI_TOKEN, fetchImpl = fetch } = {}) {
   if (!url || !token) return { ok: false, reason: 'BOSS non è ancora collegato (BSAL-1725)' };
@@ -247,6 +249,9 @@ async function syncFromBoss(db, { url = process.env.BOSS_CANTIERI_URL, token = p
   for (const raw of list) {
     let f;
     try { f = cantiereFields({ ...raw, member_emails: raw.members || raw.member_emails || [] }, { partial: false }); } catch { continue; }
+    // ALM2-216: BOSS manda null (o vuoto) dove non ha il dato: indirizzo, posizione, capo cantiere e committente messi in Alma restano.
+    // Nome, stato, date e squadra li comanda BOSS.
+    for (const k of DA_NON_SVUOTARE) if (f[k] === null || f[k] === '') delete f[k];
     const keys = Object.keys(f);
     await db.query(
       `INSERT INTO cantieri (${keys.join(', ')}, source, synced_at) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}, 'boss', now())

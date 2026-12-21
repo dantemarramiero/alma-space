@@ -120,6 +120,37 @@ test('la pulizia delle immagini non tocca le foto del diario, nemmeno quelle nas
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM cantiere_foto')).rows[0].n, before);
 });
 
+test('sincronizzazione da BOSS: null o vuoto non cancella indirizzo, posizione, capo cantiere e committente di Alma (ALM2-216)', async () => {
+  await db.query("INSERT INTO cantieri (code, name, client, address, lat, lng, chief_email, member_emails, status) VALUES ('2026-216', 'Nome vecchio', 'Cliente A', 'Via Roma 1', 42.5, 14.1, 'capo@almacis.it', '{vecchio@almacis.it}', 'aperto')");
+  const lettura = commesse => syncFromBoss(db, { url: 'http://boss.test/commesse', token: 't', fetchImpl: async () => ({ ok: true, json: async () => ({ commesse }) }) });
+  const riga = async () => (await db.query("SELECT name, client, address, lat, lng, chief_email, member_emails, status, ends_on::text AS fine FROM cantieri WHERE code = '2026-216'")).rows[0];
+  // come la risposta reale di BOSS: niente posizione, indirizzo e capo cantiere mancanti
+  assert.deepEqual(await lettura([{ code: '2026-216', name: 'Nome da BOSS', client: null, address: null, lat: null, lng: null, chief_email: null, members: ['nuovo@almacis.it'], status: 'chiuso', starts_on: null, ends_on: '2026-12-01' }]), { ok: true, cantieri: 1 });
+  let r = await riga();
+  assert.equal(r.address, 'Via Roma 1');
+  assert.equal(r.lat, 42.5);
+  assert.equal(r.lng, 14.1);
+  assert.equal(r.chief_email, 'capo@almacis.it');
+  assert.equal(r.client, 'Cliente A');
+  assert.equal(r.name, 'Nome da BOSS', 'il nome lo comanda BOSS');
+  assert.deepEqual(r.member_emails, ['nuovo@almacis.it'], 'la squadra la comanda BOSS');
+  assert.equal(r.status, 'chiuso');
+  assert.equal(r.fine, '2026-12-01');
+  // stringhe vuote come i null
+  await lettura([{ code: '2026-216', name: 'Nome da BOSS', client: '', address: '', chief_email: '', members: [], status: 'aperto' }]);
+  r = await riga();
+  assert.equal(r.address, 'Via Roma 1');
+  assert.equal(r.chief_email, 'capo@almacis.it');
+  // quando BOSS manda i valori, si aggiorna
+  await lettura([{ code: '2026-216', name: 'Nome da BOSS', client: 'Cliente B', address: 'Via Milano 2', lat: 45.4, lng: 9.2, chief_email: 'Nuovo.Capo@almacis.it', members: [], status: 'aperto' }]);
+  r = await riga();
+  assert.deepEqual([r.client, r.address, r.lat, r.lng, r.chief_email], ['Cliente B', 'Via Milano 2', 45.4, 9.2, 'nuovo.capo@almacis.it']);
+  // un cantiere nuovo da BOSS senza indirizzo: valori di partenza vuoti, non errore
+  await lettura([{ code: '2026-217', name: 'Solo da BOSS', address: null, lat: null, chief_email: null, status: 'aperto' }]);
+  const nuovo = (await db.query("SELECT address, chief_email, lat FROM cantieri WHERE code = '2026-217'")).rows[0];
+  assert.deepEqual(nuovo, { address: '', chief_email: '', lat: null });
+});
+
 test('sincronizzazione da BOSS: unisce per codice commessa, BOSS comanda nome, squadra e stato', async () => {
   assert.equal((await syncFromBoss(db, { url: '', token: '' })).ok, false);
   const fake = async () => ({ ok: true, json: async () => ({ commesse: [
