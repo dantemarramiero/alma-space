@@ -214,3 +214,13 @@ a.hq-ev { text-decoration: none; }
 .hq-ct .hq-lock { gap: 4px; align-items: center; color: inherit; }
 .hq-note { display: block; overflow-wrap: anywhere; }
 .hq-note-b { font-size: 13px; }
+
+/* Checklist del fornitore, come la finestra di Vittoria: tutte aperte, intestazione grigia per checklist, righe verdi = approvato */
+.hq-clt { width: 100%; border-collapse: collapse; min-width: 980px; }
+.hq-clt > thead > tr > th { font-size: 12px; font-weight: 500; color: var(--cv-muted); text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--cv-line); }
+.hq-clh > td { background: var(--cv-soft); padding: 10px; font-size: 14px; color: var(--cv-ink); border-bottom: 1px solid var(--cv-line); }
+.hq-clb { display: inline-flex; gap: 8px; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.hq-clb > span { display: grid; gap: 2px; }
+.hq-clb b { font-weight: 500; }
+.hq-cld > td { padding: 0 0 14px; }
+.hq-ct tr.ok td { background: var(--cv-gr-t); }

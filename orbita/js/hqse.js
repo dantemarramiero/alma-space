@@ -328,32 +328,37 @@ function anagraficaDialog(s, reload) {
 }
 
 function checklistsCard(s, cfg, reload) {
-  const open = new Set();
-  const body = h('div.hq-cls');
-  const draw = () => fill(body, s.checklists.map(c => {
-    const tone = c.optional ? 'soft' : c.ok === c.total ? 'gr' : 'or';
-    const row = h('button.hq-cl', { type: 'button', 'aria-expanded': String(open.has(c.id)), on: { click: () => { open.has(c.id) ? open.delete(c.id) : open.add(c.id); draw(); } } },
-      h('span.hq-cl-h', h('span', h('b', `${c.code} ${c.name}`), h('span.hq-sub', ` · ${c.optional ? 'facoltativa' : c.commesse?.length ? `solo ${c.commesse.join(', ')}` : c.origin === 'questionario' ? 'dal tipo di appalto' : 'aggiunta a mano'}`)),
-        h('span.hq-sub', `${c.ok} su ${c.total}`)),
-      h('span.hq-bar-p', { class: tone }, h('i', { style: { width: `${c.pct}%` } })));
-    if (!open.has(c.id)) return row;
-    const where = c.commesse?.length ? c.commesse.join(', ') : 'Tutti';
-    const panel = h('div.hq-cl-open', row, h('div.hq-scroll', h('table.hq-ct',
-      h('thead', h('tr', ['Documento', 'Obbligatorio', 'Bloccante per l\'accesso', 'Cantiere', 'Note allegato', 'Valido dal', 'Valido al', 'Stato', 'Modello', ''].map(t => h('th', t)))),
-      h('tbody', c.docs.map(x => h('tr', { class: x.required && !['approvato', 'in_scadenza'].includes(x.state) ? 'bad' : '' },
-        h('td', h('div.hq-ct-n', h('span.hq-doc-n', x.name), x.validity || x.reason ? h('span.hq-sub', dots([x.validity, x.reason && `perché: ${x.reason}`])) : null)),
-        h('td', x.required ? 'Sì' : 'No'),
-        h('td', x.blocking ? h('span.hq-lock', { title: 'Blocca il cantiere' }, ic('lock', 14), ' Sì') : 'No'),
-        h('td', where),
-        h('td', h('span.hq-note', x.note || ''), x.document_id ? h('button.cv-lnk.hq-note-b', { type: 'button', title: 'Scrivi una nota sul documento', on: { click: e => { e.stopPropagation(); noteDialog(x, reload); } } }, x.note ? 'Modifica' : 'Aggiungi') : null),
-        h('td', x.issued_on ? fmtDate(x.issued_on) : ''),
-        h('td', x.until ? fmtDate(x.until) : ''),
-        h('td', pill(cfg.doc_states[x.state], STATE_TONE[x.state])),
-        h('td', x.template || ''),
-        h('td', x.document_id ? h('a.cv-lnk', { href: `/api/hqse/documenti/${x.document_id}/file`, target: '_blank', rel: 'noopener' }, 'Apri') : null)))))));
-    panel.append(h('div.hq-cl-act', link('Togli dal fornitore', { on: { click: async () => { await del(`/api/hqse/fornitori/${s.id}/checklists/${c.id}`); reload(); } } })));
-    return panel;
-  }));
+  const closed = new Set(); // di base tutte aperte, come in Vittoria; si chiudono a mano
+  const ORIGINE = { questionario: 'Questionario', vittoria: 'Vittoria', manuale: 'A mano', cantiere: 'Cantiere' };
+  const OK = ['approvato', 'in_scadenza'];
+  const body = h('div.hq-scroll');
+  const docsTable = c => h('table.hq-ct',
+    h('thead', h('tr', ['Documento', 'Obbligatorio', 'Bloccante per l\'accesso', 'Cantiere', 'Note allegato', 'Valido dal', 'Valido al', 'Stato', 'Modello', ''].map(t => h('th', t)))),
+    h('tbody', c.docs.map(x => h('tr', { class: OK.includes(x.state) ? 'ok' : x.required ? 'bad' : '' },
+      h('td', h('div.hq-ct-n', h('span.hq-doc-n', x.name), x.validity || x.reason ? h('span.hq-sub', dots([x.validity, x.reason && `perché: ${x.reason}`])) : null)),
+      h('td', x.required ? 'Sì' : 'No'),
+      h('td', x.blocking ? h('span.hq-lock', { title: 'Blocca il cantiere' }, ic('lock', 14), ' Sì') : 'No'),
+      h('td', c.commesse?.length ? c.commesse.join(', ') : 'Tutti'),
+      h('td', h('span.hq-note', x.note || ''), x.document_id ? h('button.cv-lnk.hq-note-b', { type: 'button', title: 'Scrivi una nota sul documento', on: { click: e => { e.stopPropagation(); noteDialog(x, reload); } } }, x.note ? 'Modifica' : 'Aggiungi') : null),
+      h('td', x.issued_on ? fmtDate(x.issued_on) : ''),
+      h('td', x.until ? fmtDate(x.until) : ''),
+      h('td', pill(cfg.doc_states[x.state], STATE_TONE[x.state])),
+      h('td', x.template || ''),
+      h('td', x.document_id ? h('a.cv-lnk', { href: `/api/hqse/documenti/${x.document_id}/file`, target: '_blank', rel: 'noopener' }, 'Apri') : null)))));
+  const draw = () => fill(body, h('table.hq-clt',
+    h('thead', h('tr', ['Checklist', 'Azienda', 'Assoc. cantieri', 'Origine', 'Operazioni'].map(t => h('th', t)))),
+    h('tbody', s.checklists.flatMap(c => {
+      const shut = closed.has(c.id);
+      const head = h('tr.hq-clh',
+        h('td', h('button.hq-clb', { type: 'button', 'aria-expanded': String(!shut), on: { click: () => { shut ? closed.delete(c.id) : closed.add(c.id); draw(); } } },
+          ic(shut ? 'chevron-right' : 'chevron-down', 16),
+          h('span', h('b', `${c.code} ${c.name}`), h('span.hq-sub', dots([c.optional && 'facoltativa', `${c.ok} su ${c.total} in regola`]))))),
+        h('td', { title: 'Checklist dell\'azienda' }, 'Sì'),
+        h('td', c.commesse?.length ? c.commesse.join(', ') : 'Tutti'),
+        h('td', ORIGINE[c.origin] || 'A mano'),
+        h('td', h('button.cv-lnk', { type: 'button', title: 'Toglie la checklist da questo fornitore', on: { click: async () => { await del(`/api/hqse/fornitori/${s.id}/checklists/${c.id}`); reload(); } } }, 'Togli')));
+      return shut ? [head] : [head, h('tr.hq-cld', h('td', { colspan: 5 }, h('div.hq-scroll', docsTable(c))))];
+    }))));
   draw();
   const add = h('button.cv-lnk', { type: 'button', on: { click: () => addChecklist(s, cfg, reload) } }, 'Aggiungi una checklist');
   return card({ title: 'Checklist', icon: 'list-checks', count: s.checklists.length, right: add },
