@@ -277,10 +277,10 @@ async function supplierPage(box, id, cfg) {
       tile('Cantieri', String(s.sites.length), s.sites.length ? s.sites.map(x => x.code).join(', ') : 'nessuno associato')),
     anagraficaCard(s, reload),
     checklistsCard(s, cfg, reload),
+    vittoriaDocsCard(s.id),
     h('div.hq-two',
-      h('div.hq-col', vittoriaDocsCard(s.id)),
+      h('div.hq-col', peopleCard(s)),
       h('div.hq-col',
-        peopleCard(s),
         card({ title: 'Cantieri', icon: 'hard-hat', count: s.sites.length },
           s.sites.length ? s.sites.map(x => h('a.hq-ev', { href: `#/hqse/cantieri/${x.id}` }, h('span', h('b', x.code), ` · ${x.name}`))) : emptyState('hard-hat', 'Non è ancora associato a un cantiere: si fa dalla pagina Cantieri.', h('a.btn', { href: '#/hqse/cantieri' }, 'Vai ai cantieri'))),
         card({ title: 'Storico', icon: 'clock', count: s.history.length },
@@ -380,19 +380,28 @@ function noteDialog(x, reload) {
 
 // «Documenti in Vittoria»: sola lettura, dal file DocumentStatus. Non conta nelle checklist di Alma. Senza dati, il riquadro non c'è.
 const VD_TONE = { Approvato: 'gr', Scaduto: 'rd', Rifiutato: 'rd', 'In scadenza': 'am', 'In attesa di convalida': 'bl', 'Da inserire': 'line' };
+// colori delle righe come in Vittoria: verde = approvato o in scadenza, rosa = scaduto o rifiutato, azzurro = in attesa di convalida.
+// «Da inserire» resta bianco: il file non dice se il documento è obbligatorio.
+const VD_ROW = { Approvato: 'vd-ok', 'In scadenza': 'vd-ok', Scaduto: 'vd-bad', Rifiutato: 'vd-bad', 'In attesa di convalida': 'vd-wait' };
 function vittoriaDocsCard(supplierId) {
   const box = h('div');
   get(`/api/hqse/fornitori/${supplierId}/documenti-vittoria`).then(d => {
     if (!d.totale) return;
     let sel = '';
     let all = false;
-    const body = h('div.hq-vd');
+    const body = h('div.hq-scroll');
+    const day = v => dmy(v);
     const draw = () => {
       const list = d.righe.filter(r => !sel || r.state === sel);
-      const shown = all ? list : list.slice(0, 30);
-      fill(body, shown.map(r => h('div.hq-doc',
-        h('span', h('span.hq-doc-n', r.doc_name), h('span.hq-sub', dots([r.site && r.site !== 'Tutti' ? `Cantiere ${r.site}` : '', r.valid_from && `dal ${fmtDate(String(r.valid_from).slice(0, 10))}`, r.valid_to && `fino al ${fmtDate(String(r.valid_to).slice(0, 10))}`]))),
-        h('span.hq-doc-r', pill(r.state || 'Senza stato', VD_TONE[r.state] || 'line')))),
+      const shown = all ? list : list.slice(0, 60);
+      fill(body, h('table.hq-ct.hq-vdt',
+        h('thead', h('tr', ['Documento', 'Cantiere', 'Valido dal', 'Valido al', 'Stato'].map(t => h('th', t)))),
+        h('tbody', shown.map(r => h('tr', { class: VD_ROW[r.state] || '' },
+          h('td', h('div.hq-ct-n', h('span.hq-doc-n', r.doc_name))),
+          h('td', r.site || ''),
+          h('td', day(r.valid_from)),
+          h('td', day(r.valid_to)),
+          h('td', pill(r.state || 'Senza stato', VD_TONE[r.state] || 'line')))))),
       list.length > shown.length ? h('button.cv-lnk', { type: 'button', on: { click: () => { all = true; draw(); } } }, `Mostra tutti (${list.length})`) : null);
     };
     const filtri = seg([['', 'Tutti', d.totale], ...Object.entries(d.stati).map(([k, n]) => [k, k, n])], '', k => { sel = k; all = false; draw(); }, { label: 'Stato in Vittoria' });

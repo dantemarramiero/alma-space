@@ -224,3 +224,9 @@ a.hq-ev { text-decoration: none; }
 .hq-clb b { font-weight: 500; }
 .hq-cld > td { padding: 0 0 14px; }
 .hq-ct tr.ok td { background: var(--cv-gr-t); }
+
+/* «Documenti in Vittoria» come tabella (come in Vittoria) */
+.hq-ct.hq-vdt { min-width: 560px; }
+.hq-ct tr.vd-ok td { background: var(--cv-gr-t); }
+.hq-ct tr.vd-bad td { background: var(--cv-rd-t); }
+.hq-ct tr.vd-wait td { background: var(--cv-bl-t); }
