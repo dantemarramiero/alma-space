@@ -122,6 +122,14 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     res.json(rows);
   });
 
+  // quanti fornitori per stato (i numeri sui filtri dell'elenco)
+  app.get(`${BASE}/fornitori/conteggi`, async (_req, res) => {
+    const { rows } = await db.query('SELECT status, COUNT(*)::int AS n FROM hqse_suppliers GROUP BY status');
+    const per = Object.fromEntries(Object.keys(H.STATUS).map(k => [k, 0]));
+    for (const r of rows) per[r.status] = r.n;
+    res.json({ tutti: rows.reduce((a, r) => a + r.n, 0), ...per });
+  });
+
   app.get(`${BASE}/fornitori`, async (req, res) => {
     const params = [];
     const where = ['TRUE'];

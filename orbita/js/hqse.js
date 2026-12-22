@@ -43,6 +43,7 @@ export async function hqseView(container, parts = []) {
 async function suppliersPage(box, cfg) {
   let status = '';
   let q = '';
+  const counts = await get('/api/hqse/fornitori/conteggi').catch(() => ({}));
   const list = h('section.cv-card.hq-list', loading());
   const load = async () => {
     const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) });
@@ -59,7 +60,7 @@ async function suppliersPage(box, cfg) {
         h('button.btn.btn-primary', { type: 'button', on: { click: () => addSupplier(cfg) } }, ic('plus', 16), 'Metti in qualifica'),
         h('button.btn', { type: 'button', on: { click: () => uploadDialog() } }, ic('upload', 16), 'Carica'),
         h('button.btn', { type: 'button', on: { click: () => vittoriaDialog(() => suppliersPage(box, cfg)) } }, ic('refresh-cw', 16), 'Aggiorna da Vittoria'))]),
-    h('div.hq-bar', search, seg([['', 'Tutti'], ...Object.entries(cfg.status).map(([k, l]) => [k, l])], '', k => { status = k; load(); }, { label: 'Stato' })),
+    h('div.hq-bar', search, seg([['', 'Tutti', counts.tutti], ...Object.entries(cfg.status).map(([k, l]) => [k, l, counts[k]])], status, k => { status = k; load(); }, { label: 'Stato' })),
     list);
   await load();
 }

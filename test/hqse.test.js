@@ -124,3 +124,12 @@ test('HQSE: un amministratore lo vede anche fuori dall\'elenco HQSE_UTENTI (ALM2
     assert.equal(H.canSee('altro@almacis.it', true), true, 'amministratore');
   } finally { if (prima === undefined) delete process.env.HQSE_UTENTI; else process.env.HQSE_UTENTI = prima; }
 });
+
+test('conteggi per stato: i numeri sui filtri dell\'elenco Fornitori', async () => {
+  const r = await D('GET', `${B}/fornitori/conteggi`);
+  assert.equal(r.status, 200);
+  const all = await D('GET', `${B}/fornitori`);
+  assert.equal(r.body.tutti, all.body.length);
+  assert.equal(Object.keys(r.body).filter(k => k !== 'tutti').reduce((a, k) => a + r.body[k], 0), r.body.tutti);
+  assert.equal(typeof r.body.terminato, 'number');
+});
