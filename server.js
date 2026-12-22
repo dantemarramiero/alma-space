@@ -256,7 +256,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api/agora/porta-amico', express.json({ limit: '12mb' })); // ALM2-160: CV fino a 8 MB in base64
   app.use('/api/feedback', express.json({ limit: '22mb' })); // feedback su Alma Space: fino a 3 foto dello schermo da 5 MB
   app.use(['/api/crm/posta/:id/componi', '/api/crm/posta/:id/rispondi', '/api/crm/posta/nuova'], express.json({ limit: '36mb' })); // Posta: allegati delle risposte e degli inoltri (25 MB in base64)
-  app.use('/api/hqse/anagrafica/aggiorna', express.json({ limit: '12mb' })); // HQSE: file «Anagrafica fornitori/clienti» di Vittoria (70 colonne, ~0,5 MB per 850 aziende)
+  app.use(['/api/hqse/anagrafica/aggiorna', '/api/hqse/vittoria-documenti/aggiorna'], express.json({ limit: '12mb' })); // HQSE: file «Anagrafica fornitori/clienti» di Vittoria (70 colonne, ~0,5 MB per 850 aziende) e file dei documenti (17.000 righe, ~3 MB)
   app.use('/api', express.json({ limit: '1mb' }));
 
   const live = createLive();

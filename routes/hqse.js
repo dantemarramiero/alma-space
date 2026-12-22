@@ -9,6 +9,7 @@ const S = require('../lib/hqse-stato');
 const P = require('../lib/hqse-portale');
 const C = require('../lib/hqse-carica');
 const A = require('../lib/hqse-anagrafica');
+const VD = require('../lib/hqse-vittoria-docs');
 
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -143,6 +144,16 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
 
   // Anagrafica completa (canvas del 21/12/2026): tutte le informazioni di ogni fornitore + aggiornamento dal file, solo campi vuoti
   app.get(`${BASE}/anagrafica`, async (_req, res) => res.json(await A.list(db)));
+  // Documenti dei fornitori come in Vittoria (sola lettura): scatto del file DocumentStatus, anteprima poi «Applica»
+  app.post(`${BASE}/vittoria-documenti/aggiorna`, async (req, res) => {
+    try { res.json(await VD.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
+    catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }
+  });
+  app.get(`${BASE}/fornitori/:id/documenti-vittoria`, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'Fornitore non valido');
+    res.json(await VD.forSupplier(db, id));
+  });
   app.post(`${BASE}/anagrafica/aggiorna`, async (req, res) => {
     try { res.json(await A.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
     catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }

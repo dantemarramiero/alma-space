@@ -78,16 +78,20 @@ function supplierRow(r, cfg) {
       pill(cfg.status[r.status], STATUS_TONE[r.status])));
 }
 
-// «Aggiorna da Vittoria»: il file «Anagrafica fornitori/clienti» di Vittoria. Prima l'anteprima (non scrive niente), poi «Applica».
-// Scrive solo i campi vuoti; i terminati entrano come «Terminato» (si vedono col filtro Terminato) e restano solo storico.
+// «Aggiorna da Vittoria»: il file «Anagrafica fornitori/clienti» oppure il file dei documenti («DocumentStatus», foglio Documenti Fornitori
+// salvato come CSV). Si capisce dalle intestazioni. Prima l'anteprima (non scrive niente), poi «Applica».
+// Anagrafica: scrive solo i campi vuoti; i terminati entrano come «Terminato» (filtro Terminato) e restano solo storico.
+// Documenti: sola lettura, uno scatto che sostituisce il precedente (scheda del fornitore, riquadro «Documenti in Vittoria»).
 function vittoriaDialog(reload) {
   let text = '';
+  let docs = false;
   const result = h('div');
   const file = h('input', { type: 'file', accept: '.csv,text/csv', 'aria-label': 'File di Vittoria (CSV)' });
   const ok = h('button.btn.btn-primary', { type: 'button', disabled: true, on: { click: () => run(true) } }, 'Applica');
   const run = async apply => {
     ok.disabled = true;
     try {
+      if (docs) return runDocs(apply);
       const r = await post('/api/hqse/anagrafica/aggiorna', { csv: text, applica: apply });
       if (apply) { m.close(); toast(`Fatto: ${r.nuovi} nuovi (${r.terminati} terminati), ${r.aggiornati} aggiornati`); reload(); return; }
       const camp = Object.entries(r.campi);
@@ -100,16 +104,27 @@ function vittoriaDialog(reload) {
       ok.disabled = !(r.nuovi || r.aggiornati);
     } catch (e) { toast(e.message, 'err'); ok.disabled = !apply; }
   };
+  const runDocs = async apply => {
+    const r = await post('/api/hqse/vittoria-documenti/aggiorna', { csv: text, applica: apply });
+    if (apply) { m.close(); toast(`Fatto: ${r.righe_abbinate} documenti di ${r.fornitori_trovati} fornitori`); reload(); return; }
+    fill(result,
+      h('div.hq-ana', ...[['Righe nel file', r.righe], ['Abbinate a un fornitore', r.righe_abbinate], ['Fornitori trovati', r.fornitori_trovati], ['Aziende senza fornitore', r.senza_fornitore_n]].map(([l, n]) => h('div', h('b', String(n)), h('span.hq-sub', ` ${l}`)))),
+      Object.keys(r.stati).length ? h('p.hq-sub', 'Stati: ', dots(Object.entries(r.stati).map(([k, n]) => `${k} ${n}`))) : null,
+      r.senza_fornitore_n ? h('details', h('summary', `Aziende del file che non sono fornitori in Alma (${r.senza_fornitore_n}${r.senza_fornitore_n > r.senza_fornitore.length ? `, prime ${r.senza_fornitore.length}` : ''})`), h('ul', r.senza_fornitore.map(n => h('li', n)))) : null,
+      h('p.hq-sub', 'Sola lettura: sostituisce i documenti di Vittoria caricati prima e non cambia le checklist di Alma.'));
+    ok.disabled = !r.righe_abbinate;
+  };
   file.addEventListener('change', async () => {
     const f = file.files[0];
     if (!f) return;
     text = await f.text();
+    docs = /nome documento/i.test(text.slice(0, text.indexOf('\n') > -1 ? text.indexOf('\n') : 2000));
     fill(result, loading());
     run(false);
   });
   const m = cvModal({
     title: 'Aggiorna da Vittoria',
-    body: h('div.hq-form', fld('File «Anagrafica fornitori/clienti» (CSV)', file, 'Prima vedi un\'anteprima: niente viene scritto finché non premi Applica.'), result),
+    body: h('div.hq-form', fld('File di Vittoria (CSV)', file, '«Anagrafica fornitori/clienti», oppure «DocumentStatus» (foglio Documenti Fornitori salvato come CSV). Prima vedi un\'anteprima: niente viene scritto finché non premi Applica.'), result),
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
   });
 }
@@ -262,7 +277,7 @@ async function supplierPage(box, id, cfg) {
       tile('Cantieri', String(s.sites.length), s.sites.length ? s.sites.map(x => x.code).join(', ') : 'nessuno associato')),
     anagraficaCard(s, reload),
     h('div.hq-two',
-      checklistsCard(s, cfg, reload),
+      h('div.hq-col', checklistsCard(s, cfg, reload), vittoriaDocsCard(s.id)),
       h('div.hq-col',
         peopleCard(s),
         card({ title: 'Cantieri', icon: 'hard-hat', count: s.sites.length },
@@ -332,6 +347,31 @@ function checklistsCard(s, cfg, reload) {
   return card({ title: 'Checklist', icon: 'list-checks', count: s.checklists.length, right: add },
     s.checklists.length ? body : emptyState('list-checks', 'Nessuna checklist: con «Materiali» basta l\'anagrafica.'),
     s.vehicle_list.length ? h('div.hq-veh', h('span.hq-lbl', 'Mezzi'), h('span', s.vehicle_list.map(m => dots([m.kind, m.plate])).join(' · '))) : null);
+}
+
+// «Documenti in Vittoria»: sola lettura, dal file DocumentStatus. Non conta nelle checklist di Alma. Senza dati, il riquadro non c'è.
+const VD_TONE = { Approvato: 'gr', Scaduto: 'rd', Rifiutato: 'rd', 'In scadenza': 'am', 'In attesa di convalida': 'bl', 'Da inserire': 'line' };
+function vittoriaDocsCard(supplierId) {
+  const box = h('div');
+  get(`/api/hqse/fornitori/${supplierId}/documenti-vittoria`).then(d => {
+    if (!d.totale) return;
+    let sel = '';
+    let all = false;
+    const body = h('div.hq-vd');
+    const draw = () => {
+      const list = d.righe.filter(r => !sel || r.state === sel);
+      const shown = all ? list : list.slice(0, 30);
+      fill(body, shown.map(r => h('div.hq-doc',
+        h('span', h('span.hq-doc-n', r.doc_name), h('span.hq-sub', dots([r.site && r.site !== 'Tutti' ? `Cantiere ${r.site}` : '', r.valid_from && `dal ${fmtDate(String(r.valid_from).slice(0, 10))}`, r.valid_to && `fino al ${fmtDate(String(r.valid_to).slice(0, 10))}`]))),
+        h('span.hq-doc-r', pill(r.state || 'Senza stato', VD_TONE[r.state] || 'line')))),
+      list.length > shown.length ? h('button.cv-lnk', { type: 'button', on: { click: () => { all = true; draw(); } } }, `Mostra tutti (${list.length})`) : null);
+    };
+    const filtri = seg([['', 'Tutti', d.totale], ...Object.entries(d.stati).map(([k, n]) => [k, k, n])], '', k => { sel = k; all = false; draw(); }, { label: 'Stato in Vittoria' });
+    draw();
+    fill(box, card({ title: 'Documenti in Vittoria', icon: 'file-text', count: d.totale },
+      h('p.hq-sub', `Solo lettura: scatto del ${fmtDate(String(d.caricato_il).slice(0, 10))}. Non conta nelle checklist di Alma.`), filtri, body));
+  }).catch(() => {});
+  return box;
 }
 
 function addChecklist(s, cfg, reload) {
