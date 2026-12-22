@@ -572,11 +572,30 @@ function drawMe() {
   for (const a of document.querySelectorAll('[data-nav="me"]')) a.href = `#/u/${store.me.id}`;
 }
 
+// ALM2-222: il browser può riaprire la pagina di un deploy vecchio senza chiederla al server (scheda ripresa dalla
+// memoria, app sul telefono), mentre il JavaScript arriva nuovo: alla pagina mancano elementi che il codice cerca e
+// l'avvio si fermava a metà (schermata vuota). Se la versione della pagina non è quella pubblicata si ricarica,
+// una volta sola per versione, così un imprevisto non la fa ricaricare all'infinito.
+function paginaVecchia(build) {
+  const pagina = (new URL(import.meta.url).pathname.match(/^\/b\/([\w-]+)\//) || [])[1];
+  if (!build || !pagina || pagina === build) return false;
+  const chiave = `alma-ricarica-${build}`;
+  try {
+    if (sessionStorage.getItem(chiave)) return false;
+    sessionStorage.setItem(chiave, '1');
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+// voci accese o spente a seconda della persona: se in una pagina vecchia mancano, si saltano senza fermare l'avvio
+const mostra = (id, si) => { const el = document.getElementById(id); if (el) el.hidden = !si; };
+
 async function start() {
   fillIcons(); // icone Lucide del menu laterale (data-icon in app.html)
   setupRail();
   setupModules();
   store.me = await get('/api/me');
+  if (paginaVecchia(store.me.build)) return; // ALM2-222: pagina di un deploy vecchio, si ricarica da sola
   if (!store.me.consenso) await consensoGate(); // ALM2-202: termini e informativa privacy al primo accesso, per tutti
   await Promise.all([loadUsers(), loadProjects()]);
   wireOrgSelects(); // ALM2-212: le tendine delle persone accettano anche chi non è mai entrato
@@ -586,12 +605,12 @@ async function start() {
   setupAlma(); // tasto «Alma» in basso a destra: l'assistente da ogni pagina
   document.addEventListener('me-changed', drawMe);
   document.addEventListener('badges-changed', refreshBadges); // es. richiesta di un mezzo appena approvata
-  document.getElementById('logout').addEventListener('click', async () => {
+  document.getElementById('logout')?.addEventListener('click', async () => {
     await post('/auth/logout');
     location.href = '/';
   });
-  document.getElementById('nav-feedback').addEventListener('click', () => openFeedback()); // feedback su Alma Space
-  document.getElementById('create').addEventListener('click', () => openComposer({
+  document.getElementById('nav-feedback')?.addEventListener('click', () => openFeedback()); // feedback su Alma Space
+  document.getElementById('create')?.addEventListener('click', () => openComposer({
     onCreated: () => { if (location.hash.replace(/^#\/?/, '') === '') route(); else location.hash = '#/'; },
   }));
 
@@ -601,21 +620,21 @@ async function start() {
   // censimento software: amministratori e team IT (il server lo rifiuta comunque agli altri)
   // Alma IT: le voci del team IT solo per amministratori e team IT (il server lo rifiuta comunque agli altri)
   for (const el of document.querySelectorAll('[data-it-team]')) el.hidden = !store.me.software;
-  document.getElementById('nav-pm-skills').hidden = !(store.me.is_admin || store.me.hr); // ALM2-143/179: catalogo delle competenze (in HR), amministratori e team HR
-  document.getElementById('nav-cantieri').hidden = !store.me.is_admin; // ALM2-217: elenco e diario dei cantieri sul computer, per gli amministratori
-  document.getElementById('nav-crm-settings').hidden = !store.me.is_admin; // e le impostazioni del lavoro commerciale
+  mostra('nav-pm-skills', store.me.is_admin || store.me.hr); // ALM2-143/179: catalogo delle competenze (in HR), amministratori e team HR
+  mostra('nav-cantieri', store.me.is_admin); // ALM2-217: elenco e diario dei cantieri sul computer, per gli amministratori
+  mostra('nav-crm-settings', store.me.is_admin); // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)
-  document.getElementById('nav-crm-admin-label').hidden = !store.me.is_admin;
+  mostra('nav-crm-admin-label', store.me.is_admin);
   for (const el of document.querySelectorAll('.nav-hr-team')) el.hidden = !store.me.hr; // HR: solo il team HR
   for (const el of document.querySelectorAll('.nav-hr-qhse')) el.hidden = !(store.me.hr || store.me.qhse); // formazione: HR e QHSE
   for (const el of document.querySelectorAll('.nav-onb')) el.hidden = !store.me.onboarding; // il mio inserimento
   for (const el of document.querySelectorAll('.nav-hr-dir')) el.hidden = !['hr', 'direzione', 'cfo'].includes(store.me.ruolo_hr); // revisione: HR, Direzione, CFO
   for (const el of document.querySelectorAll('.nav-hr-dirhr')) el.hidden = !['hr', 'direzione'].includes(store.me.ruolo_hr); // avanzamento del ciclo: HR e Direzione
   for (const el of document.querySelectorAll('.nav-onb-team')) el.hidden = store.me.hr || !store.me.onb_team; // responsabili e buddy con qualcuno in inserimento
-  document.getElementById('nav-settings').hidden = false; // Impostazioni uniche: tutti (chi non è amministratore vede i Manuali d'uso, ALM2-72)
+  mostra('nav-settings', true); // Impostazioni uniche: tutti (chi non è amministratore vede i Manuali d'uso, ALM2-72)
   refreshBadges();
 
-  document.getElementById('back').addEventListener('click', goBack);
+  document.getElementById('back')?.addEventListener('click', goBack);
   window.addEventListener('hashchange', route);
   // aprendo l'app senza un indirizzo preciso si parte dalla pagina di benvenuto (la bacheca resta su #/)
   if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/benvenuto');
