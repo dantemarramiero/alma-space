@@ -1,7 +1,7 @@
 // ALM2-202 · Operai: Bacheca, «Racconta il cantiere» con gli autori, concorso «Foto dell'anno», consenso al primo accesso,
 // informativa privacy, vista operaio per gli amministratori (canvas HcDs5yDWRUeQrefcZZ3tUQ, tavole 1–17, approvato da Dante il 18/12/2026).
 // Le cifre del premio non sono in evidenza per chi partecipa: stanno solo dentro «Come funziona» (tasto «i»);
-// le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per caricarle su Edenred.
+// le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per assegnare il premio.
 import { h, fill, avatar, loading, toast, modal, isMobile } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store, userById, firstName } from './store.js';
@@ -42,7 +42,7 @@ export function openInfo(d) {
     h('span.op-k', 'LE DATE'),
     h('div.fa-dates', date('Si parte', '1 gennaio'), date('Cuori chiusi', '15 dicembre'), date('Premiazione alla festa', '23 dicembre')),
     h('span.op-k', 'I PREMI'),
-    p(h('strong', "Foto dell'anno: "), `${d?.premio || 500} euro, divisi in parti uguali tra gli autori (per esempio 2 autori, ${(d?.premio || 500) / 2} euro a testa). Se più foto finiscono pari, il premio si divide tra tutte. Arriva sulla tua piattaforma Edenred.`),
+    p(h('strong', "Foto dell'anno: "), `${d?.premio || 500} euro, divisi in parti uguali tra gli autori (per esempio 2 autori, ${(d?.premio || 500) / 2} euro a testa). Se più foto finiscono pari, il premio si divide tra tutte.`),
     p(h('strong', 'Medaglia del cantiere: '), 'quando un cantiere finisce, la sua foto con più cuori prende la medaglia. Se sono pari, la prendono tutte.'),
     h('span.op-k', 'QUANDO UNA FOTO È ESCLUSA'),
     p("Se mostra lavoro non in sicurezza, persone che non vogliono comparire o cose che non c'entrano col cantiere. La escludono HQSE o HR e ti arriva un avviso con il motivo."),
@@ -411,14 +411,14 @@ function ufficioPage(view, d) {
         h('p.muted', `${d.premio} € alla foto di cantiere con più cuori. Medaglia alla foto più votata di ogni cantiere chiuso.`)),
       h('div.fa-office-btns',
         h('button.btn', { type: 'button', on: { click: () => openInfo(d) } }, ic('book-open', 16), 'Regolamento'),
-        d.puo_premi ? h('a.btn.btn-primary', { href: `/api/foto-anno/edenred.csv?anno=${anno}`, download: '' }, ic('download', 16), 'Esporta per Edenred') : null)),
+        d.puo_premi ? h('a.btn.btn-primary', { href: `/api/foto-anno/quote.csv?anno=${anno}`, download: '' }, ic('download', 16), 'Esporta le quote') : null)),
     h('div.card.fa-cal',
       h('div.op-row', h('span.fa-kpi-k', 'CALENDARIO'), h('span.pill', aperti)),
       h('div.fa-cal-steps',
         step('1 gennaio', 'si apre: valgono le foto pubblicate da qui', d.fase !== 'presto'),
         step('15 dicembre, 23:59', 'cuori bloccati, classifica finale', d.fase === 'chiuso'),
         step('23 dicembre', 'premiazione alla festa di Natale'),
-        step('Edenred', "l'HR carica le quote agli autori"))),
+        step('Premio', "l'HR assegna le quote agli autori"))),
     h('div.fa-kpis',
       kpi('FOTO IN GARA', d.numeri.foto, 'post con foto e cantiere'),
       kpi('CUORI DATI', d.numeri.cuori, 'uno a testa per foto'),
