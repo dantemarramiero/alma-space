@@ -57,7 +57,8 @@ async function suppliersPage(box, cfg) {
     top('Fornitori', 'in qualifica', 'Le aziende del CRM che lavorano con noi: documenti, dipendenti e cantieri.',
       [h('div.hq-acts',
         h('button.btn.btn-primary', { type: 'button', on: { click: () => addSupplier(cfg) } }, ic('plus', 16), 'Metti in qualifica'),
-        h('button.btn', { type: 'button', on: { click: () => uploadDialog() } }, ic('upload', 16), 'Carica'))]),
+        h('button.btn', { type: 'button', on: { click: () => uploadDialog() } }, ic('upload', 16), 'Carica'),
+        h('button.btn', { type: 'button', on: { click: () => vittoriaDialog(() => suppliersPage(box, cfg)) } }, ic('refresh-cw', 16), 'Aggiorna da Vittoria'))]),
     h('div.hq-bar', search, seg([['', 'Tutti'], ...Object.entries(cfg.status).map(([k, l]) => [k, l])], '', k => { status = k; load(); }, { label: 'Stato' })),
     list);
   await load();
@@ -74,6 +75,42 @@ function supplierRow(r, cfg) {
       d.respinti ? pill(`${d.respinti} respint${d.respinti === 1 ? 'o' : 'i'}`, 'rd') : null,
       d.scaduti ? pill(`${d.scaduti} scadut${d.scaduti === 1 ? 'o' : 'i'}`, 'rd') : null,
       pill(cfg.status[r.status], STATUS_TONE[r.status])));
+}
+
+// «Aggiorna da Vittoria»: il file «Anagrafica fornitori/clienti» di Vittoria. Prima l'anteprima (non scrive niente), poi «Applica».
+// Scrive solo i campi vuoti; i terminati entrano come «Terminato» (si vedono col filtro Terminato) e restano solo storico.
+function vittoriaDialog(reload) {
+  let text = '';
+  const result = h('div');
+  const file = h('input', { type: 'file', accept: '.csv,text/csv', 'aria-label': 'File di Vittoria (CSV)' });
+  const ok = h('button.btn.btn-primary', { type: 'button', disabled: true, on: { click: () => run(true) } }, 'Applica');
+  const run = async apply => {
+    ok.disabled = true;
+    try {
+      const r = await post('/api/hqse/anagrafica/aggiorna', { csv: text, applica: apply });
+      if (apply) { m.close(); toast(`Fatto: ${r.nuovi} nuovi (${r.terminati} terminati), ${r.aggiornati} aggiornati`); reload(); return; }
+      const camp = Object.entries(r.campi);
+      fill(result,
+        h('div.hq-ana', ...[['Nuovi', r.nuovi], ['di cui terminati', r.terminati], ['Aggiornati', r.aggiornati], ['Invariati', r.invariati], ['Esclusi (solo clienti)', r.esclusi]].map(([l, n]) => h('div', h('b', String(n)), h('span.hq-sub', ` ${l}`)))),
+        camp.length ? h('p.hq-sub', 'Campi che verranno riempiti: ', dots(camp.map(([k, n]) => `${k} ${n}`))) : h('p.hq-sub', 'Nessun campo vuoto da riempire.'),
+        Object.keys(r.avvisi).length ? h('p.hq-sub', 'Da controllare a mano: ', dots(Object.entries(r.avvisi).map(([k, n]) => `${k} ${n}`))) : null,
+        r.dubbi.length ? h('details', h('summary', `Righe dubbie (${r.dubbi.length}${r.dubbi.length === 60 ? '+' : ''})`), h('ul', r.dubbi.map(d => h('li', `${d.name}${d.vat ? ` · ${d.vat}` : ''} — ${d.warn}`)))) : null,
+        h('p.hq-sub', 'Solo i campi vuoti vengono scritti: i dati già presenti non cambiano.'));
+      ok.disabled = !(r.nuovi || r.aggiornati);
+    } catch (e) { toast(e.message, 'err'); ok.disabled = !apply; }
+  };
+  file.addEventListener('change', async () => {
+    const f = file.files[0];
+    if (!f) return;
+    text = await f.text();
+    fill(result, loading());
+    run(false);
+  });
+  const m = cvModal({
+    title: 'Aggiorna da Vittoria',
+    body: h('div.hq-form', fld('File «Anagrafica fornitori/clienti» (CSV)', file, 'Prima vedi un\'anteprima: niente viene scritto finché non premi Applica.'), result),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
+  });
 }
 
 function addSupplier(cfg) {
