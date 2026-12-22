@@ -110,3 +110,33 @@ test('scheda del fornitore: dati anagrafici e «Modifica» (CRM + HQSE)', async 
   assert.equal((await D('PATCH', `${B}/fornitori/${id}/anagrafica`, { vat: '02345678901' })).status, 409); // è di Nuova Ditta
   assert.equal((await D('PATCH', `${B}/fornitori/${id}/anagrafica`, {})).status, 400);
 });
+
+// L'esportazione di Vittoria del 22/12/2026 ha altri nomi di colonna, codici scritti come ="…" e date /Date(ms)/.
+test('file di Vittoria (Piva, StatusLabel, Supplier…): i terminati entrano come Terminato', async () => {
+  const H2 = 'Codice;Denominazione;Piva;CF;StatusLabel;Supplier;Customer;Indirizzo;Cap;Localita;Prov;Telefono;Email;EmailPec;Website;Responsabile;ID;Attivita;Note;Status;CreationTime';
+  const csv = [H2,
+    ';Edilizia Chiusa S.r.l.;="04567890123";;Terminato;true;false;Via Mare 5;="65100";Pescara;PE;085123;info@chiusa.it;pec@chiusa.it;www.chiusa.it;Paolo Neri;1001;Edilizia;;3;/Date(1773619200000)/',
+    ';Impianti Attivi S.r.l.;="05678901234 ";;Attivo;true;true;;;Chieti;CH;;;;;;1002;;;1;/Date(1773619200000)/',
+    ';Solo Cliente Vittoria;="06789012345";;Attivo;false;true;;;;;;;;;;1003;;;1;',
+  ].join('\r\n');
+  const rows = require('../lib/hqse-anagrafica').parseRows(csv);
+  assert.equal(rows[0].vat, '04567890123');   // ="…" tolto
+  assert.equal(rows[0].zip, '65100');
+  assert.equal(rows[0].stato, 'Terminato');   // StatusLabel, non il numero di «Status»
+  const pre = await D('POST', `${B}/anagrafica/aggiorna`, { csv });
+  assert.equal(pre.body.nuovi, 2);
+  assert.equal(pre.body.terminati, 1);
+  assert.equal(pre.body.esclusi, 1);          // solo cliente
+  const r = await D('POST', `${B}/anagrafica/aggiorna`, { csv, applica: true });
+  assert.equal(r.body.applicato, true);
+  const t = await one("SELECT s.status, s.is_client, s.vittoria_created_on, c.vat, c.city, c.pec, c.website FROM hqse_suppliers s JOIN crm_subjects c ON c.id = s.subject_id WHERE c.name = 'Edilizia Chiusa S.r.l.'");
+  assert.equal(t.status, 'terminato');
+  assert.equal(t.is_client, false);
+  assert.equal(String(t.vittoria_created_on.toISOString?.().slice(0, 10) || t.vittoria_created_on), '2026-03-16');
+  assert.deepEqual([t.vat, t.city, t.pec, t.website], ['04567890123', 'Pescara', 'pec@chiusa.it', 'https://www.chiusa.it']);
+  const a = await one("SELECT s.status FROM hqse_suppliers s JOIN crm_subjects c ON c.id = s.subject_id WHERE c.name = 'Impianti Attivi S.r.l.'");
+  assert.equal(a.status, 'attivo');
+  // il filtro «Terminato» dell'elenco Fornitori li mostra
+  const l = await D('GET', `${B}/fornitori?status=terminato`);
+  assert.ok(l.body.some(x => x.name === 'Edilizia Chiusa S.r.l.'));
+});
