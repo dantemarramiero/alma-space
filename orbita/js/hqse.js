@@ -276,8 +276,9 @@ async function supplierPage(box, id, cfg) {
       tile('Dipendenti in regola', `${s.workers.ok} / ${s.workers.total}`, s.workers.total ? `${s.workers.total - s.workers.ok} con documenti mancanti` : 'arrivano dal portale (fase 2)'),
       tile('Cantieri', String(s.sites.length), s.sites.length ? s.sites.map(x => x.code).join(', ') : 'nessuno associato')),
     anagraficaCard(s, reload),
+    checklistsCard(s, cfg, reload),
     h('div.hq-two',
-      h('div.hq-col', checklistsCard(s, cfg, reload), vittoriaDocsCard(s.id)),
+      h('div.hq-col', vittoriaDocsCard(s.id)),
       h('div.hq-col',
         peopleCard(s),
         card({ title: 'Cantieri', icon: 'hard-hat', count: s.sites.length },
@@ -336,17 +337,40 @@ function checklistsCard(s, cfg, reload) {
         h('span.hq-sub', `${c.ok} su ${c.total}`)),
       h('span.hq-bar-p', { class: tone }, h('i', { style: { width: `${c.pct}%` } })));
     if (!open.has(c.id)) return row;
-    return h('div.hq-cl-open', row, h('div.hq-docs', c.docs.map(x => h('div.hq-doc',
-      h('span', h('span.hq-doc-n', x.name), h('span.hq-sub', dots([x.validity, x.until && `fino al ${fmtDate(x.until)}`, x.reason && `perché: ${x.reason}`]))),
-      x.blocking ? h('span.hq-lock', { title: 'Blocca il cantiere' }, ic('lock', 14)) : null,
-      h('span.hq-doc-r', x.document_id ? h('a.cv-lnk', { href: `/api/hqse/documenti/${x.document_id}/file`, target: '_blank', rel: 'noopener' }, 'Apri') : null, pill(cfg.doc_states[x.state], STATE_TONE[x.state]))))),
-    h('div.hq-cl-act', link('Togli dal fornitore', { on: { click: async () => { await del(`/api/hqse/fornitori/${s.id}/checklists/${c.id}`); reload(); } } })));
+    const where = c.commesse?.length ? c.commesse.join(', ') : 'Tutti';
+    const panel = h('div.hq-cl-open', row, h('div.hq-scroll', h('table.hq-ct',
+      h('thead', h('tr', ['Documento', 'Obbligatorio', 'Bloccante per l\'accesso', 'Cantiere', 'Note allegato', 'Valido dal', 'Valido al', 'Stato', 'Modello', ''].map(t => h('th', t)))),
+      h('tbody', c.docs.map(x => h('tr', { class: x.required && !['approvato', 'in_scadenza'].includes(x.state) ? 'bad' : '' },
+        h('td', h('div.hq-ct-n', h('span.hq-doc-n', x.name), x.validity || x.reason ? h('span.hq-sub', dots([x.validity, x.reason && `perché: ${x.reason}`])) : null)),
+        h('td', x.required ? 'Sì' : 'No'),
+        h('td', x.blocking ? h('span.hq-lock', { title: 'Blocca il cantiere' }, ic('lock', 14), ' Sì') : 'No'),
+        h('td', where),
+        h('td', h('span.hq-note', x.note || ''), x.document_id ? h('button.cv-lnk.hq-note-b', { type: 'button', title: 'Scrivi una nota sul documento', on: { click: e => { e.stopPropagation(); noteDialog(x, reload); } } }, x.note ? 'Modifica' : 'Aggiungi') : null),
+        h('td', x.issued_on ? fmtDate(x.issued_on) : ''),
+        h('td', x.until ? fmtDate(x.until) : ''),
+        h('td', pill(cfg.doc_states[x.state], STATE_TONE[x.state])),
+        h('td', x.template || ''),
+        h('td', x.document_id ? h('a.cv-lnk', { href: `/api/hqse/documenti/${x.document_id}/file`, target: '_blank', rel: 'noopener' }, 'Apri') : null)))))));
+    panel.append(h('div.hq-cl-act', link('Togli dal fornitore', { on: { click: async () => { await del(`/api/hqse/fornitori/${s.id}/checklists/${c.id}`); reload(); } } })));
+    return panel;
   }));
   draw();
   const add = h('button.cv-lnk', { type: 'button', on: { click: () => addChecklist(s, cfg, reload) } }, 'Aggiungi una checklist');
   return card({ title: 'Checklist', icon: 'list-checks', count: s.checklists.length, right: add },
     s.checklists.length ? body : emptyState('list-checks', 'Nessuna checklist: con «Materiali» basta l\'anagrafica.'),
     s.vehicle_list.length ? h('div.hq-veh', h('span.hq-lbl', 'Mezzi'), h('span', s.vehicle_list.map(m => dots([m.kind, m.plate])).join(' · '))) : null);
+}
+
+// «Note allegato»: nota di HQSE su un documento caricato (la vedono solo gli utenti HQSE, non il fornitore)
+function noteDialog(x, reload) {
+  const t = h('textarea.input', { rows: 4, maxlength: 500 });
+  t.value = x.note || '';
+  const save = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    save.disabled = true;
+    try { await put(`/api/hqse/documenti/${x.document_id}/nota`, { note: t.value.trim() }); m.close(); toast('Nota salvata'); reload(); } catch (e) { save.disabled = false; toast(e.message, 'err'); }
+  } } }, 'Salva');
+  const m = cvModal({ title: x.name, body: h('div.hq-form', fld('Nota sul documento', t, 'La vedono solo gli utenti HQSE, non il fornitore. Massimo 500 caratteri.')),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), save] });
 }
 
 // «Documenti in Vittoria»: sola lettura, dal file DocumentStatus. Non conta nelle checklist di Alma. Senza dati, il riquadro non c'è.
@@ -427,9 +451,14 @@ async function rulesPage(box, cfg, sel) {
     h('div.hq-tab-h', h('b', cl.kind === 'fornitore' ? `${cl.code} ${cl.name}` : cl.name),
       h('span.hq-sub', cl.commesse.length ? `solo ${cl.commesse.join(', ')}` : tipi.length ? `da ${tipi.join(', ')} nel questionario` : KIND_LABEL[cl.kind])),
     h('div.hq-scroll', h('table.hq-t',
-      h('thead', h('tr', h('th', 'Documento'), h('th', 'Vale'), h('th', 'Blocca'))),
-      h('tbody', cl.docs.map(d => h('tr', { class: d.id === docId ? 'on' : '', on: { click: () => go(`#/hqse/regole/${cl.id}/${d.id}`) } },
-        h('td', h('a', { href: `#/hqse/regole/${cl.id}/${d.id}` }, d.name)), h('td.hq-sub', d.validity), h('td', d.blocking ? 'sì' : 'no')))))),
+      h('thead', h('tr', h('th', 'Documento'), h('th', 'Vale'), h('th', 'Blocca'), h('th', { title: 'Un documento non obbligatorio, finché manca, non conta nei documenti in regola e non blocca' }, 'Obbligatorio'))),
+      h('tbody', cl.docs.map(d => {
+        const chk = h('input', { type: 'checkbox', checked: d.required !== false, 'aria-label': `${d.name}: obbligatorio`, on: {
+          click: e => e.stopPropagation(),
+          change: async e => { try { await put(`/api/hqse/checklists/${cl.id}/docs/${d.id}`, { required: e.target.checked }); toast(e.target.checked ? 'Obbligatorio' : 'Non obbligatorio'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'err'); } } } });
+        return h('tr', { class: d.id === docId ? 'on' : '', on: { click: () => go(`#/hqse/regole/${cl.id}/${d.id}`) } },
+          h('td', h('a', { href: `#/hqse/regole/${cl.id}/${d.id}` }, d.name)), h('td.hq-sub', d.validity), h('td', d.blocking ? 'sì' : 'no'), h('td', chk));
+      })))),
     h('div.hq-tab-f', link('Aggiungi un documento', { on: { click: () => addDoc(cl) } })));
   const editor = h('section.cv-card.hq-ed', loading());
   fill(box,

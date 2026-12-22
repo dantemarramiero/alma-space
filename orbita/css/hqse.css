@@ -204,3 +204,13 @@ a.hq-ev { text-decoration: none; }
 .hq-anag-h { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 0; font-size: 16px; }
 .hq-new { border-left: 3px solid var(--cv-orange); padding-left: 8px; }
 .hq-miss { display: inline-block; padding: 0 10px; border-radius: 999px; font-size: 12px; color: var(--ap-warning); background: color-mix(in srgb, var(--ap-warning) 14%, var(--ap-white)); }
+
+/* Checklist del fornitore come tabella (come in Vittoria): righe rosa = obbligatorio e non ancora in regola */
+.hq-ct { width: 100%; border-collapse: collapse; min-width: 980px; }
+.hq-ct th { font-size: 12px; font-weight: 500; color: var(--cv-muted); text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--cv-line); vertical-align: bottom; }
+.hq-ct td { font-size: 14px; color: var(--cv-text); padding: 9px 10px; border-bottom: 1px solid var(--cv-line); vertical-align: top; }
+.hq-ct-n { display: grid; gap: 2px; min-width: 240px; }
+.hq-ct tr.bad td { background: var(--cv-rd-t); }
+.hq-ct .hq-lock { gap: 4px; align-items: center; color: inherit; }
+.hq-note { display: block; overflow-wrap: anywhere; }
+.hq-note-b { font-size: 13px; }
