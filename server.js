@@ -193,7 +193,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
 
   app.get('/healthz', async (_req, res) => {
     await db.query('SELECT 1');
-    res.json({ ok: true });
+    res.json({ ok: true, ...require('./lib/build-info').buildInfo() }); // ALM2-221: quale versione è online
   });
 
   auth.register(app);
