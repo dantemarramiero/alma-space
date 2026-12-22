@@ -357,7 +357,7 @@ function checklistsCard(s, cfg, reload) {
   draw();
   const add = h('button.cv-lnk', { type: 'button', on: { click: () => addChecklist(s, cfg, reload) } }, 'Aggiungi una checklist');
   return card({ title: 'Checklist', icon: 'list-checks', count: s.checklists.length, right: add },
-    s.checklists.length ? body : emptyState('list-checks', 'Nessuna checklist: con «Materiali» basta l\'anagrafica.'),
+    s.checklists.length ? body : emptyState('list-checks', s.status === 'terminato' ? 'Fornitore terminato: solo storico, nessuna checklist. Se serve, aggiungila da «Aggiungi una checklist».' : 'Nessuna checklist: con «Materiali» basta l\'anagrafica.'),
     s.vehicle_list.length ? h('div.hq-veh', h('span.hq-lbl', 'Mezzi'), h('span', s.vehicle_list.map(m => dots([m.kind, m.plate])).join(' · '))) : null);
 }
 
