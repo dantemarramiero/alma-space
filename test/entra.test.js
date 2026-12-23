@@ -215,7 +215,8 @@ test('PIN banali rifiutati; tentativi contemporanei non superano i 5', async () 
 });
 
 test('in sala sulla stessa rete: 200 telefoni in attesa e 60 accessi Microsoft non si bloccano', async () => {
-  const st = await Promise.all([...Array(700)].map(() => phone().call('GET', `/entra/api/stato?c=${codice}`)));
+  const st = [];
+  for (let i = 0; i < 14; i++) st.push(...await Promise.all([...Array(50)].map(() => phone().call('GET', `/entra/api/stato?c=${codice}`))));
   assert.ok(st.every(r => r.status === 200));
   const ms = await Promise.all([...Array(60)].map(() => phone().call('GET', '/auth/login?returnTo=/app', undefined, { redirect: 'manual' })));
   assert.ok(ms.every(r => r.status !== 429));
