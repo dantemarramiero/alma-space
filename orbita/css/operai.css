@@ -11,6 +11,7 @@
 .op-more { font-size: 14px; font-weight: 700; color: var(--a2-orange-d); }
 .op-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; flex: none; }
 .op-tag.or { background: var(--a2-orange); color: #2C2C2C; }
+:root:not([data-theme="light"]) .op-tag.or:not(.op-tile-badge) { color: #2C2C2C; } /* anche in tema scuro: app3.css la schiarisce */
 .op-note { margin: 0; font-size: 13px; color: var(--a2-muted); }
 
 /* le storie in cima: la barra delle storie di sempre, senza bordo */
