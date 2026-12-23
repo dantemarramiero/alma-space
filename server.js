@@ -253,6 +253,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // HR: CV caricati dal team HR
   app.use(['/api/hr/formazione/attestati', '/api/hr/documenti'], express.json({ limit: '12mb' })); // HR: attestati e documenti in PDF
   app.use('/api/hqse/import', express.json({ limit: '40mb' })); // HQSE (ALM2-105): CSV dell'export di Vittoria e file fino a 25 MB
+  app.use('/api/hqse/doc-types/:id/modello', express.json({ limit: '12mb' })); // HQSE: modello di un documento, fino a 8 MB in base64
   app.use('/api/hqse/fornitori/:id/documenti', express.json({ limit: '12mb' })); // HQSE «Carica»: un documento fino a 8 MB in base64
   app.use('/api/agora/porta-amico', express.json({ limit: '12mb' })); // ALM2-160: CV fino a 8 MB in base64
   app.use('/api/feedback', express.json({ limit: '22mb' })); // feedback su Alma Space: fino a 3 foto dello schermo da 5 MB
