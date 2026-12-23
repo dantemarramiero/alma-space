@@ -17,6 +17,7 @@ const { givenName } = require('../lib/nome');
 
 const KEY = 'accesso.operai';
 const REQ_COOKIE = 'alma_req';
+const QR_COOKIE = 'alma_qr'; // il codice del QR inquadrato: resta sul telefono anche se la pagina si riapre senza
 const PIN_TRIES = 5;
 const OP_COOKIE_DAYS = 365;
 const PIN_RE = /^\d{4}$/;
@@ -120,9 +121,20 @@ function registerEntra(app, { db, auth, gov, audit, isAdmin, baseUrl, express })
 
   // ── pagina ──
   const pub = path.join(__dirname, '..', 'orbita');
-  app.get('/entra', (req, res) => {
+  // Il codice va nel manifest già nell'HTML: l'iPhone legge il manifest al caricamento, e se lo aggiunge dopo il JavaScript
+  // l'icona sulla Home si apre senza codice («Inquadra il QR»).
+  app.get('/entra', async (req, res) => {
     if (req.user) return res.redirect('/app');
-    res.set('Cache-Control', 'no-cache').sendFile(path.join(pub, 'entra.html'));
+    const c = String(req.query.c || '');
+    if (!c) {
+      const visto = readCookie(req, QR_COOKIE);
+      if (visto && await codiceOk(visto)) return res.redirect(`/entra?c=${encodeURIComponent(visto)}`);
+    }
+    const ok = c && await codiceOk(c);
+    if (ok) setCookie(res, QR_COOKIE, c, 90 * 86400);
+    let html = require('fs').readFileSync(path.join(pub, 'entra.html'), 'utf8');
+    if (ok) html = html.replace('href="/entra/manifest.webmanifest"', `href="/entra/manifest.webmanifest?c=${encodeURIComponent(c)}"`);
+    res.set('Cache-Control', 'no-store').type('html').send(html);
   });
   // l'app messa sulla Home da qui si apre su /entra con il codice del QR (poi, se c'è la sessione, va da sola a /app)
   app.get('/entra/manifest.webmanifest', (req, res) => {

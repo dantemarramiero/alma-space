@@ -11,7 +11,7 @@ const SKIP_KEY = 'alma.entra.installata';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } return v; };
 let codice = params.get('c') || store(C_KEY) || '';
 if (params.get('c')) store(C_KEY, params.get('c'));
-document.getElementById('entra-manifest')?.setAttribute('href', `/entra/manifest.webmanifest${codice ? `?c=${encodeURIComponent(codice)}` : ''}`);
+// il manifest con il codice lo mette già il server nell'HTML (routes/entra.js)
 
 const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const isAndroid = /Android/i.test(navigator.userAgent);

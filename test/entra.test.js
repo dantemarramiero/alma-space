@@ -86,6 +86,11 @@ test('la pagina /entra, il manifest con il codice e /app senza sessione', async 
   const pg = await p.call('GET', '/entra');
   assert.equal(pg.status, 200);
   assert.match(pg.body, /entra\.js/);
+  assert.doesNotMatch(pg.body, /webmanifest\?c=/);
+  const conCodice = await p.call('GET', `/entra?c=${codice}`);
+  assert.ok(conCodice.body.includes(`/entra/manifest.webmanifest?c=${codice}`)); // già nell'HTML: l'icona sulla Home tiene il codice
+  assert.equal((await p.call('GET', '/entra', undefined, { redirect: 'manual' })).headers.get('location'), `/entra?c=${codice}`);
+  assert.equal((await phone().call('GET', '/entra?c=sbagliato')).status, 200);
   const m = await p.call('GET', `/entra/manifest.webmanifest?c=${codice}`);
   assert.equal((typeof m.body === 'string' ? JSON.parse(m.body) : m.body).start_url, `/entra?c=${codice}`);
   const app = await p.call('GET', '/app', undefined, { redirect: 'manual' });
