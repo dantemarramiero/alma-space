@@ -566,6 +566,7 @@ const MOD_INFO = {
   impianti: ['Im', 'BU Impianti sopra il CRM', 'Chi vede il CRM'],
   procurement: ['Ac', 'Capitolato, fornitori, RDO', 'Chi ha il permesso Acquisti'],
   hqse: ['HQ', 'Qualifica fornitori e subappaltatori', 'Chi ha il permesso HQSE'],
+  occhi: ['OA', 'Segnalazioni e proposte su sicurezza e ambiente', 'Tutti; le riceve e risponde HQSE'],
   hr: ['HR', 'Salary grade, mansionario, il mio percorso', 'Tutti per il proprio percorso; RAL solo al Team HR'],
 };
 const STATE_LABEL = { on: 'Acceso', adm: 'Solo amministratori', off: 'Spento' };

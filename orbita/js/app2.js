@@ -655,7 +655,7 @@ export function placeOfSection(section) {
   return '';
 }
 // pagine del telefono con la loro intestazione (niente barra in alto)
-const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno|foto-anno|racconta|bacheca)/;
+const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno|foto-anno|occhi-aperti|racconta|bacheca)/;
 export const isRoot = section => section in ROOTS;
 
 // ALM2-160: gli operai (o un amministratore che prova la loro vista) hanno la barra Agorà · Cantieri · + · Mezzi · Io
@@ -668,7 +668,7 @@ export function drawBar() {
     if (op) m.drawBarOperai(); else drawBarUfficio(bar);
   });
 }
-const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'bacheca', idee: 'idee', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'agora', racconta: 'agora', cantieri: 'agora', bacheca: 'bacheca', io: 'io' }; // ALM2-209: Idee nella barra, Cantieri dalla home
+const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'bacheca', idee: 'idee', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'agora', 'occhi-aperti': 'agora', racconta: 'agora', cantieri: 'agora', bacheca: 'bacheca', io: 'io' }; // ALM2-209: Idee nella barra, Cantieri dalla home
 function drawBarUfficio(bar) {
   if (bar.dataset.v3 === '1') return;
   bar.dataset.v3 = '1';

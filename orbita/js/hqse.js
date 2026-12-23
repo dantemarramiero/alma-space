@@ -20,6 +20,7 @@ export async function hqseView(container, parts = []) {
   const page = parts[1] || 'fornitori';
   const body = h('div.cv.hq', loading());
   fill(container, body);
+  if (page === 'occhi') return (await import('./occhi-hqse.js')).occhiHqse(body, Number(parts[2]) || null); // ALM2-225: anche per chi in HQSE fa solo questo
   const cfg = await config();
   if (page === 'fornitore' && Number(parts[2])) return supplierPage(body, Number(parts[2]), cfg);
   if (page === 'verifica') return Number(parts[2]) ? reviewPage(body, Number(parts[2]), cfg) : queuePage(body);

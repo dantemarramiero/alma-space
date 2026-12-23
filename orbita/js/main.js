@@ -42,6 +42,7 @@ import { notifSettingsView } from './notif-settings.js';
 import { renderImpostazioni } from './impostazioni.js';
 import { lavoroView, inboxView, esploraView, ioView, markPlace, trackRecent, isRoot, drawBar } from './app2.js';
 import { vistaOperai, operaiHome, annoPage, portaAmicoPage } from './operai.js';
+import { occhiApertiPage } from './occhi-aperti.js'; // ALM2-225
 import { fotoAnnoPage, raccontaPage, bachecaOperai, consensoGate, vistaStrip } from './foto-anno.js'; // ALM2-202
 import { agoraView, crmHome, contactPage as contactPage3, scanPage, mioBiglietto, compitiView } from './app3.js';
 import { fotoPage, diarioPage, cantieriPage } from './cantieri.js';
@@ -134,6 +135,7 @@ function setupRail() {
 // Alma Agorà è la intranet (feed, chat, persone), Alma Project il planner (ticket, progetti, calendario, mezzi),
 // Alma Strategy (Hoshin Kanri e performance management), Alma Energy solo per chi ce l'ha. Ogni modulo ha il
 // suo menu laterale e ricorda l'ultima pagina aperta: tornandoci si riparte da lì. Il selettore lo vedono tutti.
+const vedeOcchi = () => Boolean(store.me?.occhi) && moduleVisible('occhi'); // ALM2-225
 const MODULES = [
   { key: 'planet', label: 'Alma Space', icon: 'house', home: '#/benvenuto', can: () => true },
   { key: 'project', label: 'Progetti', icon: 'folder-kanban', home: '#/settimana', can: () => true },
@@ -148,7 +150,8 @@ const MODULES = [
   // Alma Procurement (ALM2-81): capitolato merci, fornitori, Chiedi ad Alma, richieste di quotazione; sopra il CRM comune
   { key: 'procurement', label: 'Acquisti', icon: 'package', home: '#/procurement/home', can: () => Boolean(store.me.procurement) },
   // HQSE (ALM2-98): qualifica di fornitori e subappaltatori al posto di Vittoria; per ora solo Dante
-  { key: 'hqse', label: 'HQSE', icon: 'shield-check', home: '#/hqse/fornitori', can: () => Boolean(store.me.hqse) },
+  // ALM2-225: chi riceve Occhi aperti ma non fa la qualifica dei fornitori vede il modulo con la sola voce «Occhi aperti»
+  { key: 'hqse', label: 'HQSE', icon: 'shield-check', get home() { return store.me?.hqse ? '#/hqse/fornitori' : '#/hqse/occhi'; }, can: () => Boolean(store.me.hqse || vedeOcchi()) },
   // Alma HR: griglia salary grade, mansionario e il mio percorso per tutti; persone, RAL e pannello solo al team HR
   { key: 'hr', label: 'HR', icon: 'id-card', home: '#/hr/percorso', can: () => Boolean(store.me?.hr_on) }, // acceso da Impostazioni › Moduli (ALM2-171)
 ];
@@ -199,6 +202,8 @@ function drawModule(section) {
   const mod = MODULES.find(m => m.key === current);
   // menu laterale del modulo
   for (const nav of document.querySelectorAll('.sidebar [data-ws]')) nav.hidden = nav.dataset.ws !== current;
+  for (const el of document.querySelectorAll('[data-occhi]')) el.hidden = !vedeOcchi(); // ALM2-225
+  for (const el of document.querySelectorAll('[data-qualifica]')) el.hidden = !store.me?.hqse;
   document.dispatchEvent(new CustomEvent('module-changed', { detail: { key: current, label: mod.label, modules: mods } })); // barre del telefono
   const sw = document.getElementById('ws-switch');
   sw.hidden = mods.length < 2;
@@ -394,6 +399,9 @@ async function route() {
       break;
     case 'foto-anno': // ALM2-202: concorso «Foto dell'anno» (telefono: concorso e vincitori; computer: vista dell'ufficio)
       await fotoAnnoPage(view);
+      break;
+    case 'occhi-aperti': // ALM2-225: segnalazioni e proposte su sicurezza e ambiente
+      await occhiApertiPage(view, parts);
       break;
     case 'racconta': // ALM2-202: «Racconta il cantiere» con cantiere e autori della foto
       if (!isMobile()) { location.replace('#/'); return; }

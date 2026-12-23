@@ -19,6 +19,7 @@ function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAc
       crm: crmAccess ? await crmAccess.canUse(req) : false,
       procurement: (crmAccess ? await crmAccess.canUse(req) : false) && require('../lib/procurement').canSee(req.user.email), // Acquisti: per ora solo Dante (ALM2-81)
       hqse: require('../lib/hqse').canSee(req.user.email, isAdmin(req)), // HQSE (ALM2-98): gli amministratori e chi sta in HQSE_UTENTI (per ora Dante)
+      occhi: require('../lib/occhi-aperti').gestisce(req, { gov, isAdmin }), // ALM2-225: chi riceve le segnalazioni di Occhi aperti
       hr: gov ? gov.roleOf(req.user.email).key === 'hr' : false,
       ruolo_hr: gov ? gov.roleOf(req.user.email).key : null, // direzione e cfo vedono revisione e avanzamento (Fase 5)
       qhse: gov ? gov.roleOf(req.user.email).key === 'qhse' : false,

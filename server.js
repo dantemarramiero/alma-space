@@ -105,6 +105,7 @@ const { registerHrOnb, remindOnboarding } = require('./routes/hr-onb');
 const { registerHrPerf } = require('./routes/hr-perf');
 const { registerClima } = require('./routes/clima');
 const { registerFotoAnno } = require('./routes/foto-anno');
+const { registerOcchiAperti } = require('./routes/occhi-aperti');
 const { registerFeedback } = require('./routes/feedback');
 const { registerManuali } = require('./routes/manuali');
 
@@ -363,6 +364,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerHrOrg(app, deps); // HR fase 2: organigramma in sola lettura (dati da BOSS), costo, scenari, cambi da BOSS, Strategy
   registerHrRec(app, deps); // HR fase 3: richieste di personale, annunci, «Lavora con noi», candidati, offerte, pre-boarding
   registerHrOnb(app, deps); // HR fase 4: inserimento, formazione obbligatoria, incontri 30/60/90, fine prova, modelli
+  registerOcchiAperti(app, deps); // ALM2-225: segnalazioni e proposte su sicurezza e ambiente
   registerFotoAnno(app, deps); // ALM2-202: concorso «Foto dell'anno» e consenso a termini e privacy al primo accesso
   registerClima(app, deps); // ALM2-201: «Come stai oggi?» nella Home (tutti) e HR › Clima (solo team HR), anonimo
   registerHrPerf(app, deps); // HR fase 5: valutazione annuale 1–10, check di luglio, calibrazione, revisione retributiva, lettere
