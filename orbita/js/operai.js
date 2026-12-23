@@ -21,6 +21,7 @@ const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
 // la versione operai: per chi lo è, o per un amministratore che la sta provando
 export function vistaOperai(params) {
+  if (store.me?.via_pin) return true; // ALM2-221: chi è entrato col PIN vede solo la versione operai
   const asked = params?.get?.('vista');
   if (store.me?.is_admin && (asked === 'operai' || asked === 'ufficio')) {
     try { localStorage.setItem(VISTA, asked); } catch { /* niente */ }

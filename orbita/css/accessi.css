@@ -1,0 +1,48 @@
+/* ALM2-221: «Richieste di accesso» degli operai (Persone › Richieste di accesso, canvas operai tavola 32). Va bene anche sul telefono. */
+.ac-page { max-width: 560px; display: flex; flex-direction: column; gap: 16px; }
+.ac-head { display: flex; flex-direction: column; gap: 6px; }
+.ac-eb, .ac-sec { font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--a2-orange-d, #B54E0A); }
+.ac-sec { color: var(--ap-grey-500); font-weight: 700; font-size: 11px; }
+.ac-h { margin: 0; font-size: 28px; font-weight: 300; color: var(--ap-text-strong); }
+.ac-h strong { font-weight: 700; }
+.ac-head p { margin: 0; }
+.ac-nums { display: flex; gap: 10px; }
+.ac-num { flex: 1; padding: 12px 14px; display: flex; flex-direction: column; }
+.ac-num strong { font-size: 32px; font-weight: 300; color: var(--ap-text-strong); }
+.ac-num span { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--ap-grey-500); }
+.ac-list { padding: 0 14px; display: flex; flex-direction: column; }
+.ac-req { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
+.ac-req + .ac-req { border-top: 1px solid var(--rf-soft); }
+.ac-who { display: flex; align-items: center; gap: 12px; }
+.ac-av { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; flex: none; font-size: 15px; font-weight: 700; background: var(--ap-orange-tint); color: var(--a2-orange-d, #B54E0A); }
+.ac-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ac-t strong { font-size: 16px; font-weight: 500; color: var(--ap-text-strong); }
+.ac-t small { font-size: 13px; color: var(--ap-grey-500); }
+.ac-btns { display: flex; gap: 8px; }
+.ac-btns .btn { min-height: 44px; font-weight: 700; }
+.ac-ok { flex: 1; justify-content: center; background: var(--ap-text-strong); border-color: var(--ap-text-strong); color: var(--ap-bg); }
+.ac-no { background: var(--rf-soft); border-color: var(--rf-soft); }
+.ac-dup { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border-color: var(--red-soft); }
+.ac-dup-t { display: flex; gap: 10px; align-items: flex-start; color: var(--red); font-size: 14px; line-height: 1.4; }
+.ac-dup-b { display: flex; gap: 8px; flex-wrap: wrap; }
+.ac-dup-b .btn { flex: 1; min-height: 44px; justify-content: center; font-weight: 700; }
+.ac-link { background: none; border: 0; padding: 0; min-height: 44px; font: inherit; font-size: 13px; color: var(--ap-grey-500); text-decoration: underline; cursor: pointer; align-self: flex-start; }
+.ac-all { min-height: 54px; justify-content: center; font-weight: 700; background: var(--ap-orange); border-color: var(--ap-orange); color: #2C2C2C; }
+.ac-note { text-align: center; margin-top: -8px; }
+.ac-empty { margin: 0; }
+.ac-qr { padding: 0; overflow: hidden; }
+.ac-qr-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.ac-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--ap-orange-tint); color: var(--a2-orange-d, #B54E0A); }
+.ac-qr-body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 14px 14px; }
+.ac-qr-img { width: min(320px, 100%); aspect-ratio: 1; }
+.ac-qr-img svg { width: 100%; height: 100%; display: block; }
+.ac-url { font-size: 12px; color: var(--ap-grey-500); word-break: break-all; text-align: center; }
+.ac-guida { padding: 12px 14px; }
+.ac-guida summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.ac-guida ol { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
+.ac-guida .btn { margin-top: 8px; }
+.ac-pin { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ac-pin .input { min-width: 0; width: 100%; }
+.ac-pin-list { display: flex; flex-direction: column; }
+.ac-pin-row { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.ac-pin-row + .ac-pin-row { border-top: 1px solid var(--rf-soft); }

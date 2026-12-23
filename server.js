@@ -85,6 +85,7 @@ const { registerAgoraSolidale } = require('./routes/agora-solidale');
 const { registerWelcome } = require('./routes/welcome');
 const { registerAgora } = require('./routes/agora');
 const { registerAgoraOperai } = require('./routes/agora-operai');
+const { registerEntra, pinGuard } = require('./routes/entra'); // ALM2-221: operai senza password Microsoft (QR, «Chi sei?», PIN)
 const { createEnergyAccess } = require('./lib/energy');
 const { createEnergyReminders } = require('./lib/energy-reminders');
 const { createScreeningRunner } = require('./lib/energy-screening');
@@ -200,7 +201,9 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
 
   // Pagine
   const pub = path.join(__dirname, 'orbita'); // tutta l'interfaccia di Alma Space (HTML, CSS, JS, brand)
-  app.get('/', (req, res) => (req.user ? res.redirect('/app') : res.sendFile(path.join(pub, 'index.html'))));
+  // ALM2-221: il telefono di un operaio entrato col PIN (cookie alma_op) torna a /entra (nome + PIN), non a Microsoft
+  const operaioPhone = req => Boolean(auth.unsign(auth.readCookie(req, auth.OPERAIO_COOKIE)));
+  app.get('/', (req, res) => (req.user ? res.redirect('/app') : operaioPhone(req) ? res.redirect('/entra') : res.sendFile(path.join(pub, 'index.html'))));
   // QR code dei mezzi: il link passa dal server (l'hash #/… si perderebbe nel login di Microsoft), poi apre il mezzo.
   app.get('/m/:token', (req, res) => {
     const token = String(req.params.token).replace(/[^\w-]/g, '').slice(0, 40);
@@ -219,7 +222,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
     .replace(/(src|href)="\/(js|css)\//g, `$1="/b/${build}/$2/`));
   app.get('/app', (req, res) => (req.user
     ? res.set('Cache-Control', 'no-cache').type('html').send(config.production ? renderApp() : (appHtml = null, renderApp()))
-    : res.redirect('/auth/login?returnTo=/app')));
+    : res.redirect(operaioPhone(req) ? '/entra' : '/auth/login?returnTo=/app')));
   app.use('/b/:build', (req, res, next) => {
     // la versione corrente si tiene in cache a lungo; quelle vecchie (schede aperte prima del deploy) si ricontrollano
     const current = config.production && req.params.build === build;
@@ -246,6 +249,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   // qui sotto e lib/access.js, lib/crm.js, lib/energy.js.
   app.use('/api', (req, _res, next) => { req.privacy = gov.levelsFor(req.user.email); next(); });
   app.use('/api', moduli.guard(gov.isAdmin)); // ALM2-171: le API di un modulo spento rispondono 404
+  app.use('/api', pinGuard); // ALM2-221: chi è entrato col PIN usa solo le API della versione operai
   app.use('/api/org', (req, _res, next) => next(req.privacy.persone === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'L\'organigramma non è tra le cose che puoi vedere') : undefined));
   app.use('/api/mezzi', (req, _res, next) => next(req.privacy.mezzi === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'I mezzi non sono tra le cose che puoi vedere') : undefined));
   app.use(['/api/alma/chat', '/api/alma/biglietti/leggi'], express.json({ limit: '12mb' })); // Alma: foto dei biglietti da visita (al massimo 5, già rimpicciolite)
@@ -351,6 +355,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerAgoraSolidale(app, deps); // Alma Space: iniziative solidali e Cantiere solidale (ALM2-127)
   deps.eventReminders = createEventReminders(deps);
   registerAgoraOperai(app, deps); // ALM2-160: bacheca operai (chi la vede, «Porta un amico» all'HR per email)
+  registerEntra(app, { ...deps, express }); // ALM2-221: /entra (QR, «Chi sei?», PIN) e «Richieste di accesso» per amministratori e HR
   registerAgora(app, deps); // Alma Space v2 (ALM2-123): bacheca divisa, forum, documenti aziendali, Vision · Mission · Valori
   registerWelcome(app, deps); // Alma Space: dati della nuova pagina di benvenuto (sondaggi, eventi, organigramma, «Grazie a…»)
   registerAlerts(app, deps); // preferenze delle notifiche e telefoni iscritti
@@ -375,7 +380,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
     const status = err.status || err.statusCode || 500;
     if (status >= 500 && !(err instanceof HttpError)) console.error(`[errore] ${req.method} ${req.originalUrl}`, err);
     const message = status >= 500 && !(err instanceof HttpError) ? 'Errore interno, riprova' : err.message;
-    if (req.originalUrl.startsWith('/api')) return res.status(status).json({ error: message, code: err.code, ...(err instanceof HttpError && err.extra ? err.extra : {}) });
+    if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/entra/api')) return res.status(status).json({ error: message, code: err.code, ...(err instanceof HttpError && err.extra ? err.extra : {}) });
     res.status(status).send(message);
   });
 

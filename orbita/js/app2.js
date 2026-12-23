@@ -630,6 +630,7 @@ export async function ioView(view) {
       line('#/posta-mia', 'La mia posta nel CRM', 'lock'),
       line('#/strategy/obiettivi', 'Il mio contributo', 'target'),
       line('#/notifiche/impostazioni', 'Le mie notifiche', 'bell'),
+      store.me.is_admin || store.me.hr ? line('#/persone?vista=accessi', 'Richieste di accesso degli operai', 'key-round') : null, // ALM2-221
       store.me.is_admin ? line('#/impostazioni', 'Impostazioni di Alma Space', 'settings') : null,
       line('#/impostazioni/manuali', 'Manuali d\'uso', 'book-open'),
       privacyBtn(),

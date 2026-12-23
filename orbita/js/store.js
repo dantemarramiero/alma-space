@@ -14,6 +14,7 @@ export async function loadUsers() {
 }
 
 export async function loadProjects() {
+  if (store.me?.via_pin) return (store.projects = []); // ALM2-221: la versione operai non ha progetti
   store.projects = await get('/api/projects?all=1');
   return store.projects;
 }

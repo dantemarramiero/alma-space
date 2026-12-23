@@ -25,7 +25,9 @@ function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAc
       onb_team: Boolean((await db.query("SELECT 1 FROM hr_onboardings WHERE (resp_email = $1 OR buddy_email = $1) AND stato = 'aperto' LIMIT 1", [req.user.email.toLowerCase()]).catch(() => ({ rows: [] }))).rows.length),
       hr_on: require('../lib/moduli').visible('hr', isAdmin(req)), // HR acceso da Impostazioni › Moduli (prima HR_ATTIVO)
       moduli: require('../lib/moduli').states(), // ALM2-171: { chiave: 'on' | 'adm' | 'off' }
-      operai: await require('../lib/operai').isOperaio(db, gov, req.user.email).catch(() => false), // ALM2-160: Agorà operai sul telefono
+      // ALM2-160: Agorà operai sul telefono; ALM2-221: chi entra col PIN vede sempre la versione operai
+      operai: Boolean(req.user.via_pin) || await require('../lib/operai').isOperaio(db, gov, req.user.email).catch(() => false),
+      via_pin: Boolean(req.user.via_pin),
       consenso: await require('./foto-anno').haConsenso(db, req.user.id), // ALM2-202: termini e privacy accettati al primo accesso
       posta_voce: postaVoce ? postaVoce.canUse(req) : false });
   });

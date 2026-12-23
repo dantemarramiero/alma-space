@@ -1,7 +1,9 @@
 // ALM2-160 Bacheca operai sul telefono (canvas HcDs5yDWRUeQrefcZZ3tUQ, approvato da Dante il 12/12/2026).
 // - chi vede la versione operai: regola dall'organigramma + correzione a mano degli amministratori (lib/operai.js)
 // - «Porta un amico»: nome, cognome, email, telefono, mestiere, cosa sa fare, CV; arriva all'HR per email
-//   (decisione di Dante del 12/12) dalla casella di chi segnala, e ne resta una copia in agora_referrals.
+//   (decisione di Dante del 12/12) e ne resta una copia in agora_referrals. ALM2-221 (Dante 21/12): la mail parte dalla casella
+//   aziendale dell'app (PORTA_AMICO_MITTENTE, se no HQSE_MITTENTE), non da quella di chi segnala: così funziona anche per
+//   gli operai entrati col PIN, che non hanno Microsoft. Nome e cognome di chi segnala sono nel testo e nell'oggetto.
 const { HttpError, v } = require('../lib/http');
 const settings = require('../lib/settings');
 const operai = require('../lib/operai');
@@ -15,6 +17,15 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 function registerAgoraOperai(app, { db, auth, gov, isAdmin, adminEmails = [] }) {
   const mustAdmin = req => { if (!isAdmin(req)) throw new HttpError(403, 'Lo possono fare solo gli amministratori'); };
+
+  // ALM2-221: la casella aziendale da cui parte la mail (un utente di Alma Space entrato almeno una volta con Microsoft)
+  const mittente = () => String(process.env.PORTA_AMICO_MITTENTE || process.env.HQSE_MITTENTE || 'dante.marramiero@almacis.it').trim().toLowerCase();
+  async function mittenteToken() {
+    const from = mittente();
+    const { rows: [u] } = await db.query('SELECT id FROM users WHERE lower(email) = $1', [from]);
+    if (!u) throw new Error(`la casella ${from} non è un utente di Alma Space`);
+    return auth.graphToken(u.id);
+  }
 
   // a chi va «Porta un amico»: l'indirizzo scelto dagli amministratori, se no le persone con il ruolo HR, se no gli amministratori
   async function hrRecipients() {
@@ -98,13 +109,14 @@ function registerAgoraOperai(app, { db, auth, gov, isAdmin, adminEmails = [] }) 
     let emailed = false;
     if (to.length) {
       try {
-        const token = await auth.graphToken(me.id);
+        const token = await mittenteToken();
         await graph(token, 'POST', '/me/sendMail', {
           body: {
             message: {
-              subject: `[Alma Space] Porta un amico: ${nome} ${cognome}${mestiere ? ` (${mestiere})` : ''}`.slice(0, 250),
+              subject: `[Alma Space] Porta un amico: ${nome} ${cognome}${mestiere ? ` (${mestiere})` : ''}, segnalato da ${me.name || me.email}`.slice(0, 250),
               body: { contentType: 'HTML', content: html },
               toRecipients: to.map(address => ({ emailAddress: { address } })),
+              replyTo: [{ emailAddress: { address: me.email, name: me.name || me.email } }], // «Rispondi» va a chi ha segnalato
               attachments: cv ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: cv.name, contentType: cv.mime, contentBytes: cv.data.toString('base64') }] : [],
             },
             saveToSentItems: true,

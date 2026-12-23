@@ -15,11 +15,13 @@ const inDays = d => (d === 0 ? 'oggi' : d === 1 ? 'domani' : `fra ${d} giorni`);
 const itDate = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 
 export async function personeView(container, params) {
-  const vista = ['organigramma', 'reparti'].includes(params.get('vista')) ? params.get('vista') : 'colleghi';
+  const gestisce = Boolean(store.me?.is_admin || store.me?.hr); // ALM2-221: «Richieste di accesso» degli operai, amministratori e HR
+  const vista = ['organigramma', 'reparti', ...(gestisce ? ['accessi'] : [])].includes(params.get('vista')) ? params.get('vista') : 'colleghi';
   const body = h('div.ps-body');
-  const seg = h('div.seg', { role: 'tablist', 'aria-label': 'Vista' }, [['colleghi', 'Colleghi'], ['organigramma', 'Organigramma'], ['reparti', 'Per reparto']].map(([k, l]) =>
+  const seg = h('div.seg', { role: 'tablist', 'aria-label': 'Vista' }, [['colleghi', 'Colleghi'], ['organigramma', 'Organigramma'], ['reparti', 'Per reparto'], ...(gestisce ? [['accessi', 'Richieste di accesso']] : [])].map(([k, l]) =>
     h('a', { href: k === 'colleghi' ? '#/persone' : `#/persone?vista=${k}`, role: 'tab', 'aria-selected': String(k === vista), class: k === vista ? 'on' : '' }, l)));
   fill(container, h('div.page-head', h('div', h('h1', 'Persone'), h('div.sub', 'Chi c\'è in Almacis, chi fa cosa, e le ricorrenze della settimana.')), seg), body);
+  if (vista === 'accessi') return import('./accessi.js').then(m => m.accessiView(body));
   if (vista === 'organigramma') {
     const tree = h('div');
     const pdf = h('div.ps-pdf');

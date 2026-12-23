@@ -6,7 +6,7 @@ const CRM_VOCE = { scheda: 'aziende', progetto: 'settimana', business: 'obiettiv
 // Avvio e navigazione (#/percorso?parametri).
 import { mioBigliettoView } from './biglietti.js';
 import { h, clear, avatar, loading } from './ui.js';
-import { get, post } from './api.js';
+import { get, post, setPinMode } from './api.js';
 import { store, loadUsers, loadProjects, moduleVisible } from './store.js';
 import { wireOrgSelects } from './persone-cerca.js';
 import { ticketsView, openTicket } from './tickets.js';
@@ -577,6 +577,7 @@ async function start() {
   setupRail();
   setupModules();
   store.me = await get('/api/me');
+  setPinMode(store.me.via_pin); // ALM2-221
   if (!store.me.consenso) await consensoGate(); // ALM2-202: termini e informativa privacy al primo accesso, per tutti
   await Promise.all([loadUsers(), loadProjects()]);
   wireOrgSelects(); // ALM2-212: le tendine delle persone accettano anche chi non è mai entrato

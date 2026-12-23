@@ -5,6 +5,10 @@ export class ApiError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 
+// ALM2-221: chi è entrato col PIN non ha Microsoft: niente rimando al login di Microsoft per «reauth»
+let pinMode = false;
+export const setPinMode = on => { pinMode = Boolean(on); };
+
 function relogin() {
   location.href = `/auth/login?returnTo=${encodeURIComponent('/app' + location.hash)}`;
 }
@@ -19,13 +23,13 @@ export async function api(method, path, body, { quiet = false, raw = false, head
   const res = await fetch(path, opts);
   const data = (res.headers.get('content-type') || '').includes('json') ? await res.json() : null;
   if (!res.ok) {
-    if (res.status === 401 && (data?.code === 'login' || data?.code === 'reauth')) {
+    if (res.status === 401 && (data?.code === 'login' || (data?.code === 'reauth' && !pinMode))) {
       relogin();
       throw new ApiError(401, 'Accesso richiesto', data.code);
     }
     const err = new ApiError(res.status, data?.error || `Errore ${res.status}`, data?.code);
     err.data = data; // es. la scheda che ha già la P.IVA (per proporre di unire)
-    if (!quiet) toast(err.message, 'err');
+    if (!quiet && data?.code !== 'operai') toast(err.message, 'err'); // ALM2-221: pagine fuori dalla versione operai, senza avvisi
     throw err;
   }
   return data;
