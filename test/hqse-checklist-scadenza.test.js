@@ -88,3 +88,14 @@ test('modello: carica, scarica, appare nella checklist, si toglie', async () => 
   await D('DELETE', `${B}/doc-types/${doc.type_id}/modello`);
   assert.equal((await D('GET', `${B}/doc-types/${doc.type_id}/modello`)).status, 404);
 });
+
+test('storico del documento: le versioni caricate, dalla più recente', async () => {
+  const s = await sup();
+  const d = s.checklists.find(c => c.id === cl1.id).docs.find(x => x.type_id === doc.type_id);
+  assert.equal((await D('GET', `${B}/fornitori/${sid}/documenti-storico/${d.type_id}`)).body.rows.length, 0);
+  const up = await D('POST', `${B}/fornitori/${sid}/documenti`, { doc_type_id: d.type_id, issued_on: plus(-1), file: { nome: 'a.pdf', mime: 'application/pdf', base64: PDF } });
+  assert.equal(up.status, 201);
+  const h = (await D('GET', `${B}/fornitori/${sid}/documenti-storico/${d.type_id}`)).body.rows;
+  assert.equal(h.length, 1); assert.equal(h[0].has_file, true);
+  assert.equal((await D('GET', `${B}/fornitori/99999/documenti-storico/${d.type_id}`)).status, 404);
+});
