@@ -50,6 +50,14 @@
 .op-ico.gy { background: var(--a2-line, #F1EFEB); color: var(--a2-ink, #3F3F3F); }
 .op-ico.ye, .op-tag.ye { background: var(--a2-amber-t); color: var(--a2-amber); }
 
+/* ALM2-227 «Sfide»: una sfida per riquadro, la riga la apre e il tasto agisce (tavola 34) */
+.sf-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.sf-top { display: flex; align-items: center; gap: 14px; min-height: 52px; color: var(--a2-text); }
+.sf-top .op-ico { width: 52px; height: 52px; }
+.sf-top .op-tile-t strong { font-size: 18px; }
+.sf-top > svg { color: var(--a2-orange-d); flex: none; }
+.sf-card .op-btn { font-weight: 700; }
+
 /* numeri dell'anno */
 .op-anno { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
 .op-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

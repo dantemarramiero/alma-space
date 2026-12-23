@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { mediaUrl, uploadImage } from './media.js';
 import { sheet } from './app2.js';
 import { campoCantiere, cantiereIniziale, nomeCantiere } from './cantiere-scelta.js';
+import { versoSfide } from './operai.js'; // ALM2-227
 
 const ic = (name, size = 22) => icon(name, { size });
 const HOME = '#/occhi-aperti';
@@ -88,15 +89,6 @@ export function campoFoto(lista, { vuoto = 'Aggiungi', max = 6, onChange } = {})
   return { el, get ids() { return lista.filter(p => p.id).map(p => p.id); }, get attesa() { return lista.some(p => p.uploading); } };
 }
 
-// ── tavola 1: riga nella home operai, sotto la Foto dell'anno ──
-export function bannerOcchi() {
-  if (!moduleVisible('occhi')) return null;
-  return h('a.op-card.fa-banner', { href: HOME },
-    h('span.fa-banner-ico', ic('eye', 24)),
-    h('span.op-tile-t', h('strong', 'Occhi aperti'), h('small', 'Segnala un pericolo, fai una proposta')),
-    ic('chevron-right', 20));
-}
-
 // ── tavola 8: tasto «i», regole e premio ──
 export function regole(premio = 500) {
   let close = () => {};
@@ -130,7 +122,7 @@ async function paginaPrincipale(view) {
   const d = await get('/api/occhi-aperti');
   const vuoto = !d.mie.length;
   fill(view, page(
-    back('#/benvenuto', 'Alma Space'),
+    back(...versoSfide()),
     h('section.oa-hero',
       h('div.oa-hero-t', h('span.oa-hero-ico', ic('eye', 30)),
         h('div', h('span.op-eyebrow', 'SICUREZZA E AMBIENTE'), h('h1.a3-hello', 'Occhi ', h('strong', 'aperti'))),
@@ -305,13 +297,13 @@ async function altriCantieri(view) {
 
 export async function occhiApertiPage(view, parts) {
   fill(view, loading());
-  if (!moduleVisible('occhi')) { fill(view, page(back('#/benvenuto', 'Alma Space'), h('p.op-card.oa-nota', 'Occhi aperti non è ancora partito.'))); return; }
+  if (!moduleVisible('occhi')) { fill(view, page(back(...versoSfide()), h('p.op-card.oa-nota', 'Occhi aperti non è ancora partito.'))); return; }
   try {
     if (parts[1] === 'segnala' || parts[1] === 'proponi') await modulo(view, parts[1] === 'proponi' ? 'proposta' : 'segnalazione');
     else if (parts[1] === 'altri') await altriCantieri(view);
     else if (Number(parts[1])) await caso(view, Number(parts[1]));
     else await paginaPrincipale(view);
   } catch (err) {
-    fill(view, page(back(parts[1] ? HOME : '#/benvenuto', parts[1] ? 'Occhi aperti' : 'Alma Space'), h('p.op-card.oa-nota', err.status === 404 ? 'Questa segnalazione non c\'è, o non è tra le tue.' : 'Non riesco a caricare la pagina. Riprova tra poco.')));
+    fill(view, page((parts[1] ? back() : back(...versoSfide())), h('p.op-card.oa-nota', err.status === 404 ? 'Questa segnalazione non c\'è, o non è tra le tue.' : 'Non riesco a caricare la pagina. Riprova tra poco.')));
   }
 }

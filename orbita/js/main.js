@@ -43,6 +43,7 @@ import { renderImpostazioni } from './impostazioni.js';
 import { lavoroView, inboxView, esploraView, ioView, markPlace, trackRecent, isRoot, drawBar } from './app2.js';
 import { vistaOperai, operaiHome, annoPage, portaAmicoPage } from './operai.js';
 import { occhiApertiPage } from './occhi-aperti.js'; // ALM2-225
+import { sfidePage } from './sfide.js'; // ALM2-227
 import { fotoAnnoPage, raccontaPage, bachecaOperai, consensoGate, vistaStrip } from './foto-anno.js'; // ALM2-202
 import { agoraView, crmHome, contactPage as contactPage3, scanPage, mioBiglietto, compitiView } from './app3.js';
 import { fotoPage, diarioPage, cantieriPage } from './cantieri.js';
@@ -399,6 +400,10 @@ async function route() {
       break;
     case 'foto-anno': // ALM2-202: concorso «Foto dell'anno» (telefono: concorso e vincitori; computer: vista dell'ufficio)
       await fotoAnnoPage(view);
+      break;
+    case 'sfide': // ALM2-227: le tre sfide, nella barra degli operai
+      if (!isMobile() || !vistaOperai()) { location.replace('#/benvenuto'); return; }
+      await sfidePage(view);
       break;
     case 'occhi-aperti': // ALM2-225: segnalazioni e proposte su sicurezza e ambiente
       await occhiApertiPage(view, parts);

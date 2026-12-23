@@ -19,7 +19,7 @@
   .a3-me .avatar { width: 44px; height: 44px; font-size: 15px; }
   .a3-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
   .a3-bar > strong { font-size: 16px; color: var(--a2-ink); }
-  .a3-back { display: flex; align-items: center; gap: 2px; min-height: 44px; color: var(--a2-text); font-size: 16px; }
+  .a3-back { display: flex; align-items: center; gap: 2px; min-height: 44px; color: var(--a2-text); font-size: 16px; text-decoration: none; }
   .a3-textbtn { border: 0; background: none; font: inherit; font-size: 16px; color: var(--a2-text); min-height: 44px; padding: 0 6px; cursor: pointer; }
   .a3-textbtn.strong { color: var(--a2-orange-d); font-weight: 700; }
   .a3-kicker { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--a2-muted); }

@@ -10,6 +10,7 @@ import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { sheet } from './app2.js';
 import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
 import { campoCantiere, cantiereIniziale, scegliCantiere } from './cantiere-scelta.js'; // ALM2-219
+import { vistaOperai, versoSfide } from './operai.js'; // ALM2-227
 
 const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
@@ -54,25 +55,22 @@ export function openInfo(d) {
 }
 const infoBtn = d => h('button.fa-i', { type: 'button', 'aria-label': 'Come funziona: regole e premi', on: { click: () => openInfo(d) } }, ic('info', 22));
 
-// ── riquadro nella home degli operai (tavola 1) ───────────────────────────────────────────────────
-export function bannerFotoAnno(d) {
-  if (!d) return null;
+// ── a che punto è il concorso: titolo e frase per la pagina Sfide (ALM2-227) ──────────────────────
+export function testoFotoAnno(d) {
+  if (!d) return { titolo: "La foto dell'anno", sub: 'Fotografa i tuoi cantieri' };
   const mia = (d.mie || [])[0];
   const sub = d.fase === 'presto' ? `Si parte il 1° gennaio ${d.anno}: fotografa i tuoi cantieri`
     : d.fase === 'chiuso' ? 'I cuori sono chiusi: guarda chi ha vinto'
       : mia ? `Sei ${mia.posizione}° con ${cuoriTxt(mia.cuori)} · si chiude il 15/12`
         : d.foto?.length ? `In testa con ${cuoriTxt(d.foto[0].cuori)} · si chiude il 15/12` : 'Pubblica una foto del cantiere · si chiude il 15/12';
-  return h('a.op-card.fa-banner', { href: '#/foto-anno' },
-    h('span.fa-banner-ico', ic('trophy', 24)),
-    h('span.op-tile-t', h('strong', d.fase === 'chiuso' ? "Ecco la foto dell'anno" : "La foto dell'anno"), h('small', sub)),
-    ic('chevron-right', 20));
+  return { titolo: d.fase === 'chiuso' ? "Ecco la foto dell'anno" : "La foto dell'anno", sub };
 }
 
 // ── pagina del concorso: telefono (tavole 10–11) o ufficio (tavola 12) ────────────────────────────
 export async function fotoAnnoPage(view) {
   fill(view, loading());
   const d = await fotoAnno(true);
-  if (!d) { fill(view, h('div.a3-page.op-page', back(), h('p.op-note', 'Non riesco a caricare il concorso. Riprova tra poco.'))); return; }
+  if (!d) { fill(view, h('div.a3-page.op-page', back(...versoSfide()), h('p.op-note', 'Non riesco a caricare il concorso. Riprova tra poco.'))); return; }
   if (!isMobile()) return ufficioPage(view, d);
   if (d.fase === 'chiuso') return vincitoriPage(view, d);
   const classRow = p => h('a.fa-row', { href: `#/p/${p.id}` },
@@ -94,7 +92,7 @@ export async function fotoAnnoPage(view) {
   const escluse = (d.mie_escluse || []).map(p => h('p.op-note', `«${p.titolo}» non è in gara: ${p.motivo}`));
   const date = (k, v, on) => h('span.fa-date', { class: on ? 'on' : '' }, h('strong', k), h('small', v));
   fill(view, h('div.a3-page.op-page.fa-page',
-    back(),
+    back(...versoSfide()),
     h('div.op-row', head(`CONCORSO ${d.anno}`, 'La foto ', h('strong', "dell'anno")), infoBtn(d)),
     h('div.fa-hero',
       h('strong', 'Vince la foto con più cuori'),
@@ -127,7 +125,7 @@ function vincitoriPage(view, d) {
   const win = d.foto.filter(p => p.in_testa);
   const medaglie = (d.medaglie || []).filter(m => m.medaglia);
   fill(view, h('div.a3-page.op-page.fa-page',
-    back(),
+    back(...versoSfide()),
     h('div.op-row', head('DAL 16 DICEMBRE', 'Ecco la foto ', h('strong', "dell'anno")), infoBtn(d)),
     h('p.fa-lock', ic('lock', 16), 'I cuori sono chiusi dal 15/12: la classifica non cambia più.'),
     win.length ? win.map(p => h('div.op-card.fa-win',
@@ -273,7 +271,6 @@ export async function raccontaPage(view, params) {
     if (near.here && !st.scelto && cantieri.some(c => c.id === near.here)) { st.cantiere = near.here; campo.set(near.here); drawGara(); }
   })();
   // ALM2-207: gli impiegati hanno anche lo scatto veloce per il solo diario del cantiere (gli operai no: per loro non cambia nulla)
-  const { vistaOperai } = await import('./operai.js');
   const diario = vistaOperai(params) ? null : h('a.fa-diario', { href: '#/cantieri/foto' }, ic('book-open', 16), 'Solo nel diario del cantiere, veloce ›');
   fill(view, h('div.a3-page.op-page.op-form.fa-page',
     back(),

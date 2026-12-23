@@ -5,6 +5,7 @@ import { get, post, patch, put, del } from './api.js';
 import { store, userById } from './store.js';
 import { icon } from './icons.js';
 import { peopleOptions } from './persone-cerca.js'; // ALM2-212: persone dell'organigramma
+import { versoSfide } from './operai.js'; // ALM2-227
 
 export const CATEGORIES = {
   innovazione: 'Innovazione', miglioramento: 'Miglioramento', processi: 'Processi',
@@ -246,7 +247,8 @@ export async function ideasView(view, parts, params) {
   const tabs = h('div.seg');
   const filters = h('div.row');
   const banner = h('div');
-  fill(view, h('div.page-head',
+  const [su, suNome] = versoSfide();
+  fill(view, su === '#/sfide' ? h('a.a3-back', { href: su }, icon('chevron-left', { size: 22 }), suNome) : null, h('div.page-head',
     h('div', h('h1', 'Laboratorio delle idee'), h('div.sub', 'Proponi innovazioni e miglioramenti, sostieni quelle dei colleghi. A fine anno il comitato le vota e premia le migliori.')),
     h('button.btn.btn-primary', { type: 'button', on: { click: () => openIdeaForm({ onSaved: id => { reload(); openIdea(id, { onChange: reload }); } }) } }, icon('lightbulb', { size: 16 }), 'Proponi un\'idea')),
   banner, h('div.spread.idea-toolbar', tabs, filters), body);
