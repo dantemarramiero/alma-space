@@ -367,6 +367,14 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     res.json({ workers, docs: docs.map(d => ({ ...d, validity: H.validityLabel(d.validity_rule, d.validity_months) })) });
   });
 
+  // storico di un documento dell'azienda: tutte le versioni caricate, dalla più recente (guida Vittoria, icona «storico»)
+  app.get(`${BASE}/fornitori/:id/documenti-storico/:typeId`, async (req, res) => {
+    const s = await supplierOr404(Number(req.params.id));
+    const { rows } = await db.query(`SELECT d.id, d.status, d.file_name, d.file_id IS NOT NULL AS has_file, d.issued_on, d.valid_to, d.extended_to, d.reason, d.uploaded_by, d.created_at, d.decided_at
+        FROM hqse_documents d WHERE d.supplier_id = $1 AND d.worker_id IS NULL AND d.vehicle_id IS NULL AND d.doc_type_id = $2 ORDER BY d.created_at DESC, d.id DESC`, [s.id, Number(req.params.typeId)]);
+    res.json({ rows });
+  });
+
   app.post(`${BASE}/fornitori/:id/documenti`, async (req, res) => {
     const s = await supplierOr404(Number(req.params.id));
     const b = req.body || {};
