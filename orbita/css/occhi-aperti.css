@@ -169,6 +169,10 @@
 .oa-riga strong { color: var(--cv-ink); }
 .oa-riga small { color: var(--cv-muted); }
 .oa-riga .oa-big { margin-top: 8px; height: 180px; }
+/* riga nel «+» del telefono, per l'ufficio (tavola 14) */
+.a3-cfoto.occhi { background: var(--a2-card, #fff); border: 1.5px solid #FF8A26; color: var(--a2-ink, #2C2C2C) !important; }
+.a3-cfoto.occhi .a3-cfoto-ico { background: var(--a2-orange-t, #FFF1E5); color: var(--a2-orange-d, #B54E0A); }
+.a3-cfoto.occhi .a3-cfoto-t small { color: var(--a2-muted, #6B6B6B); }
 /* telefoni molto stretti */
 @media (max-width: 350px) {
   .oa-chips .oa-chip { padding: 0 9px; gap: 5px; font-size: 13px; }

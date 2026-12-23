@@ -204,6 +204,7 @@ function drawModule(section) {
   // menu laterale del modulo
   for (const nav of document.querySelectorAll('.sidebar [data-ws]')) nav.hidden = nav.dataset.ws !== current;
   for (const el of document.querySelectorAll('[data-occhi]')) el.hidden = !vedeOcchi(); // ALM2-225
+  document.getElementById('nav-occhi').hidden = !moduleVisible('occhi'); // tavola 11: per tutti, quando il modulo è acceso
   for (const el of document.querySelectorAll('[data-qualifica]')) el.hidden = !store.me?.hqse;
   document.dispatchEvent(new CustomEvent('module-changed', { detail: { key: current, label: mod.label, modules: mods } })); // barre del telefono
   const sw = document.getElementById('ws-switch');

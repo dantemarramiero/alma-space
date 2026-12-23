@@ -5,7 +5,7 @@
 // Usa solo API che esistono già (contatti, aziende, note e passi del CRM, ticket, biglietto, Alma per leggere i biglietti).
 import { h, fill, avatar, loading, toast, toISODate, addDays, debounce, timeAgo } from './ui.js';
 import { get, post, patch } from './api.js';
-import { store, userById, firstName, activeProjects } from './store.js';
+import { store, userById, firstName, activeProjects, moduleVisible } from './store.js';
 import { icon } from './icons.js';
 import { homeView } from './feed.js';
 import { placeOf } from './settimana.js';
@@ -260,6 +260,7 @@ export function openPlus() {
   const close = sheet(h('div.a3-plus',
     h('div.a3-sheet-head', h('h2', 'Cosa vuoi fare?'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
     h('a.a3-cfoto', { href: '#/racconta', on: { click: () => close() } }, h('span.a3-cfoto-ico', ic('camera', 22)), h('span.a3-cfoto-t', h('strong', 'Foto dal cantiere'), h('small', 'In bacheca, con gli autori e in gara')), h('span', { 'aria-hidden': 'true' }, '›')), // ALM2-207
+    moduleVisible('occhi') ? h('a.a3-cfoto.occhi', { href: '#/occhi-aperti', on: { click: () => close() } }, h('span.a3-cfoto-ico', ic('eye', 22)), h('span.a3-cfoto-t', h('strong', 'Occhi aperti'), h('small', 'Segnala un pericolo, fai una proposta')), h('span', { 'aria-hidden': 'true' }, '›')) : null, // ALM2-225 (tavola 14)
     contactOk ? h('button.a3-cfoto.rs-opp', { type: 'button', on: { click: async () => { close(); (await import('./radar-segnala.js')).newSignalDialog(null, null, { open: true }); } } }, h('span.a3-cfoto-ico', ic('radar', 22)), h('span.a3-cfoto-t', h('strong', 'Opportunità per il Radar'), h('small', 'Con foto e allegati, anche da far decidere a un collega')), h('span', { 'aria-hidden': 'true' }, '›')) : null,
     h('div.a3-grid2',
       contactOk ? big('Contatto o lead', 'Nome, azienda, telefono', 'user-plus', 'dark', () => contactSheet()) : null,
