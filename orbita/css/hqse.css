@@ -197,17 +197,119 @@ a.hq-ev { text-decoration: none; }
 /* Anagrafica fornitori (canvas del 21/12/2026) */
 .hq-ana { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; padding: 16px; }
 .hq-ana .wide { grid-column: 1 / -1; }
-.hq-cols { position: relative; }
-.hq-cols summary { list-style: none; cursor: pointer; }
-.hq-cols-b { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; display: grid; gap: 6px; padding: 12px 14px; min-width: 190px; background: var(--ap-bg); border: 1px solid var(--cv-line); border-radius: 18px; box-shadow: var(--ap-shadow); }
-.hq-cols-b label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 @media (max-width: 700px) { .hq-ana { grid-template-columns: 1fr 1fr; } }
-.hq-ana-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 16px 16px 0; font-size: 16px; }
-.hq-ana-f { padding: 0 16px 16px; display: flex; justify-content: flex-end; }
-.hq-list + div { margin-top: 16px; }
 
 /* Riquadro Anagrafica nella scheda del fornitore (canvas del 21/12/2026) */
 .hq-anag { margin-bottom: 16px; }
 .hq-anag-h { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 0; font-size: 16px; }
 .hq-new { border-left: 3px solid var(--cv-orange); padding-left: 8px; }
 .hq-miss { display: inline-block; padding: 0 10px; border-radius: 999px; font-size: 12px; color: var(--ap-warning); background: color-mix(in srgb, var(--ap-warning) 14%, var(--ap-white)); }
+
+/* Checklist del fornitore come tabella (come in Vittoria): righe rosa = obbligatorio e non ancora in regola */
+.hq-ct { width: 100%; border-collapse: collapse; min-width: 980px; }
+.hq-ct th { font-size: 12px; font-weight: 500; color: var(--cv-muted); text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--cv-line); vertical-align: bottom; }
+.hq-ct td { font-size: 14px; color: var(--cv-text); padding: 9px 10px; border-bottom: 1px solid var(--cv-line); vertical-align: top; }
+.hq-ct-n { display: grid; gap: 2px; min-width: 240px; }
+.hq-ct tr.bad td { background: var(--cv-rd-t); }
+.hq-ct .hq-lock { gap: 4px; align-items: center; color: inherit; }
+.hq-note { display: block; overflow-wrap: anywhere; }
+.hq-note-b { font-size: 13px; }
+
+/* Checklist del fornitore, come la finestra di Vittoria: tutte aperte, intestazione grigia per checklist, righe verdi = approvato */
+.hq-clt { width: 100%; border-collapse: collapse; min-width: 980px; }
+.hq-clt > thead > tr > th { font-size: 12px; font-weight: 500; color: var(--cv-muted); text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--cv-line); }
+.hq-clh > td { background: var(--cv-soft); padding: 10px; font-size: 14px; color: var(--cv-ink); border-bottom: 1px solid var(--cv-line); }
+.hq-clb { display: inline-flex; gap: 8px; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.hq-clb > span { display: grid; gap: 2px; }
+.hq-clb b { font-weight: 500; }
+.hq-cld > td { padding: 0 0 14px; }
+.hq-ct tr.ok td { background: var(--cv-gr-t); }
+
+/* «Documenti in Vittoria» come tabella (come in Vittoria) */
+.hq-ct.hq-vdt { min-width: 560px; }
+.hq-ct tr.vd-ok td { background: var(--cv-gr-t); }
+.hq-ct tr.vd-bad td { background: var(--cv-rd-t); }
+.hq-ct tr.vd-wait td { background: var(--cv-bl-t); }
+
+/* «Da caricare» nella checklist: si preme per caricare il documento (canvas del 23/12/2026) */
+.hq-go { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font: inherit; border: 1.5px solid var(--ap-accent); background: var(--ap-orange-tint); color: var(--ap-accent-hover); font-weight: 500; }
+.hq-go:hover { background: var(--ap-accent); color: var(--ap-white); }
+.hq-go:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+
+/* «Aggiungi un cantiere» (canvas del 23/12/2026) */
+.modal.cv-dlg.hq-cant { width: min(1000px, calc(100vw - 32px)); max-width: none; }
+.hq-sec { border: 1px solid var(--cv-line); border-radius: 18px; margin-bottom: 14px; overflow: hidden; }
+.hq-sec-h { padding: 9px 16px; font-weight: 500; color: var(--cv-ink); background: var(--ap-surface); }
+.hq-sec-b { padding: 14px 16px; display: grid; gap: 12px; }
+.hq-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.hq-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; align-items: end; }
+.hq-grid4 .w2 { grid-column: span 2; } .hq-grid4 .w4 { grid-column: 1 / -1; }
+.hq-req { color: var(--ap-accent); font-style: normal; }
+@media (max-width: 760px) { .hq-grid3, .hq-grid4 { grid-template-columns: 1fr 1fr; } }
+.hq-sec-b .hq-acts { display: flex; gap: 8px; align-items: center; }
+.hq-sec-b .hq-acts .input { flex: 1; }
+
+/* Scadenza associazione delle checklist e modelli (canvas del 23/12/2026) */
+.hq-menu { position: relative; display: inline-block; }
+.hq-dots { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--cv-line); background: var(--ap-bg); color: var(--cv-ink); cursor: pointer; }
+.hq-dots:hover { background: var(--ap-orange-tint); }
+.hq-dots:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.hq-menu-p { position: absolute; z-index: 6; right: 0; top: calc(100% + 4px); min-width: 210px; display: grid; gap: 2px; padding: 6px; background: var(--ap-bg); border: 1px solid var(--cv-line); border-radius: 14px; box-shadow: var(--ap-shadow); }
+.hq-menu-p[hidden] { display: none; }
+.hq-menu-p button { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border: 0; background: none; border-radius: 8px; font: inherit; color: var(--cv-ink); cursor: pointer; text-align: left; }
+.hq-menu-p button:hover { background: var(--ap-orange-tint); color: var(--ap-accent-hover); }
+.hq-clh.off { opacity: .85; }
+.hq-off { display: flex; justify-content: space-between; align-items: center; padding: 14px 4px 4px; color: var(--cv-muted); }
+.hq-dl { display: inline-flex; gap: 5px; align-items: center; text-decoration: none; cursor: pointer; border: 1.5px solid var(--ap-success); color: var(--ap-success); background: color-mix(in srgb, var(--ap-success) 12%, var(--ap-white)); font-weight: 500; }
+.hq-dl:hover { background: var(--ap-success); color: var(--ap-white); }
+.hq-tpl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; }
+
+/* Checklist del fornitore come in Vittoria (canvas del 23/12/2026) */
+.hq-clbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--ap-surface); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+.hq-clbar .input { width: auto; min-width: 150px; }
+.hq-clbar .hq-pickcl { min-width: 280px; flex: 1 1 280px; }
+.hq-ic-w { padding: 8px 12px; }
+.hq-srch { border: 1px solid var(--cv-line); border-radius: 14px; margin-bottom: 12px; overflow: hidden; }
+.hq-srch[hidden] { display: none; }
+.hq-srch-h { background: var(--ap-graphite, #2C2C2C); color: var(--ap-white, #fff); padding: 8px 14px; font-weight: 500; }
+.hq-srch-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 14px; padding: 12px 14px 14px; align-items: end; }
+.hq-f { display: grid; gap: 4px; font-size: 12px; color: var(--cv-muted); }
+.hq-f input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ap-orange, #FF8A26); }
+.hq-srch-b { display: flex; gap: 8px; }
+.hq-cl-t { display: flex; justify-content: space-between; align-items: center; background: var(--ap-graphite, #2C2C2C); color: var(--ap-white, #fff); border-radius: 12px; padding: 8px 14px; margin-bottom: 6px; }
+.hq-cl-r { display: flex; gap: 12px; align-items: center; }
+.hq-pr { background: transparent; border-color: rgba(255,255,255,.4); color: inherit; }
+.hq-cc { text-align: center; }
+.hq-cc .hq-sub { display: inline; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hq-ops { display: inline-flex; gap: 5px; align-items: center; }
+.hq-ic { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--cv-line); background: var(--ap-bg); color: var(--cv-ink); cursor: pointer; }
+.hq-ic:hover { background: var(--ap-orange-tint); }
+.hq-ic:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.hq-ic.pdf { border-color: var(--ap-success); color: var(--ap-success); }
+.hq-ic.pdf span { display: inline-flex; align-items: center; gap: 2px; }
+.hq-ic.warn { border-color: var(--ap-danger, #C62828); color: var(--ap-danger, #C62828); cursor: help; }
+.hq-off-h { margin: 8px 4px 0; }
+.hq-datef { display: flex; gap: 8px; align-items: center; }
+.hq-datef .input { max-width: 190px; }
+.hq-datepick { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.hq-i { color: var(--cv-muted); cursor: help; }
+@media (max-width: 900px) { .hq-srch-g { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media print { body.hq-printing .hq-clbar, body.hq-printing .hq-srch, body.hq-printing .hq-ops { display: none !important; } }
+.hq-doc-n .hq-lock { margin-right: 6px; }
+
+/* Dashboard documenti (manuale Vittoria, canvas del 23/12/2026) */
+.hq-dn-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.hq-dn-g.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hq-dn { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.hq-donut { width: 140px; height: 140px; flex: none; }
+.hq-dn-l { display: grid; gap: 6px; font-size: 13px; }
+.hq-dn-l i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; }
+.hq-dn-n { margin-top: 10px; }
+.hq-dash-b { padding: 0 14px 14px; flex-wrap: wrap; }
+.hq-dash-b .btn:last-child { margin-left: auto; }
+.hq-bars { display: grid; gap: 10px; }
+.hq-bar-r { display: grid; grid-template-columns: 150px 1fr 50px; gap: 10px; align-items: center; font-size: 13px; }
+.hq-bar-t { height: 10px; border-radius: 99px; background: var(--ap-surface); overflow: hidden; }
+.hq-bar-f { display: block; height: 100%; background: var(--ap-orange, #FF8A26); border-radius: 99px; }
+@media (max-width: 1000px) { .hq-dn-g, .hq-dn-g.two { grid-template-columns: 1fr; } }

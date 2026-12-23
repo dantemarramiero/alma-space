@@ -106,6 +106,7 @@ const { registerHrOnb, remindOnboarding } = require('./routes/hr-onb');
 const { registerHrPerf } = require('./routes/hr-perf');
 const { registerClima } = require('./routes/clima');
 const { registerFotoAnno } = require('./routes/foto-anno');
+const { registerOcchiAperti } = require('./routes/occhi-aperti');
 const { registerFeedback } = require('./routes/feedback');
 const { registerManuali } = require('./routes/manuali');
 
@@ -188,13 +189,14 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
 
   // Limiti di frequenza: accesso per IP, API per utente (le modifiche più strette delle letture).
   const perMinute = 60 * 1000;
-  app.use('/auth', rateLimit({ windowMs: perMinute, max: 30, key: req => req.ip, message: 'Troppi tentativi di accesso, riprova tra un minuto' }));
+  // in ufficio e in sala tutti escono dallo stesso indirizzo e ogni accesso sono 2 chiamate; la password la controlla Microsoft
+  app.use('/auth', rateLimit({ windowMs: perMinute, max: 600, key: req => req.ip, message: 'Troppi tentativi di accesso, riprova tra un minuto' }));
   const apiReads = rateLimit({ windowMs: perMinute, max: 600, key: req => req.user?.id });
   const apiWrites = rateLimit({ windowMs: perMinute, max: config.apiWriteMax || 120, key: req => req.user?.id });
 
   app.get('/healthz', async (_req, res) => {
     await db.query('SELECT 1');
-    res.json({ ok: true });
+    res.json({ ok: true, ...require('./lib/build-info').buildInfo() }); // ALM2-221: quale versione è online
   });
 
   auth.register(app);
@@ -256,15 +258,17 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // HR: CV caricati dal team HR
   app.use(['/api/hr/formazione/attestati', '/api/hr/documenti'], express.json({ limit: '12mb' })); // HR: attestati e documenti in PDF
   app.use('/api/hqse/import', express.json({ limit: '40mb' })); // HQSE (ALM2-105): CSV dell'export di Vittoria e file fino a 25 MB
+  app.use('/api/hqse/doc-types/:id/modello', express.json({ limit: '12mb' })); // HQSE: modello di un documento, fino a 8 MB in base64
   app.use('/api/hqse/fornitori/:id/documenti', express.json({ limit: '12mb' })); // HQSE «Carica»: un documento fino a 8 MB in base64
   app.use('/api/agora/porta-amico', express.json({ limit: '12mb' })); // ALM2-160: CV fino a 8 MB in base64
   app.use('/api/feedback', express.json({ limit: '22mb' })); // feedback su Alma Space: fino a 3 foto dello schermo da 5 MB
   app.use(['/api/crm/posta/:id/componi', '/api/crm/posta/:id/rispondi', '/api/crm/posta/nuova'], express.json({ limit: '36mb' })); // Posta: allegati delle risposte e degli inoltri (25 MB in base64)
+  app.use(['/api/hqse/anagrafica/aggiorna', '/api/hqse/vittoria-documenti/aggiorna'], express.json({ limit: '12mb' })); // HQSE: file «Anagrafica fornitori/clienti» di Vittoria (70 colonne, ~0,5 MB per 850 aziende) e file dei documenti (17.000 righe, ~3 MB)
   app.use('/api', express.json({ limit: '1mb' }));
 
   const live = createLive();
   const isAdmin = gov.isAdmin; // ruolo «Amministratore» delle Impostazioni, più ADMIN_EMAILS come chiave di riserva
-  const deps = { db, auth, audit, gov, config, baseUrl: config.baseUrl, live, isAdmin, adminEmails: config.adminEmails, radarFetch, anacFetch, tedFetch, cupFetch, triennaliFetch, ateraFetch, anthropicFetch, notifier: createNotifier({ db, live }) };
+  const deps = { db, auth, audit, gov, config, build, baseUrl: config.baseUrl, live, isAdmin, adminEmails: config.adminEmails, radarFetch, anacFetch, tedFetch, cupFetch, triennaliFetch, ateraFetch, anthropicFetch, notifier: createNotifier({ db, live }) };
   deps.access = createAccess({ db, isAdmin }); // chi vede quali progetti e ticket
   deps.softwareAccess = createSoftwareAccess({ db, isAdmin }); // censimento software: amministratori e team IT
   deps.digest = createDigest({ db, auth, baseUrl: config.baseUrl, notifier: deps.notifier, live }); // riepilogo del mattino e solleciti
@@ -367,6 +371,7 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   registerHrOrg(app, deps); // HR fase 2: organigramma in sola lettura (dati da BOSS), costo, scenari, cambi da BOSS, Strategy
   registerHrRec(app, deps); // HR fase 3: richieste di personale, annunci, «Lavora con noi», candidati, offerte, pre-boarding
   registerHrOnb(app, deps); // HR fase 4: inserimento, formazione obbligatoria, incontri 30/60/90, fine prova, modelli
+  registerOcchiAperti(app, deps); // ALM2-225: segnalazioni e proposte su sicurezza e ambiente
   registerFotoAnno(app, deps); // ALM2-202: concorso «Foto dell'anno» e consenso a termini e privacy al primo accesso
   registerClima(app, deps); // ALM2-201: «Come stai oggi?» nella Home (tutti) e HR › Clima (solo team HR), anonimo
   registerHrPerf(app, deps); // HR fase 5: valutazione annuale 1–10, check di luglio, calibrazione, revisione retributiva, lettere

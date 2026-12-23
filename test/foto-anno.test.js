@@ -1,4 +1,4 @@
-// ALM2-202 · Foto dell'anno: autori, cuori (non sulle proprie), parità, esclusioni HQSE/HR, quote per Edenred, consenso.
+// ALM2-202 · Foto dell'anno: autori, cuori (non sulle proprie), parità, esclusioni HQSE/HR, quote del premio, consenso.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp, readConfig } = require('../server');
@@ -59,7 +59,7 @@ test('Foto dell\'anno: autori, cuori, parità, esclusione, quote e consenso', as
   assert.equal((await LUCA('POST', `/api/posts/${p2.body.id}/like`)).status, 200);
   await db.query("UPDATE post_likes SET created_at = '2027-04-01T10:00:00Z'");
 
-  // parità 1 a 1: tutte e due in testa; le cifre le vede solo chi carica su Edenred
+  // parità 1 a 1: tutte e due in testa; le cifre le vede solo chi assegna il premio
   let r = await ANNA('GET', '/api/foto-anno');
   assert.equal(r.body.fase, 'aperto');
   assert.equal(r.body.foto.length, 2);
@@ -80,9 +80,9 @@ test('Foto dell\'anno: autori, cuori, parità, esclusione, quote e consenso', as
   assert.equal(r.body.foto[0].a_testa, 250);
   const { rows: avvisi } = await db.query("SELECT body FROM notifications WHERE kind = 'foto_anno' AND user_id = $1", [ids.anna]);
   assert.match(avvisi[0].body, /Lavoro non in sicurezza/);
-  const csv = await DANTE('GET', '/api/foto-anno/edenred.csv');
+  const csv = await DANTE('GET', '/api/foto-anno/quote.csv');
   assert.match(csv.body, /250,00/);
-  assert.equal((await ANNA('GET', '/api/foto-anno/edenred.csv')).status, 403);
+  assert.equal((await ANNA('GET', '/api/foto-anno/quote.csv')).status, 403);
 
   // gli autori si correggono fino al 15/12
   assert.equal((await ANNA('PUT', `/api/foto-anno/${p1.body.id}/autori`, { user_ids: [] })).status, 403);

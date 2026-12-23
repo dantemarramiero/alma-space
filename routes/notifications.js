@@ -1,7 +1,8 @@
 // Notifiche dell'intranet e contatori per il menu. Le chat di Teams hanno il loro (/api/teams/unread);
 const { loadFunctions, orgOidOf } = require('../lib/functions');
+const O = require('../lib/occhi-aperti');
 
-function registerNotifications(app, { db, live, fleet, isAdmin, softwareAccess }) {
+function registerNotifications(app, { db, live, fleet, isAdmin, softwareAccess, gov }) {
   app.get('/api/notifications', async (req, res) => {
     const { rows } = await db.query(
       `SELECT n.id, n.actor_id, n.kind, n.post_id, n.comment_id, n.note_id, n.ticket_id, n.read_at, n.created_at, n.body, n.link,
@@ -50,7 +51,9 @@ function registerNotifications(app, { db, live, fleet, isAdmin, softwareAccess }
       [req.user.id, admin]);
     const itTeam = softwareAccess ? await softwareAccess.canUse(req).catch(() => false) : admin;
     const it = itTeam ? (await db.query("SELECT COUNT(*)::int AS n FROM it_requests WHERE status = 'da_rispondere'")).rows[0].n : 0;
-    res.json({ ...rows[0], rda, mezzi, decide: rda + d.invites + d.scheda + it });
+    // ALM2-225: segnalazioni e proposte ancora da prendere in carico, per HQSE
+    const occhi = O.acceso(req, isAdmin) && O.gestisce(req, { gov, isAdmin }) ? (await db.query("SELECT COUNT(*)::int AS n FROM occhi_segnalazioni WHERE stato = 'inviata'")).rows[0].n : 0;
+    res.json({ ...rows[0], rda, mezzi, occhi, decide: rda + d.invites + d.scheda + it });
   });
 }
 

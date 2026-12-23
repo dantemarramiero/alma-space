@@ -140,7 +140,7 @@ test('richiesta, conferma dell\'HR e il telefono entra da solo, solo nella versi
   // in «Chi sei?» ora risulta entrato; una nuova richiesta per lui non si fa
   const found = await p.call('GET', `/entra/api/cerca?c=${codice}&q=rossi mar`);
   assert.equal(found.body.find(x => x.id === 'boss:1').entrato, 'pin');
-  assert.equal((await phone().call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:1', pin: '1111' })).status, 409);
+  assert.equal((await phone().call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:1', pin: '1402' })).status, 409);
   // da un altro telefono, scegliendosi in «Chi sei?», entra con il PIN
   const altro = phone('Mozilla/5.0 (Linux; Android 14)');
   assert.equal((await altro.call('POST', '/entra/api/pin', { c: codice, id: 'boss:1', pin: '2580' })).status, 200);
@@ -166,8 +166,8 @@ test('5 PIN sbagliati bloccano; «Azzera PIN» scollega i telefoni e si ricominc
 
 test('due richieste per la stessa persona: si sceglie il telefono; «Conferma tutti» le salta', async () => {
   const a = phone(), b = phone('Mozilla/5.0 (Linux; Android 14)'), c = phone();
-  await a.call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:4', pin: '1111' });
-  await b.call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:4', pin: '2222' });
+  await a.call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:4', pin: '1402' });
+  await b.call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:4', pin: '2806' });
   const list = (await DANTE('GET', '/api/accessi')).body.richieste;
   const luca = list.filter(x => x.email === 'luca.bianchi@almacis.it');
   assert.equal(luca.length, 2);
@@ -198,4 +198,46 @@ test('l\'HR conferma come gli amministratori; un QR nuovo spegne il vecchio', as
   assert.notEqual(codice, old);
   assert.equal((await phone().call('GET', `/entra/api/cerca?c=${old}&q=ross`)).status, 403);
   assert.equal((await phone().call('GET', `/entra/api/cerca?c=${codice}&q=ross`)).status, 200);
+});
+
+test('PIN banali rifiutati; tentativi contemporanei non superano i 5', async () => {
+  const p = phone();
+  for (const pin of ['0000', '1234', '4321', '7890']) {
+    const r = await p.call('POST', '/entra/api/richiesta', { c: codice, id: 'boss:2', pin });
+    assert.equal(r.status, 400, pin);
+    assert.equal(r.body.code, 'facile');
+  }
+  // Mario (PIN 2580): 12 PIN sbagliati insieme da telefoni diversi
+  const rs = await Promise.all([...Array(12)].map((_, i) => phone().call('POST', '/entra/api/pin', { c: codice, id: 'boss:1', pin: String(6100 + i) })));
+  assert.equal(rs.filter(r => r.status === 401).length, 4);
+  assert.equal(rs.filter(r => r.status === 423).length, 8);
+  assert.equal((await phone().call('POST', '/entra/api/pin', { c: codice, id: 'boss:1', pin: '2580' })).status, 423);
+});
+
+test('in sala sulla stessa rete: 200 telefoni in attesa e 60 accessi Microsoft non si bloccano', async () => {
+  const st = await Promise.all([...Array(700)].map(() => phone().call('GET', `/entra/api/stato?c=${codice}`)));
+  assert.ok(st.every(r => r.status === 200));
+  const ms = await Promise.all([...Array(60)].map(() => phone().call('GET', '/auth/login?returnTo=/app', undefined, { redirect: 'manual' })));
+  assert.ok(ms.every(r => r.status !== 429));
+});
+
+test('col PIN si aprono Occhi aperti e le preferenze degli avvisi, e HR Point senza Microsoft', async () => {
+  const p = phone();
+  const luca = (await DANTE('GET', '/api/accessi')).body.con_pin.find(x => x.email === 'luca.bianchi@almacis.it');
+  assert.equal((await p.call('POST', '/entra/api/pin', { c: codice, id: 'boss:4', pin: '2806' })).status, 200);
+  assert.notEqual((await p.call('GET', '/api/occhi-aperti')).body?.code, 'operai');
+  assert.equal((await p.call('GET', '/api/notifiche/preferenze')).status, 200);
+  const { rows: [anna] } = await db.query("SELECT id FROM users WHERE email = 'anna@almacis.it'");
+  const { rows: [t] } = await db.query("INSERT INTO hr_point_types (name, hr_user_id, minutes) VALUES ('Busta paga', $1, 30) RETURNING id", [anna.id]);
+  for (let d = 1; d <= 5; d++) await db.query("INSERT INTO hr_point_hours (user_id, weekday, start_hm, end_hm) VALUES ($1, $2, '09:00', '11:00')", [anna.id, d]);
+  let slot, week = new Date();
+  for (let i = 0; i < 6 && !slot; i++, week = new Date(+week + 7 * 864e5)) {
+    const r = await p.call('GET', `/api/hr-point/slots?type=${t.id}&week=${week.toISOString().slice(0, 10)}`);
+    assert.equal(r.status, 200); // il calendario dell'incaricato non risponde (niente Microsoft nei test): restano le sue ore
+    slot = r.body.days.flatMap(x => x.slots).find(x => x.free);
+  }
+  const b = await p.call('POST', '/api/hr-point/bookings', { type_id: t.id, start: slot.start });
+  assert.equal(b.status, 201);
+  assert.equal((await p.call('DELETE', `/api/hr-point/bookings/${b.body.id}`)).status, 200);
+  assert.ok(luca);
 });

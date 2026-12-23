@@ -1,7 +1,7 @@
 // ALM2-202 · Operai: Bacheca, «Racconta il cantiere» con gli autori, concorso «Foto dell'anno», consenso al primo accesso,
 // informativa privacy, vista operaio per gli amministratori (canvas HcDs5yDWRUeQrefcZZ3tUQ, tavole 1–17, approvato da Dante il 18/12/2026).
 // Le cifre del premio non sono in evidenza per chi partecipa: stanno solo dentro «Come funziona» (tasto «i»);
-// le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per caricarle su Edenred.
+// le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per assegnare il premio.
 import { h, fill, avatar, loading, toast, modal, isMobile } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store, userById, firstName } from './store.js';
@@ -10,6 +10,7 @@ import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { sheet } from './app2.js';
 import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
 import { campoCantiere, cantiereIniziale, scegliCantiere } from './cantiere-scelta.js'; // ALM2-219
+import { vistaOperai, versoSfide } from './operai.js'; // ALM2-227
 
 const ic = (name, size = 22) => icon(name, { size });
 const VISTA = 'alma.vista';
@@ -42,7 +43,7 @@ export function openInfo(d) {
     h('span.op-k', 'LE DATE'),
     h('div.fa-dates', date('Si parte', '1 gennaio'), date('Cuori chiusi', '15 dicembre'), date('Premiazione alla festa', '23 dicembre')),
     h('span.op-k', 'I PREMI'),
-    p(h('strong', "Foto dell'anno: "), `${d?.premio || 500} euro, divisi in parti uguali tra gli autori (per esempio 2 autori, ${(d?.premio || 500) / 2} euro a testa). Se più foto finiscono pari, il premio si divide tra tutte. Arriva sulla tua piattaforma Edenred.`),
+    p(h('strong', "Foto dell'anno: "), `${d?.premio || 500} euro, divisi in parti uguali tra gli autori (per esempio 2 autori, ${(d?.premio || 500) / 2} euro a testa). Se più foto finiscono pari, il premio si divide tra tutte.`),
     p(h('strong', 'Medaglia del cantiere: '), 'quando un cantiere finisce, la sua foto con più cuori prende la medaglia. Se sono pari, la prendono tutte.'),
     h('span.op-k', 'QUANDO UNA FOTO È ESCLUSA'),
     p("Se mostra lavoro non in sicurezza, persone che non vogliono comparire o cose che non c'entrano col cantiere. La escludono HQSE o HR e ti arriva un avviso con il motivo."),
@@ -54,25 +55,22 @@ export function openInfo(d) {
 }
 const infoBtn = d => h('button.fa-i', { type: 'button', 'aria-label': 'Come funziona: regole e premi', on: { click: () => openInfo(d) } }, ic('info', 22));
 
-// ── riquadro nella home degli operai (tavola 1) ───────────────────────────────────────────────────
-export function bannerFotoAnno(d) {
-  if (!d) return null;
+// ── a che punto è il concorso: titolo e frase per la pagina Sfide (ALM2-227) ──────────────────────
+export function testoFotoAnno(d) {
+  if (!d) return { titolo: "La foto dell'anno", sub: 'Fotografa i tuoi cantieri' };
   const mia = (d.mie || [])[0];
   const sub = d.fase === 'presto' ? `Si parte il 1° gennaio ${d.anno}: fotografa i tuoi cantieri`
     : d.fase === 'chiuso' ? 'I cuori sono chiusi: guarda chi ha vinto'
       : mia ? `Sei ${mia.posizione}° con ${cuoriTxt(mia.cuori)} · si chiude il 15/12`
         : d.foto?.length ? `In testa con ${cuoriTxt(d.foto[0].cuori)} · si chiude il 15/12` : 'Pubblica una foto del cantiere · si chiude il 15/12';
-  return h('a.op-card.fa-banner', { href: '#/foto-anno' },
-    h('span.fa-banner-ico', ic('trophy', 24)),
-    h('span.op-tile-t', h('strong', d.fase === 'chiuso' ? "Ecco la foto dell'anno" : "La foto dell'anno"), h('small', sub)),
-    ic('chevron-right', 20));
+  return { titolo: d.fase === 'chiuso' ? "Ecco la foto dell'anno" : "La foto dell'anno", sub };
 }
 
 // ── pagina del concorso: telefono (tavole 10–11) o ufficio (tavola 12) ────────────────────────────
 export async function fotoAnnoPage(view) {
   fill(view, loading());
   const d = await fotoAnno(true);
-  if (!d) { fill(view, h('div.a3-page.op-page', back(), h('p.op-note', 'Non riesco a caricare il concorso. Riprova tra poco.'))); return; }
+  if (!d) { fill(view, h('div.a3-page.op-page', back(...versoSfide()), h('p.op-note', 'Non riesco a caricare il concorso. Riprova tra poco.'))); return; }
   if (!isMobile()) return ufficioPage(view, d);
   if (d.fase === 'chiuso') return vincitoriPage(view, d);
   const classRow = p => h('a.fa-row', { href: `#/p/${p.id}` },
@@ -94,7 +92,7 @@ export async function fotoAnnoPage(view) {
   const escluse = (d.mie_escluse || []).map(p => h('p.op-note', `«${p.titolo}» non è in gara: ${p.motivo}`));
   const date = (k, v, on) => h('span.fa-date', { class: on ? 'on' : '' }, h('strong', k), h('small', v));
   fill(view, h('div.a3-page.op-page.fa-page',
-    back(),
+    back(...versoSfide()),
     h('div.op-row', head(`CONCORSO ${d.anno}`, 'La foto ', h('strong', "dell'anno")), infoBtn(d)),
     h('div.fa-hero',
       h('strong', 'Vince la foto con più cuori'),
@@ -127,7 +125,7 @@ function vincitoriPage(view, d) {
   const win = d.foto.filter(p => p.in_testa);
   const medaglie = (d.medaglie || []).filter(m => m.medaglia);
   fill(view, h('div.a3-page.op-page.fa-page',
-    back(),
+    back(...versoSfide()),
     h('div.op-row', head('DAL 16 DICEMBRE', 'Ecco la foto ', h('strong', "dell'anno")), infoBtn(d)),
     h('p.fa-lock', ic('lock', 16), 'I cuori sono chiusi dal 15/12: la classifica non cambia più.'),
     win.length ? win.map(p => h('div.op-card.fa-win',
@@ -273,7 +271,6 @@ export async function raccontaPage(view, params) {
     if (near.here && !st.scelto && cantieri.some(c => c.id === near.here)) { st.cantiere = near.here; campo.set(near.here); drawGara(); }
   })();
   // ALM2-207: gli impiegati hanno anche lo scatto veloce per il solo diario del cantiere (gli operai no: per loro non cambia nulla)
-  const { vistaOperai } = await import('./operai.js');
   const diario = vistaOperai(params) ? null : h('a.fa-diario', { href: '#/cantieri/foto' }, ic('book-open', 16), 'Solo nel diario del cantiere, veloce ›');
   fill(view, h('div.a3-page.op-page.op-form.fa-page',
     back(),
@@ -411,14 +408,14 @@ function ufficioPage(view, d) {
         h('p.muted', `${d.premio} € alla foto di cantiere con più cuori. Medaglia alla foto più votata di ogni cantiere chiuso.`)),
       h('div.fa-office-btns',
         h('button.btn', { type: 'button', on: { click: () => openInfo(d) } }, ic('book-open', 16), 'Regolamento'),
-        d.puo_premi ? h('a.btn.btn-primary', { href: `/api/foto-anno/edenred.csv?anno=${anno}`, download: '' }, ic('download', 16), 'Esporta per Edenred') : null)),
+        d.puo_premi ? h('a.btn.btn-primary', { href: `/api/foto-anno/quote.csv?anno=${anno}`, download: '' }, ic('download', 16), 'Esporta le quote') : null)),
     h('div.card.fa-cal',
       h('div.op-row', h('span.fa-kpi-k', 'CALENDARIO'), h('span.pill', aperti)),
       h('div.fa-cal-steps',
         step('1 gennaio', 'si apre: valgono le foto pubblicate da qui', d.fase !== 'presto'),
         step('15 dicembre, 23:59', 'cuori bloccati, classifica finale', d.fase === 'chiuso'),
         step('23 dicembre', 'premiazione alla festa di Natale'),
-        step('Edenred', "l'HR carica le quote agli autori"))),
+        step('Premio', "l'HR assegna le quote agli autori"))),
     h('div.fa-kpis',
       kpi('FOTO IN GARA', d.numeri.foto, 'post con foto e cantiere'),
       kpi('CUORI DATI', d.numeri.cuori, 'uno a testa per foto'),

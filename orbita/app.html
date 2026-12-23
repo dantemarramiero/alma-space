@@ -76,6 +76,7 @@
   <link rel="stylesheet" href="/css/operai.css">
   <link rel="stylesheet" href="/css/foto-anno.css">
   <link rel="stylesheet" href="/css/accessi.css">
+  <link rel="stylesheet" href="/css/occhi-aperti.css">
   <link rel="stylesheet" href="/css/agora.css">
   <link rel="stylesheet" href="/css/posta-voce.css">
   <link rel="stylesheet" href="/css/radar-segnala.css">
@@ -112,6 +113,7 @@
         <a href="#/idee" data-nav="idee"><span class="nav-ico" data-icon="lightbulb"></span>Laboratorio delle idee</a>
         <a href="#/eventi" data-nav="eventi"><span class="nav-ico" data-icon="calendar"></span>Eventi e iniziative</a>
         <a href="#/foto-anno" data-nav="foto-anno"><span class="nav-ico" data-icon="trophy"></span>Foto dell'anno</a>
+        <a href="#/occhi-aperti" data-nav="occhi-aperti" id="nav-occhi" hidden><span class="nav-ico" data-icon="eye"></span>Occhi aperti</a>
         <a href="#/solidale" data-nav="solidale"><span class="nav-ico" data-icon="package"></span>Mercatino solidale</a>
         <a href="#/persone" data-nav="persone"><span class="nav-ico" data-icon="users"></span>Persone</a>
         <a href="#/cantieri" data-nav="cantieri" id="nav-cantieri" hidden><span class="nav-ico" data-icon="hard-hat"></span>Cantieri</a>
@@ -211,19 +213,21 @@
       </nav>
       <!-- menu di HQSE (ALM2-98): qualifica di fornitori e subappaltatori -->
       <nav class="nav" data-ws="hqse" hidden>
-        <span class="nav-label">Qualifica fornitori</span>
-        <a href="#/hqse/verifica" data-nav="hqse-verifica"><span class="nav-ico" data-icon="clipboard-check"></span>Da verificare</a>
-        <a href="#/hqse/fornitori" data-nav="hqse-fornitori"><span class="nav-ico" data-icon="shield-check"></span>Fornitori</a>
-        <a href="#/hqse/anagrafica" data-nav="hqse-anagrafica"><span class="nav-ico" data-icon="contact"></span>Anagrafica</a>
-        <a href="#/hqse/rinnovi" data-nav="hqse-rinnovi"><span class="nav-ico" data-icon="calendar-check"></span>Rinnovi</a>
-        <a href="#/hqse/cantieri" data-nav="hqse-cantieri"><span class="nav-ico" data-icon="hard-hat"></span>Cantieri</a>
-        <span class="nav-label">Impostazioni</span>
-        <a href="#/hqse/regole" data-nav="hqse-regole"><span class="nav-ico" data-icon="list-checks"></span>Checklist e regole</a>
-        <a href="#/hqse/widget" data-nav="hqse-widget"><span class="nav-ico" data-icon="file-text"></span>Widget del sito</a>
-        <a href="#/hqse/reminder" data-nav="hqse-reminder"><span class="nav-ico" data-icon="bell"></span>Reminder</a>
-        <a href="#/hqse/qualita" data-nav="hqse-qualita"><span class="nav-ico" data-icon="badge-check"></span>Qualità dell'AI</a>
-        <a href="#/hqse/import" data-nav="hqse-import"><span class="nav-ico" data-icon="file-text"></span>Import da Vittoria</a>
-        <a href="#/hqse/passaggio" data-nav="hqse-passaggio"><span class="nav-ico" data-icon="send"></span>Passaggio al portale</a>
+        <span class="nav-label" data-occhi>Dai cantieri</span>
+        <a href="#/hqse/occhi" data-nav="hqse-occhi" data-occhi><span class="nav-ico" data-icon="eye"></span>Occhi aperti<span class="nav-badge" data-badge="occhi" hidden></span></a>
+        <span class="nav-label" data-qualifica>Qualifica fornitori</span>
+        <a href="#/hqse/verifica" data-nav="hqse-verifica" data-qualifica><span class="nav-ico" data-icon="clipboard-check"></span>Da verificare</a>
+        <a href="#/hqse/fornitori" data-nav="hqse-fornitori" data-qualifica><span class="nav-ico" data-icon="shield-check"></span>Fornitori</a>
+        <a href="#/hqse/rinnovi" data-nav="hqse-rinnovi" data-qualifica><span class="nav-ico" data-icon="calendar-check"></span>Rinnovi</a>
+        <a href="#/hqse/dashboard" data-nav="hqse-dashboard" data-qualifica><span class="nav-ico" data-icon="layout-dashboard"></span>Dashboard</a>
+        <a href="#/hqse/cantieri" data-nav="hqse-cantieri" data-qualifica><span class="nav-ico" data-icon="hard-hat"></span>Cantieri</a>
+        <span class="nav-label" data-qualifica>Impostazioni</span>
+        <a href="#/hqse/regole" data-nav="hqse-regole" data-qualifica><span class="nav-ico" data-icon="list-checks"></span>Checklist e regole</a>
+        <a href="#/hqse/widget" data-nav="hqse-widget" data-qualifica><span class="nav-ico" data-icon="file-text"></span>Widget del sito</a>
+        <a href="#/hqse/reminder" data-nav="hqse-reminder" data-qualifica><span class="nav-ico" data-icon="bell"></span>Reminder</a>
+        <a href="#/hqse/qualita" data-nav="hqse-qualita" data-qualifica><span class="nav-ico" data-icon="badge-check"></span>Qualità dell'AI</a>
+        <a href="#/hqse/import" data-nav="hqse-import" data-qualifica><span class="nav-ico" data-icon="file-text"></span>Import da Vittoria</a>
+        <a href="#/hqse/passaggio" data-nav="hqse-passaggio" data-qualifica><span class="nav-ico" data-icon="send"></span>Passaggio al portale</a>
       </nav>
       <!-- menu di Alma Procurement (ALM2-81): ufficio acquisti, sopra il CRM comune -->
       <nav class="nav" data-ws="procurement" hidden>

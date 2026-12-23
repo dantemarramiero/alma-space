@@ -7,17 +7,19 @@ const { checkOwnMedia } = require('../lib/media');
 // handle = parte dell'email prima della chiocciola, usata per le @menzioni.
 const USER_COLS = "u.id, u.email, u.name, u.job_title, split_part(u.email, '@', 1) AS handle, u.avatar_id, u.bio, u.last_login IS NOT NULL AS active";
 
-function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAccess, crmAccess, gov, postaVoce }) {
+function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAccess, crmAccess, gov, postaVoce, build }) {
   const getUser = async id => (await db.query(`SELECT ${USER_COLS} FROM users u WHERE u.id = $1`, [id])).rows[0];
 
   app.get('/api/me', async (req, res) => {
     res.json({ ...(await getUser(req.user.id)), microsoft: auth.msConfigured, is_admin: isAdmin(req), privacy: req.privacy || null,
+      build: build || null, // ALM2-222: la versione pubblicata, per accorgersi di una pagina rimasta di un deploy vecchio
       software: softwareAccess ? await softwareAccess.canUse(req) : isAdmin(req),
       fleet_manager: fleet ? await fleet.isManager(req) : false,
       energy: energyAccess ? await energyAccess.canUse(req) : false,
       crm: crmAccess ? await crmAccess.canUse(req) : false,
       procurement: (crmAccess ? await crmAccess.canUse(req) : false) && require('../lib/procurement').canSee(req.user.email), // Acquisti: per ora solo Dante (ALM2-81)
       hqse: require('../lib/hqse').canSee(req.user.email, isAdmin(req)), // HQSE (ALM2-98): gli amministratori e chi sta in HQSE_UTENTI (per ora Dante)
+      occhi: require('../lib/occhi-aperti').gestisce(req, { gov, isAdmin }), // ALM2-225: chi riceve le segnalazioni di Occhi aperti
       hr: gov ? gov.roleOf(req.user.email).key === 'hr' : false,
       ruolo_hr: gov ? gov.roleOf(req.user.email).key : null, // direzione e cfo vedono revisione e avanzamento (Fase 5)
       qhse: gov ? gov.roleOf(req.user.email).key === 'qhse' : false,

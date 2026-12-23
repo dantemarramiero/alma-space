@@ -85,6 +85,7 @@ const TABS = {
   it: [['#/it/strumenti', 'it-strumenti', 'monitor', 'Strumenti'], ['#/it/strumenti?azione=segnala', '', 'life-buoy', 'Segnala'], ['#/it/strumenti?azione=richiedi', '', 'plus', 'Richiedi']],
   crm: [['#/crm/settimana', 'crm-settimana', 'alarm-clock', 'Settimana'], ['#/crm/lead', 'crm-lead', 'target', 'Lead'], ['#/crm/clienti', 'crm-clienti', 'building', 'Clienti'], ['#/crm/contatti', 'crm-contatti', 'contact', 'Contatti']],
   hqse: [['#/hqse/verifica', 'hqse-verifica', 'clipboard-check', 'Verifica'], ['#/hqse/fornitori', 'hqse-fornitori', 'shield-check', 'Fornitori'], ['#/hqse/cantieri', 'hqse-cantieri', 'hard-hat', 'Cantieri'], ['#/hqse/regole', 'hqse-regole', 'list-checks', 'Regole']],
+  hqseOcchi: [['#/hqse/occhi', 'hqse-occhi', 'eye', 'Occhi aperti']],
   procurement: [['#/procurement/home', 'procurement-home', 'house', 'Home'], ['#/procurement/capitolato', 'procurement-capitolato', 'package', 'Capitolato'], ['#/procurement/chiedi', 'procurement-chiedi', 'sparkles', 'Alma'], ['#/procurement/quotazioni', 'procurement-quotazioni', 'send', 'Quotazioni']],
   energy: [['#/energy/panoramica', 'energy-panoramica', 'layout-dashboard', 'Panoramica'], ['#/energy/radar', 'energy-radar', 'radar', 'Radar'], ['#/energy/target', 'energy-target', 'zap', 'Progetti'], ['#/energy/crm/contatti', 'energy-crm-contatti', 'contact', 'Contatti']],
 };
@@ -93,7 +94,7 @@ let current = { key: 'planet', label: 'Alma Space', modules: [] };
 function drawTabs() {
   const bar = document.getElementById('m-tabs');
   if (!bar) return;
-  const key = current.key === 'it' && store.me?.software ? 'itTeam' : current.key;
+  const key = current.key === 'it' && store.me?.software ? 'itTeam' : current.key === 'hqse' && !store.me?.hqse ? 'hqseOcchi' : current.key;
   const tabs = TABS[key] || TABS.planet;
   bar.style.setProperty('--n', String(tabs.length + 1));
   bar.replaceChildren(...tabs.map(([href, nav, ico, label]) => h('a.m-tab', { href, 'data-tab': nav || '', on: { click: e => { if (href === location.hash) { e.preventDefault(); rerender(); } } } },

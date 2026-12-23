@@ -3,7 +3,7 @@
 //   PUT    /api/foto-anno/:id/autori      chi ha pubblicato (o un amministratore): correggere gli autori fino al 15/12
 //   POST   /api/foto-anno/:id/escludi     HQSE, HR, amministratori: esclude una foto con il motivo (avviso agli autori)
 //   DELETE /api/foto-anno/:id/escludi     … e la riammette
-//   GET    /api/foto-anno/edenred.csv     HR e amministratori: quote del premio per autore, da caricare su Edenred
+//   GET    /api/foto-anno/quote.csv       HR e amministratori: quote del premio per autore
 //   POST   /api/consenso                  tutti: accetta termini d'uso e informativa privacy (compreso l'uso dell'immagine)
 const { HttpError, v } = require('../lib/http');
 const fa = require('../lib/foto-anno');
@@ -90,7 +90,7 @@ function registerFotoAnno(app, { db, gov, isAdmin, notifier }) {
     res.json({ ok: true });
   });
 
-  app.get('/api/foto-anno/edenred.csv', async (req, res) => {
+  app.get('/api/foto-anno/quote.csv', async (req, res) => {
     if (!puoPremi(req)) throw new HttpError(403, 'Le quote del premio le vedono HR e amministratori');
     const st = fa.stato();
     const anno = v.int(req.query.anno, 'anno', { min: fa.PRIMO_ANNO, max: st.anno }) || st.anno;
@@ -111,7 +111,7 @@ function registerFotoAnno(app, { db, gov, isAdmin, notifier }) {
     }
     if (st.fase !== 'chiuso' && anno === st.anno) lines.push(cell('Classifica provvisoria: i cuori si chiudono il 15/12 alle 23:59'));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="foto-dell-anno-${anno}-edenred.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="foto-dell-anno-${anno}-quote.csv"`);
     res.send(`\uFEFF${lines.join('\r\n')}\r\n`);
   });
 

@@ -48,6 +48,7 @@ function registerHrPoint(app, { db, auth, isAdmin: isAdminOnly, gov, notifier, c
   // ALM2-146: chi gestisce HR Point = amministratori e chi ha il ruolo «Team HR» (Impostazioni › Organigramma e ruoli)
   const isAdmin = req => Boolean(isAdminOnly(req)) || Boolean(gov && req?.user?.email && gov.roleOf(req.user.email).key === 'hr');
   const token = async uid => (calFake ? 'fake' : auth.graphToken(uid));
+  // ALM2-221: chi è entrato col PIN non ha Microsoft: orari e invito passano dal calendario dell'incaricato HR
   async function cal(t, method, path, opts = {}) {
     try { return await (calFake ? calFake.graph(t, method, path, opts) : graph(t, method, path, { ...opts, headers: { Prefer: `outlook.timezone="${TIMEZONE}"`, ...(opts.headers || {}) } })); } catch (err) {
       if (err.status === 403) throw new HttpError(403, 'Per HR Point serve il permesso di Microsoft sul calendario: esci e rientra in Alma Space', 'calendar');
@@ -67,8 +68,9 @@ function registerHrPoint(app, { db, auth, isAdmin: isAdminOnly, gov, notifier, c
   async function busyOf(req, t, from, to) {
     const busy = [];
     if (t.hr_email) {
-      const tk = await token(req.user.id);
-      const r = await cal(tk, 'POST', '/me/calendar/getSchedule', { body: { schedules: [t.hr_email], startTime: { dateTime: `${from}T00:00:00`, timeZone: TIMEZONE }, endTime: { dateTime: `${to}T00:00:00`, timeZone: TIMEZONE }, availabilityViewInterval: 15 } });
+      const leggi = async uid => cal(await token(uid), 'POST', '/me/calendar/getSchedule', { body: { schedules: [t.hr_email], startTime: { dateTime: `${from}T00:00:00`, timeZone: TIMEZONE }, endTime: { dateTime: `${to}T00:00:00`, timeZone: TIMEZONE }, availabilityViewInterval: 15 } });
+      // col PIN, se il calendario dell'incaricato non risponde restano le sue ore di HR Point e gli appuntamenti già presi
+      const r = req.user.via_pin ? await leggi(t.hr_user_id).catch(err => { console.warn('[hr point] calendario', err.message); return {}; }) : await leggi(req.user.id);
       for (const s of r.value || []) for (const i of s.scheduleItems || []) if (i.status !== 'free') busy.push({ start: local(i.start?.dateTime), end: local(i.end?.dateTime) });
     }
     const { rows } = await db.query(`SELECT to_char(start_at, 'YYYY-MM-DD"T"HH24:MI') AS s, to_char(end_at, 'YYYY-MM-DD"T"HH24:MI') AS e FROM hr_point_bookings WHERE hr_user_id = $1 AND status = 'prenotato' AND start_at >= $2 AND start_at < $3`, [t.hr_user_id, from, to]);
@@ -130,17 +132,18 @@ function registerHrPoint(app, { db, auth, isAdmin: isAdminOnly, gov, notifier, c
     // invito Outlook a tutti e due (dal calendario di chi prenota)
     let warning = '';
     try {
-      const tk = await token(req.user.id);
+      const pin = Boolean(req.user.via_pin);
+      const tk = await token(pin ? t.hr_user_id : req.user.id);
       const subject = t.private ? 'Appuntamento HR Point' : `HR Point · ${t.name}`;
       const event = await cal(tk, 'POST', '/me/events', { body: {
         subject, start: { dateTime: `${slot.start}:00`, timeZone: TIMEZONE }, end: { dateTime: `${slot.end}:00`, timeZone: TIMEZONE },
         location: { displayName: teams ? 'Microsoft Teams' : (t.place || 'HR Point') },
         body: { contentType: 'text', content: t.private ? 'Appuntamento riservato preso da Alma Space › HR Point.' : `Preso da Alma Space › HR Point.${note ? `\n\n${note}` : ''}` },
-        attendees: t.hr_email ? [{ type: 'required', emailAddress: { address: t.hr_email, name: t.hr_name || '' } }] : [],
+        attendees: pin ? [{ type: 'required', emailAddress: { address: req.user.email, name: req.user.name || '' } }] : t.hr_email ? [{ type: 'required', emailAddress: { address: t.hr_email, name: t.hr_name || '' } }] : [],
         isReminderOn: true, reminderMinutesBeforeStart: 60, categories: ['Alma Planet'],
         ...(teams ? { isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness' } : {}),
       } });
-      await db.query('UPDATE hr_point_bookings SET event_id = $2 WHERE id = $1', [booking.id, event?.id || '']);
+      await db.query('UPDATE hr_point_bookings SET event_id = $2 WHERE id = $1', [booking.id, event?.id ? `${pin ? 'hr:' : ''}${event.id}` : '']);
     } catch (err) {
       warning = 'Appuntamento preso, ma l\'invito Outlook non è partito: l\'HR lo vede comunque in Alma Space.';
       console.warn('[hr point] invito', err.message);
@@ -156,10 +159,12 @@ function registerHrPoint(app, { db, auth, isAdmin: isAdminOnly, gov, notifier, c
     const mine = b.user_id === req.user.id;
     if (!mine && b.hr_user_id !== req.user.id && !isAdmin(req)) throw new HttpError(403, 'Lo annulla chi l\'ha preso o l\'incaricato HR');
     await db.query("UPDATE hr_point_bookings SET status = 'annullato' WHERE id = $1", [b.id]);
-    if (mine && b.event_id) { const tk = await token(req.user.id).catch(() => null); if (tk) await cal(tk, 'DELETE', `/me/events/${encodeURIComponent(b.event_id)}`).catch(() => {}); }
+    const suHr = String(b.event_id || '').startsWith('hr:'); // evento nel calendario dell'incaricato (prenotato col PIN)
+    if (suHr) { const tk = await token(b.hr_user_id).catch(() => null); if (tk) await cal(tk, 'DELETE', `/me/events/${encodeURIComponent(b.event_id.slice(3))}`).catch(() => {}); }
+    else if (mine && b.event_id) { const tk = await token(req.user.id).catch(() => null); if (tk) await cal(tk, 'DELETE', `/me/events/${encodeURIComponent(b.event_id)}`).catch(() => {}); }
     const other = mine ? b.hr_user_id : b.user_id;
     await notifier.notify({ userIds: [other], actorId: req.user.id, kind: 'hr',
-      body: `ha annullato l'appuntamento HR Point di ${itWhen(b.start_s)}${!mine && b.event_id ? ': togli l\'evento dal tuo calendario Outlook' : ''}.`, link: mine ? '/hr-point/hr' : '/hr-point' }).catch(() => {});
+      body: `ha annullato l'appuntamento HR Point di ${itWhen(b.start_s)}${!mine && b.event_id && !suHr ? ': togli l\'evento dal tuo calendario Outlook' : ''}.`, link: mine ? '/hr-point/hr' : '/hr-point' }).catch(() => {});
     res.json({ ok: true });
   });
 

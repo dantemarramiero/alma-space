@@ -1,5 +1,6 @@
 // HQSE fase 4 (ALM2-104, tavole 7, 8 e 21–24 approvate da Dante il 27/11/2026).
 //   GET  /api/hqse/cantieri[/:id]                 cantieri aperti con il semaforo · chi può entrare oggi
+//   POST /api/hqse/cantieri · PUT /:id · GET /:id/scheda · GET|POST /api/hqse/committenti   crea e modifica il cantiere (lib/hqse-cantieri.js)
 //   POST /api/hqse/cantieri/:id/associa           fornitore, periodo, lavorazione e dipendenti; checklist di commessa
 //   DELETE /api/hqse/cantieri/:id/fornitori/:sid  toglie il fornitore (e i suoi dipendenti) dal cantiere
 //   GET  /api/hqse/rinnovi?giorni=30|60|90|scaduti documenti in scadenza con l'ultimo reminder
@@ -10,6 +11,7 @@ const H = require('../lib/hqse');
 const S = require('../lib/hqse-stato');
 const P = require('../lib/hqse-portale');
 const Z = require('../lib/hqse-scadenze');
+const K = require('../lib/hqse-cantieri');
 
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -26,11 +28,30 @@ function registerHqseScadenze(app, { db, config, hqsePortale }) {
   // ── cantieri (tavole 8 e 21) ──────────────────────────────────────────────────────────────────
   app.get(`${BASE}/cantieri`, async (_req, res) => {
     const today = todayRome();
-    const { rows } = await db.query(`SELECT k.id, k.code, k.name, k.client, k.chief_email, (SELECT COUNT(DISTINCT l.supplier_id)::int FROM hqse_site_links l WHERE l.cantiere_id = k.id
+    const { rows } = await db.query(`SELECT k.id, k.code, k.name, k.client, k.chief_email, k.starts_on, k.ends_on, (SELECT COUNT(DISTINCT l.supplier_id)::int FROM hqse_site_links l WHERE l.cantiere_id = k.id
         AND (l.date_to IS NULL OR l.date_to >= $1)) AS fornitori FROM cantieri k WHERE k.status = 'aperto' ORDER BY k.code`, [today]);
     const out = [];
     for (const k of rows) out.push({ ...k, counts: k.fornitori ? (await Z.siteStatus(db, k.id, today)).counts : null });
     res.json(out);
+  });
+
+  // creazione e modifica (canvas del 23/12/2026): la scheda «Aggiungi un cantiere» di Vittoria
+  app.get(`${BASE}/committenti`, async (req, res) => res.json(await K.findCommittenti(db, req.query.q)));
+  app.post(`${BASE}/committenti`, async (req, res) => res.status(201).json(await K.newCommittente(db, req.body)));
+  app.get(`${BASE}/cantieri/:id/scheda`, async (req, res) => {
+    const c = await K.load(db, Number(req.params.id));
+    if (!c) throw new HttpError(404, 'Cantiere non trovato');
+    res.json({ ...c, lingue: K.LINGUE });
+  });
+  app.post(`${BASE}/cantieri`, async (req, res) => {
+    const id = await K.save(db, null, K.parse(req.body));
+    res.status(201).json(await K.load(db, id));
+  });
+  app.put(`${BASE}/cantieri/:id`, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!(await K.load(db, id))) throw new HttpError(404, 'Cantiere non trovato');
+    await K.save(db, id, K.parse(req.body));
+    res.json(await K.load(db, id));
   });
 
   app.get(`${BASE}/cantieri/:id`, async (req, res) => {

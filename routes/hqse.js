@@ -9,6 +9,8 @@ const S = require('../lib/hqse-stato');
 const P = require('../lib/hqse-portale');
 const C = require('../lib/hqse-carica');
 const A = require('../lib/hqse-anagrafica');
+const DB = require('../lib/hqse-dashboard');
+const VD = require('../lib/hqse-vittoria-docs');
 
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -21,7 +23,7 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
   const event = (supplierId, text, actorId) => db.query('INSERT INTO hqse_events (supplier_id, text, actor_id) VALUES ($1, $2, $3)', [supplierId, text, actorId || null]);
   const typeOut = t => ({ ...t, validity: H.validityLabel(t.validity_rule, t.validity_months) });
 
-  const states = ids => S.computeStates(db, ids, todayRome());
+  const states = ids => S.computeStates(db, ids, todayRome(), { notes: true });
 
   async function supplierOr404(id) {
     const { rows: [s] } = await db.query(`SELECT q.*, c.name, c.vat, c.city, c.province, c.roles, c.tax_code, c.address, c.zip, c.phone, c.email, c.pec, c.website FROM hqse_suppliers q JOIN crm_subjects c ON c.id = q.subject_id WHERE q.id = $1`, [id]);
@@ -50,7 +52,7 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     const id = Number(req.params.id);
     const { rows: [cl] } = await db.query('SELECT * FROM hqse_checklists WHERE id = $1 AND NOT archived', [id]);
     if (!cl) throw new HttpError(404, 'Checklist non trovata');
-    const { rows: docs } = await db.query(`SELECT t.* FROM hqse_checklist_docs d JOIN hqse_doc_types t ON t.id = d.doc_type_id
+    const { rows: docs } = await db.query(`SELECT t.*, d.required FROM hqse_checklist_docs d JOIN hqse_doc_types t ON t.id = d.doc_type_id
        WHERE d.checklist_id = $1 AND NOT t.archived ORDER BY d.sort, t.name`, [id]);
     const { rows: tipi } = await db.query('SELECT tipo FROM hqse_appalto_checklists WHERE checklist_id = $1', [id]);
     res.json({ ...cl, tipi: tipi.map(t => t.tipo), docs: docs.map(typeOut) });
@@ -83,6 +85,22 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     res.status(201).json({ ok: true, doc_type_id: typeId });
   });
 
+  // «Obbligatorio» di un documento dentro una checklist
+  app.put(`${BASE}/checklists/:id/docs/:typeId`, async (req, res) => {
+    if (typeof req.body?.required !== 'boolean') throw new HttpError(400, 'Serve required: true o false');
+    const { rowCount } = await db.query('UPDATE hqse_checklist_docs SET required = $3 WHERE checklist_id = $1 AND doc_type_id = $2', [Number(req.params.id), Number(req.params.typeId), req.body.required]);
+    if (!rowCount) throw new HttpError(404, 'Documento non trovato nella checklist');
+    res.json({ ok: true, required: req.body.required });
+  });
+
+  // «Note allegato»: la nota di HQSE su un documento caricato
+  app.put(`${BASE}/documenti/:id/nota`, async (req, res) => {
+    const note = v.text(req.body?.note ?? '', 'nota', { max: 500 }) || '';
+    const { rowCount } = await db.query('UPDATE hqse_documents SET note = $2 WHERE id = $1', [Number(req.params.id), note]);
+    if (!rowCount) throw new HttpError(404, 'Documento non trovato');
+    res.json({ ok: true, note });
+  });
+
   app.delete(`${BASE}/checklists/:id/docs/:typeId`, async (req, res) => {
     await db.query('DELETE FROM hqse_checklist_docs WHERE checklist_id = $1 AND doc_type_id = $2', [Number(req.params.id), Number(req.params.typeId)]);
     res.json({ ok: true });
@@ -94,7 +112,33 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     const { rows: used } = await db.query(`SELECT c.id, c.code, c.name FROM hqse_checklist_docs d JOIN hqse_checklists c ON c.id = d.checklist_id
        WHERE d.doc_type_id = $1 AND NOT c.archived ORDER BY c.sort`, [t.id]);
     const { rows: [{ n }] } = await db.query("SELECT COUNT(DISTINCT supplier_id)::int AS n FROM hqse_documents WHERE doc_type_id = $1 AND status <> 'superato'", [t.id]);
-    res.json({ ...typeOut(t), checklists: used, uploaded_by_suppliers: n });
+    const { rows: [mf] } = await db.query('SELECT name, mime, size FROM hqse_doc_type_files WHERE doc_type_id = $1', [t.id]);
+    res.json({ ...typeOut(t), checklists: used, uploaded_by_suppliers: n, template_file: mf || null });
+  });
+
+  // modello del documento (canvas del 23/12/2026): un file per tipo di documento, scaricabile dalla checklist del fornitore
+  app.get(`${BASE}/doc-types/:id/modello`, async (req, res) => {
+    const { rows: [f] } = await db.query('SELECT name, mime, data FROM hqse_doc_type_files WHERE doc_type_id = $1', [Number(req.params.id)]);
+    if (!f) throw new HttpError(404, 'Per questo documento non c\'è un modello');
+    res.set('Content-Type', f.mime).set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`).send(f.data);
+  });
+  app.put(`${BASE}/doc-types/:id/modello`, async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows: [t] } = await db.query('SELECT id, template_name FROM hqse_doc_types WHERE id = $1', [id]);
+    if (!t) throw new HttpError(404, 'Documento non trovato');
+    const f = req.body?.file || {};
+    const mime = String(f.mime || '').toLowerCase();
+    const data = Buffer.from(String(f.base64 || ''), 'base64');
+    if (!C.ACCEPT.test(mime) || !data.length || data.length > C.MAX_FILE) throw new HttpError(400, 'Carica un PDF, un\'immagine o un documento Word fino a 8 MB');
+    const name = String(f.nome || 'modello').slice(0, 200);
+    await db.query(`INSERT INTO hqse_doc_type_files (doc_type_id, name, mime, size, data, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (doc_type_id) DO UPDATE SET name = EXCLUDED.name, mime = EXCLUDED.mime, size = EXCLUDED.size, data = EXCLUDED.data, uploaded_by = EXCLUDED.uploaded_by, uploaded_at = now()`, [id, name, mime, data.length, data, req.user.id]);
+    if (!t.template_name) await db.query('UPDATE hqse_doc_types SET template_name = $2 WHERE id = $1', [id, name]);
+    res.json({ ok: true, name, size: data.length });
+  });
+  app.delete(`${BASE}/doc-types/:id/modello`, async (req, res) => {
+    await db.query('DELETE FROM hqse_doc_type_files WHERE doc_type_id = $1', [Number(req.params.id)]);
+    res.json({ ok: true });
   });
 
   app.put(`${BASE}/doc-types/:id`, async (req, res) => {
@@ -122,6 +166,21 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     res.json(rows);
   });
 
+  // quanti fornitori per stato (i numeri sui filtri dell'elenco)
+  app.get(`${BASE}/fornitori/conteggi`, async (_req, res) => {
+    const { rows } = await db.query('SELECT status, COUNT(*)::int AS n FROM hqse_suppliers GROUP BY status');
+    const per = Object.fromEntries(Object.keys(H.STATUS).map(k => [k, 0]));
+    for (const r of rows) per[r.status] = r.n;
+    res.json({ tutti: rows.reduce((a, r) => a + r.n, 0), ...per });
+  });
+
+  // Dashboard documenti ed estrazioni Excel (manuale Vittoria «dashboard», canvas del 23/12/2026)
+  const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const sendXlsx = (res, name, buf) => res.set('Content-Type', XLSX_MIME).set('Content-Disposition', `attachment; filename="${name}-${todayRome()}.xlsx"`).send(buf);
+  app.get(`${BASE}/dashboard`, async (req, res) => res.json(await DB.dashboard(db, DB.parseFilters(req.query), todayRome())));
+  app.get(`${BASE}/dashboard/documenti.xlsx`, async (req, res) => sendXlsx(res, 'documenti-fornitori', await DB.documentsXlsx(db, DB.parseFilters(req.query), todayRome())));
+  app.get(`${BASE}/fornitori.xlsx`, async (req, res) => sendXlsx(res, 'fornitori', await DB.suppliersXlsx(db, DB.parseFilters(req.query), todayRome())));
+
   app.get(`${BASE}/fornitori`, async (req, res) => {
     const params = [];
     const where = ['TRUE'];
@@ -135,6 +194,16 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
 
   // Anagrafica completa (canvas del 21/12/2026): tutte le informazioni di ogni fornitore + aggiornamento dal file, solo campi vuoti
   app.get(`${BASE}/anagrafica`, async (_req, res) => res.json(await A.list(db)));
+  // Documenti dei fornitori come in Vittoria (sola lettura): scatto del file DocumentStatus, anteprima poi «Applica»
+  app.post(`${BASE}/vittoria-documenti/aggiorna`, async (req, res) => {
+    try { res.json(await VD.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
+    catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }
+  });
+  app.get(`${BASE}/fornitori/:id/documenti-vittoria`, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'Fornitore non valido');
+    res.json(await VD.forSupplier(db, id));
+  });
   app.post(`${BASE}/anagrafica/aggiorna`, async (req, res) => {
     try { res.json(await A.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
     catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }
@@ -301,9 +370,17 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
       db.query(`SELECT DISTINCT a.worker_id, t.id AS type_id, t.name, t.validity_rule, t.validity_months FROM hqse_assignments a
                  JOIN hqse_checklist_docs d ON d.checklist_id = a.checklist_id JOIN hqse_doc_types t ON t.id = d.doc_type_id AND NOT t.archived
                  LEFT JOIN hqse_workers w ON w.id = a.worker_id
-                 WHERE a.supplier_id = $1 AND a.vehicle_id IS NULL AND (a.worker_id IS NULL OR w.ended_on IS NULL) ORDER BY t.name`, [s.id]),
+                 WHERE a.supplier_id = $1 AND a.vehicle_id IS NULL AND (a.worker_id IS NULL OR w.ended_on IS NULL) AND (a.valid_to IS NULL OR a.valid_to >= (now() AT TIME ZONE 'Europe/Rome')::date) ORDER BY t.name`, [s.id]),
     ]);
     res.json({ workers, docs: docs.map(d => ({ ...d, validity: H.validityLabel(d.validity_rule, d.validity_months) })) });
+  });
+
+  // storico di un documento dell'azienda: tutte le versioni caricate, dalla più recente (guida Vittoria, icona «storico»)
+  app.get(`${BASE}/fornitori/:id/documenti-storico/:typeId`, async (req, res) => {
+    const s = await supplierOr404(Number(req.params.id));
+    const { rows } = await db.query(`SELECT d.id, d.status, d.file_name, d.file_id IS NOT NULL AS has_file, d.issued_on, d.valid_to, d.extended_to, d.reason, d.uploaded_by, d.created_at, d.decided_at
+        FROM hqse_documents d WHERE d.supplier_id = $1 AND d.worker_id IS NULL AND d.vehicle_id IS NULL AND d.doc_type_id = $2 ORDER BY d.created_at DESC, d.id DESC`, [s.id, Number(req.params.typeId)]);
+    res.json({ rows });
   });
 
   app.post(`${BASE}/fornitori/:id/documenti`, async (req, res) => {
@@ -329,6 +406,18 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     const { rowCount } = await db.query('DELETE FROM hqse_assignments WHERE supplier_id = $1 AND checklist_id = $2 AND worker_id IS NULL AND vehicle_id IS NULL', [s.id, Number(req.params.checklistId)]);
     if (rowCount && cl) await event(s.id, `Tolta la checklist «${cl.name}»`, req.user.id);
     res.json({ ok: true });
+  });
+
+  // «Scadenza associazione» (canvas del 23/12/2026): data passata = checklist non valida; data vuota = riattivata
+  app.put(`${BASE}/fornitori/:id/checklists/:checklistId/scadenza`, async (req, res) => {
+    const s = await supplierOr404(Number(req.params.id));
+    const to = v.date(req.body?.date_to ?? null, 'scadenza associazione') ?? null;
+    const { rows: [cl] } = await db.query('SELECT name FROM hqse_checklists WHERE id = $1', [Number(req.params.checklistId)]);
+    const { rowCount } = await db.query('UPDATE hqse_assignments SET valid_to = $3 WHERE supplier_id = $1 AND checklist_id = $2 AND worker_id IS NULL AND vehicle_id IS NULL', [s.id, Number(req.params.checklistId), to]);
+    if (!rowCount) throw new HttpError(404, 'Questa checklist non è associata al fornitore');
+    const today = todayRome();
+    await event(s.id, !to ? `Riattivata la checklist «${cl.name}»` : to < today ? `Checklist «${cl.name}» non valida dal ${to.split('-').reverse().join('/')}` : `Checklist «${cl.name}»: scadenza associazione ${to.split('-').reverse().join('/')}`, req.user.id);
+    res.json({ ok: true, date_to: to, valid: !to || to >= today });
   });
 }
 

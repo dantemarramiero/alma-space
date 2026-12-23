@@ -41,6 +41,8 @@ function validPin(pin) {
   if (!PIN_RE.test(p)) throw new HttpError(400, 'Il PIN è di 4 numeri');
   return p;
 }
+// un PIN nuovo non può essere tra i primi che uno prova: 0000, 1111…, 1234, 4321…
+const pinFacile = p => /^(\d)\1{3}$/.test(p) || '0123456789012'.includes(p) || '9876543210987'.includes(p);
 
 const deviceOf = ua => {
   const s = String(ua || '');
@@ -56,7 +58,7 @@ const PIN_ALLOWED = [
   /^\/feed(\/|$)/, /^\/posts(\/|$)/, /^\/comments(\/|$)/, /^\/stories(\/|$)/, /^\/media(\/|$)/, /^\/cantieri(\/|$)/,
   /^\/foto-anno(\/|$)/, /^\/consenso$/, /^\/notifications(\/|$)/, /^\/push(\/|$)/, /^\/ideas(\/|$)/, /^\/idee(\/|$)/,
   /^\/hr-point(\/|$)/, /^\/eventi(\/|$)/, /^\/iniziative(\/|$)/, /^\/solidale(\/|$)/, /^\/agora-solidale(\/|$)/,
-  /^\/strategy$/, /^\/feedback(\/|$)/, /^\/clima(\/|$)/, /^\/stream$/,
+  /^\/occhi-aperti(\/|$)/, /^\/notifiche\/preferenze$/, /^\/strategy$/, /^\/feedback(\/|$)/, /^\/clima(\/|$)/, /^\/stream$/,
 ];
 function pinGuard(req, _res, next) {
   if (!req.user?.via_pin) return next();
@@ -132,13 +134,13 @@ function registerEntra(app, { db, auth, gov, audit, isAdmin, baseUrl, express })
 
   // ── API pubbliche della pagina /entra (niente sessione). Tutti in sala dalla stessa rete: limiti larghi per IP ──
   const perMinute = 60 * 1000;
-  app.use('/entra/api', rateLimit({ windowMs: perMinute, max: 600, key: req => req.ip }));
+  app.use('/entra/api', rateLimit({ windowMs: perMinute, max: 6000, key: req => req.ip })); // 200 telefoni in attesa sulla stessa rete chiedono lo stato ogni 4-6 secondi
   app.use('/entra/api', (req, _res, next) => {
     if (!['GET', 'HEAD'].includes(req.method) && req.get('X-Alma') !== '1') return next(new HttpError(403, 'Richiesta non valida'));
     next();
   });
   app.use('/entra/api', express.json({ limit: '10kb' }));
-  const pinLimit = rateLimit({ windowMs: perMinute, max: 40, key: req => req.ip, message: 'Troppi tentativi, riprova tra un minuto' });
+  const pinLimit = rateLimit({ windowMs: perMinute, max: 300, key: req => req.ip, message: 'Troppi tentativi, riprova tra un minuto' });
 
   // dove siamo: telefono di un operaio già entrato, richiesta in attesa, codice del QR valido
   app.get('/entra/api/stato', async (req, res) => {
@@ -187,6 +189,7 @@ function registerEntra(app, { db, auth, gov, audit, isAdmin, baseUrl, express })
     if (!(await codiceOk(req.body?.c))) throw new HttpError(403, 'Inquadra di nuovo il QR', 'codice');
     const p = await personaDa(req.body?.id);
     const pin = validPin(req.body?.pin);
+    if (pinFacile(pin)) throw new HttpError(400, 'PIN troppo facile da indovinare: scegline un altro', 'facile');
     const u = (await statoUtenti([p.email])).get(p.email);
     if (u?.sospeso) throw new HttpError(403, 'Il tuo accesso è sospeso: parla con l\'HR');
     if (u?.pin) throw new HttpError(409, 'Sei già entrato: usa il tuo PIN', 'entrato');
@@ -227,9 +230,14 @@ function registerEntra(app, { db, auth, gov, audit, isAdmin, baseUrl, express })
     if (!u?.pin_hash) throw new HttpError(404, 'Non hai ancora un PIN: rifai «Chi sei?»', 'nopin');
     if (u.sospeso) throw new HttpError(403, 'Il tuo accesso è sospeso: parla con l\'HR');
     if (u.bloccato) throw new HttpError(423, 'PIN bloccato dopo 5 tentativi: chiedi all\'HR di azzerarlo', 'bloccato');
+    // il tentativo si conta prima di guardare il PIN, in un colpo solo: tentativi contemporanei non ne guadagnano altri
+    const { rows: [t] } = await db.query(
+      `UPDATE users SET pin_errori = pin_errori + 1, pin_bloccato_at = CASE WHEN pin_errori + 1 > ${PIN_TRIES} THEN now() ELSE NULL END
+        WHERE id = $1 AND pin_bloccato_at IS NULL RETURNING pin_errori`, [u.id]);
+    const errori = t ? t.pin_errori : PIN_TRIES + 1;
+    if (errori > PIN_TRIES) throw new HttpError(423, 'PIN bloccato dopo 5 tentativi: chiedi all\'HR di azzerarlo', 'bloccato');
     if (!checkPin(pin, u.pin_hash)) {
-      const errori = u.pin_errori + 1;
-      await db.query(`UPDATE users SET pin_errori = $2, pin_bloccato_at = CASE WHEN $2 >= ${PIN_TRIES} THEN now() ELSE NULL END WHERE id = $1`, [u.id, errori]);
+      if (errori >= PIN_TRIES) await db.query('UPDATE users SET pin_bloccato_at = now() WHERE id = $1', [u.id]);
       audit?.log(u.id, 'login_refused', { ip: req.ip, detail: { label: 'PIN sbagliato' } });
       if (errori >= PIN_TRIES) throw new HttpError(423, 'PIN bloccato dopo 5 tentativi: chiedi all\'HR di azzerarlo', 'bloccato');
       const left = PIN_TRIES - errori;

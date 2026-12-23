@@ -656,7 +656,7 @@ export function placeOfSection(section) {
   return '';
 }
 // pagine del telefono con la loro intestazione (niente barra in alto)
-const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno|foto-anno|racconta|bacheca)/;
+const OWN_HEAD = /^#\/(crm\/?(\?.*)?$|crm\/persona\/|crm\/scansiona|biglietto\/?$|energy\/vicino|cantieri|porta-amico|il-nostro-anno|sfide|foto-anno|occhi-aperti|racconta|bacheca)/;
 export const isRoot = section => section in ROOTS;
 
 // ALM2-160: gli operai (o un amministratore che prova la loro vista) hanno la barra Agorà · Cantieri · + · Mezzi · Io
@@ -667,9 +667,10 @@ export function drawBar() {
     const op = m.vistaOperai();
     document.body.classList.toggle('op-vista', op); // gli operai non hanno Alma AI (canvas ALM2-160)
     if (op) m.drawBarOperai(); else drawBarUfficio(bar);
+    markPlace(location.hash.replace(/^#\//, '').split(/[/?]/)[0] || 'home'); // ALM2-227: aprendo una pagina dal link la barra arriva dopo la pagina
   });
 }
-const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'bacheca', idee: 'idee', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'agora', racconta: 'agora', cantieri: 'agora', bacheca: 'bacheca', io: 'io' }; // ALM2-209: Idee nella barra, Cantieri dalla home
+const OPERAI_PLACE = { benvenuto: 'agora', home: 'agora', p: 'bacheca', sfide: 'sfide', idee: 'sfide', 'hr-point': 'agora', 'porta-amico': 'agora', 'il-nostro-anno': 'agora', 'foto-anno': 'sfide', 'occhi-aperti': 'sfide', racconta: 'agora', cantieri: 'agora', bacheca: 'bacheca', io: 'io' }; // ALM2-227: le tre sfide accendono «Sfide»
 function drawBarUfficio(bar) {
   if (bar.dataset.v3 === '1') return;
   bar.dataset.v3 = '1';
@@ -686,9 +687,10 @@ function drawBarUfficio(bar) {
     tab('#/inbox', 'avvisi', 'bell', 'Avvisi', h('span.nav-badge.a2-badge', { 'data-badge': 'notifications', hidden: true })));
 }
 export function markPlace(section) {
-  const p = document.getElementById('m-tabs')?.dataset.v3 === 'operai' ? OPERAI_PLACE[section] || '' : placeOfSection(section);
+  const operai = document.getElementById('m-tabs')?.dataset.v3 === 'operai';
+  const p = operai ? OPERAI_PLACE[section] || '' : placeOfSection(section);
   for (const a of document.querySelectorAll('#m-tabs [data-place]')) a.classList.toggle('active', a.dataset.place === p);
-  document.body.classList.toggle('a2-root', isRoot(section) || OWN_HEAD.test(location.hash));
+  document.body.classList.toggle('a2-root', isRoot(section) || OWN_HEAD.test(location.hash) || (operai && section === 'idee')); // ALM2-227: «‹ Sfide» al posto della barra dell'ufficio
   const t = document.getElementById('m-title');
   if (t) t.textContent = '';
 }

@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "deploy": "node scripts/deploy.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {

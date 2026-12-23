@@ -8,6 +8,7 @@ const fld = (label, control, hint) => h('label.cv-fld', h('span', label), contro
 const input = (attrs = {}) => h('input.input', attrs);
 const tile = (label, big, sub, acc) => h('div.cv-card.hq-tile', { class: acc ? 'acc' : '' }, h('span.hq-lbl', label), h('span.hq-big', String(big)), h('span.hq-sub', sub));
 const cancel = modal => h('button.btn', { type: 'button', on: { click: () => modal().close() } }, 'Annulla'); // modal è una funzione: la finestra non esiste ancora quando si costruiscono i pulsanti
+const dmy = d => String(d).slice(0, 10).split('-').reverse().join('/');
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 const leftLabel = n => (n < 0 ? `scaduto da ${-n} ${n === -1 ? 'giorno' : 'giorni'}` : n === 0 ? 'scade oggi' : n === 1 ? 'domani' : `tra ${n} giorni`);
 
@@ -94,7 +95,8 @@ export async function sitesPage(box) {
   const rows = await get('/api/hqse/cantieri');
   const tot = rows.reduce((a, k) => ({ idonei: a.idonei + (k.counts?.idonei || 0), bloccati: a.bloccati + (k.counts?.bloccati || 0) }), { idonei: 0, bloccati: 0 });
   fill(box,
-    top('Chi può entrare', 'in cantiere oggi', 'Per ogni cantiere aperto: fornitori associati, dipendenti idonei e chi è bloccato.'),
+    top('Chi può entrare', 'in cantiere oggi', 'Per ogni cantiere aperto: fornitori associati, dipendenti idonei e chi è bloccato.',
+      [h('button.btn.btn-primary', { type: 'button', on: { click: () => editSite(null, () => sitesPage(box)) } }, ic('plus', 16), 'Nuovo cantiere')]),
     h('section.hq-tiles',
       tile('Cantieri aperti', rows.length, `${rows.filter(k => k.fornitori).length} con fornitori associati`, true),
       tile('Persone idonee', tot.idonei, 'documenti in regola'),
@@ -102,13 +104,20 @@ export async function sitesPage(box) {
       tile('Avviso', '07:00', 'il capocommessa riceve i bloccati di domani')),
     rows.length ? h('section.cv-card.hq-list', rows.map(k => h('a.hq-row', { href: `#/hqse/cantieri/${k.id}` },
       h('span.hq-av', { 'aria-hidden': 'true' }, ic('hard-hat', 18)),
-      h('span.hq-row-main', h('b', `${k.code} · ${k.name}`), h('span.hq-sub', dots([k.client, k.chief_email]))),
+      h('span.hq-row-main', h('b', `${k.code} · ${k.name}`), h('span.hq-sub', dots([k.client, k.starts_on && `aperto ${dmy(k.starts_on)}`, k.ends_on && `chiude ${dmy(k.ends_on)}`, k.chief_email]))),
       h('span.hq-sub', k.fornitori ? `${k.fornitori} ${k.fornitori === 1 ? 'fornitore' : 'fornitori'}` : 'nessun fornitore'),
       h('span.hq-row-tags',
         k.counts?.bloccati ? pill(`${k.counts.bloccati} bloccat${k.counts.bloccati === 1 ? 'o' : 'i'}`, 'rd') : null,
         k.counts?.in_scadenza ? pill(`${k.counts.in_scadenza} in scadenza`, 'am') : null,
-        k.counts ? pill(`${k.counts.idonei} idone${k.counts.idonei === 1 ? 'o' : 'i'}`, 'gr') : pill('Da associare', 'line')))))
-      : emptyState('hard-hat', 'Nessun cantiere aperto: arrivano da BOSS o dalla direzione.'));
+        k.counts ? pill(`${k.counts.idonei} idone${k.counts.idonei === 1 ? 'o' : 'i'}`, 'gr') : pill('Da associare', 'line'),
+        h('button.cv-lnk', { type: 'button', title: 'Modifica il cantiere', on: { click: e => { e.preventDefault(); e.stopPropagation(); editSite(k.id, () => sitesPage(box)); } } }, 'Modifica')))))
+      : emptyState('hard-hat', 'Nessun cantiere aperto: arrivano da BOSS o si creano da «Nuovo cantiere».'));
+}
+
+// «Nuovo cantiere» / «Modifica» (canvas del 23/12/2026); la scheda sta in hqse-cantiere-form.js
+async function editSite(id, reload) {
+  const { cantiereDialog } = await import('./hqse-cantiere-form.js');
+  cantiereDialog(id, (_c, closed) => { if (closed) reload(); });
 }
 
 export async function sitePage(box, id) {
@@ -124,7 +133,7 @@ export async function sitePage(box, id) {
       eyebrow: dots(['Cantiere', s.site.client, s.site.chief_email && `capocommessa ${s.site.chief_email}`]),
       heading: title(s.site.code, ` · ${s.site.name}`),
       sub: s.checklists_commessa.length ? `Checklist di commessa: ${s.checklists_commessa.map(x => x.name).join(', ')}` : 'Nessuna checklist in più per questa commessa.',
-      actions: [h('button.btn.btn-primary', { type: 'button', on: { click: () => associaDialog(s.site, reload) } }, ic('plus', 16), 'Associa un fornitore')],
+      actions: [h('button.btn', { type: 'button', on: { click: () => editSite(s.site.id, reload) } }, 'Modifica cantiere'), h('button.btn.btn-primary', { type: 'button', on: { click: () => associaDialog(s.site, reload) } }, ic('plus', 16), 'Associa un fornitore')],
     }),
     h('section.hq-tiles',
       tile('Possono entrare', c.idonei, `su ${c.persone} persone associate`, true),

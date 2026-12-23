@@ -60,6 +60,8 @@ function pinPad({ onChange }) {
     stop() { document.removeEventListener('keydown', onKey); },
   };
 }
+// come sul server (routes/entra.js): 0000, 1111…, 1234, 4321…
+const facile = p => /^(\d)\1{3}$/.test(p) || '0123456789012'.includes(p) || '9876543210987'.includes(p);
 let activePad = null;
 const newPad = opts => { activePad?.stop(); activePad = pinPad(opts); return activePad; };
 const noPad = () => { activePad?.stop(); activePad = null; };
@@ -161,7 +163,10 @@ function scegliPin(p, primo = null) {
   const pad = newPad({ onChange: d => { pin = d; avanti.disabled = d.length < 4; err.textContent = ''; } });
   const go = async () => {
     if (pin.length < 4) return;
-    if (!primo) return scegliPin(p, pin);
+    if (!primo) {
+      if (facile(pin)) { pad.reset(); err.textContent = 'Troppo facile da indovinare: scegline un altro.'; return; }
+      return scegliPin(p, pin);
+    }
     if (pin !== primo) { scegliPin(p); return setTimeout(() => { root.querySelector('.en-err').textContent = 'I due PIN non sono uguali: sceglilo di nuovo.'; }, 0); }
     avanti.disabled = true;
     try {
@@ -195,7 +200,7 @@ function attesa(r) {
       if (s.richiesta?.stato === 'rifiutata') { clearInterval(poll); rifiutata(s.richiesta); }
     } catch { /* rete: si riprova */ }
   };
-  poll = setInterval(check, 3000);
+  poll = setInterval(check, 4000 + Math.random() * 2000); // non tutti insieme: in sala sono sulla stessa rete
   const ora = r.created_at ? new Date(r.created_at) : new Date();
   show(
     h('span.en-big-ic', ic('clock', 28)),

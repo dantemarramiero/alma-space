@@ -3,6 +3,7 @@
 // Le scorciatoie le decidono gli amministratori («Modifica»); HR Point e il mio archivio SharePoint ci sono sempre.
 import { h } from './ui.js';
 import { icon } from './icons.js';
+import { moduleVisible } from './store.js';
 
 // ALM2-129 → archivio SharePoint: la pagina dell'hub Almacis mostra a ognuno i soli siti di BU e reparto a cui ha accesso
 export const SHAREPOINT_ARCHIVIO = 'https://almacis.sharepoint.com/sites/Almacis/SitePages/Archivio-Almacis.aspx';
@@ -25,6 +26,8 @@ export function linkTiles(shortcuts = [], { canEdit = false, onEdit } = {}) {
       canEdit ? h('button.ag-tiles-edit', { type: 'button', on: { click: onEdit } }, icon('pencil', { size: 14 }), 'Modifica') : null),
     h('div.ag-tiles-grid',
       own.map(s => tile({ href: s.url, label: s.label, hint: s.hint, ico: s.icon })),
+      // ALM2-225 (tavole 11 e 13): l'ingresso di chi lavora in ufficio, solo quando il modulo è acceso
+      moduleVisible('occhi') ? tile({ href: '#/occhi-aperti', label: 'Occhi aperti', hint: 'Segnala un pericolo, fai una proposta', ico: 'eye', accent: true }) : null,
       // ALM2-128 (tavola H1): HR Point e, al posto della bacheca per area (ALM2-129), l'archivio SharePoint della persona
       tile({ href: '#/hr-point', label: 'HR Point', hint: "Prendi un appuntamento con l'HR", ico: 'calendar', accent: true }),
       tile({ href: SHAREPOINT_ARCHIVIO, label: 'Il mio archivio', hint: 'SharePoint della tua BU e del reparto', ico: 'folder', accent: true })));
