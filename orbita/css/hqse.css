@@ -248,3 +248,18 @@ a.hq-ev { text-decoration: none; }
 @media (max-width: 760px) { .hq-grid3, .hq-grid4 { grid-template-columns: 1fr 1fr; } }
 .hq-sec-b .hq-acts { display: flex; gap: 8px; align-items: center; }
 .hq-sec-b .hq-acts .input { flex: 1; }
+
+/* Scadenza associazione delle checklist e modelli (canvas del 23/12/2026) */
+.hq-menu { position: relative; display: inline-block; }
+.hq-dots { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--cv-line); background: var(--ap-bg); color: var(--cv-ink); cursor: pointer; }
+.hq-dots:hover { background: var(--ap-orange-tint); }
+.hq-dots:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+.hq-menu-p { position: absolute; z-index: 6; right: 0; top: calc(100% + 4px); min-width: 210px; display: grid; gap: 2px; padding: 6px; background: var(--ap-bg); border: 1px solid var(--cv-line); border-radius: 14px; box-shadow: var(--ap-shadow); }
+.hq-menu-p[hidden] { display: none; }
+.hq-menu-p button { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border: 0; background: none; border-radius: 8px; font: inherit; color: var(--cv-ink); cursor: pointer; text-align: left; }
+.hq-menu-p button:hover { background: var(--ap-orange-tint); color: var(--ap-accent-hover); }
+.hq-clh.off { opacity: .85; }
+.hq-off { display: flex; justify-content: space-between; align-items: center; padding: 14px 4px 4px; color: var(--cv-muted); }
+.hq-dl { display: inline-flex; gap: 5px; align-items: center; text-decoration: none; cursor: pointer; border: 1.5px solid var(--ap-success); color: var(--ap-success); background: color-mix(in srgb, var(--ap-success) 12%, var(--ap-white)); font-weight: 500; }
+.hq-dl:hover { background: var(--ap-success); color: var(--ap-white); }
+.hq-tpl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; }

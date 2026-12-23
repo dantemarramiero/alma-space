@@ -5,6 +5,7 @@ import { h, fill, toast, fmtDate, fmtDateTime, loading } from './ui.js';
 import { get, post, put, del, patch } from './api.js';
 import { ic, dots, pill, pageTop, title, card, link, emptyState, cvModal, seg } from './crm-v2.js';
 
+const dmy = v => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
 const STATE_TONE = { da_caricare: 'line', in_verifica: 'bl', respinto: 'rd', integrazione: 'rd', approvato: 'gr', in_scadenza: 'am', scaduto: 'rd' };
 const STATUS_TONE = { registrato: 'line', in_qualifica: 'am', attivo: 'gr', sospeso: 'rd', terminato: 'line' };
 const KIND_LABEL = { fornitore: 'Dell\'azienda', risorsa: 'Dei dipendenti', mezzo: 'Dei mezzi' };
@@ -299,7 +300,6 @@ async function supplierPage(box, id, cfg) {
 }
 
 // Riquadro «Anagrafica» (canvas approvato il 21/12/2026): tutti i dati dell'azienda; barra arancione = casella nata col file di Vittoria
-const dmy = v => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
 function anagraficaCard(s, reload) {
   const f = (label, value, isNew) => h('div', { class: isNew ? 'hq-new' : '' }, h('span.hq-sub', label), h('div', value || h('span.hq-miss', 'manca')));
   const inAddr = s.city && (s.address || '').toLowerCase().includes(s.city.toLowerCase());
@@ -356,26 +356,40 @@ function checklistsCard(s, cfg, reload) {
       h('td', x.state === 'da_caricare' && s.status !== 'terminato'
         ? h('button.cv-pill.hq-go', { type: 'button', title: 'Carica il documento', on: { click: () => uploadDialog(s.id, { typeId: x.type_id, workerId: null }, reload) } }, ic('upload', 13), cfg.doc_states[x.state])
         : pill(cfg.doc_states[x.state], STATE_TONE[x.state])),
-      h('td', x.template || ''),
+      h('td', x.has_template ? h('a.cv-pill.hq-dl', { href: `/api/hqse/doc-types/${x.type_id}/modello`, title: x.template || 'Scarica il modello', download: '' }, ic('download', 13), 'Scarica modello') : x.template || ''),
       h('td', x.document_id ? h('a.cv-lnk', { href: `/api/hqse/documenti/${x.document_id}/file`, target: '_blank', rel: 'noopener' }, 'Apri') : null)))));
+  // «⋮» di ogni checklist: Scadenza associazione (canvas del 23/12/2026) e Togli
+  const rowMenu = c => {
+    const panel = h('div.hq-menu-p', { hidden: true },
+      h('button', { type: 'button', on: { click: () => { panel.hidden = true; scadenzaDialog(s, c, reload); } } }, ic('calendar', 14), 'Scadenza associazione'),
+      h('button', { type: 'button', on: { click: async () => { panel.hidden = true; await del(`/api/hqse/fornitori/${s.id}/checklists/${c.id}`); reload(); } } }, ic('x', 14), 'Togli'));
+    const btn = h('button.hq-dots', { type: 'button', 'aria-label': `Operazioni su ${c.name}`, 'aria-haspopup': 'true', title: 'Operazioni', on: { click: e => { e.stopPropagation(); const open = panel.hidden; document.querySelectorAll('.hq-menu-p').forEach(x => { x.hidden = true; }); panel.hidden = !open; } } }, ic('more', 16));
+    return h('div.hq-menu', btn, panel);
+  };
+  if (!window.__hqMenuClose) { window.__hqMenuClose = true; document.addEventListener('click', () => document.querySelectorAll('.hq-menu-p').forEach(x => { x.hidden = true; })); }
+  let showOff = false;
   const draw = () => fill(body, h('table.hq-clt',
     h('thead', h('tr', ['Checklist', 'Azienda', 'Assoc. cantieri', 'Origine', 'Operazioni'].map(t => h('th', t)))),
-    h('tbody', s.checklists.flatMap(c => {
+    h('tbody', [...s.checklists, ...(showOff ? s.inactive || [] : [])].flatMap(c => {
       const shut = closed.has(c.id);
-      const head = h('tr.hq-clh',
+      const head = h('tr.hq-clh', { class: c.inactive ? 'off' : '' },
         h('td', h('button.hq-clb', { type: 'button', 'aria-expanded': String(!shut), on: { click: () => { shut ? closed.delete(c.id) : closed.add(c.id); draw(); } } },
           ic(shut ? 'chevron-right' : 'chevron-down', 16),
-          h('span', h('b', `${c.code} ${c.name}`), h('span.hq-sub', dots([c.optional && 'facoltativa', `${c.ok} su ${c.total} in regola`]))))),
+          h('span', h('b', `${c.code} ${c.name}`), h('span.hq-sub', dots([c.optional && 'facoltativa', c.inactive ? `Non valida dal ${dmy(c.valid_to)} · il fornitore non la vede` : `${c.ok} su ${c.total} in regola`]))))),
         h('td', { title: 'Checklist dell\'azienda' }, 'Sì'),
         h('td', c.commesse?.length ? c.commesse.join(', ') : 'Tutti'),
         h('td', ORIGINE[c.origin] || 'A mano'),
-        h('td', h('button.cv-lnk', { type: 'button', title: 'Toglie la checklist da questo fornitore', on: { click: async () => { await del(`/api/hqse/fornitori/${s.id}/checklists/${c.id}`); reload(); } } }, 'Togli')));
+        h('td', rowMenu(c)));
       return shut ? [head] : [head, h('tr.hq-cld', h('td', { colspan: 5 }, h('div.hq-scroll', docsTable(c))))];
     }))));
   draw();
   const add = h('button.cv-lnk', { type: 'button', on: { click: () => addChecklist(s, cfg, reload) } }, 'Aggiungi una checklist');
+  // checklist non valide: tutte in fondo, chiuse di base
+  const off = (s.inactive || []).length ? h('div.hq-off', h('span', h('b', 'Checklist non valide'), ' ', pill(String(s.inactive.length), 'am')),
+    h('button.cv-lnk', { type: 'button', on: { click: e => { showOff = !showOff; e.target.textContent = showOff ? 'Nascondi' : 'Mostra'; draw(); } } }, 'Mostra')) : null;
   return card({ title: 'Checklist', icon: 'list-checks', count: s.checklists.length, right: add },
-    s.checklists.length ? body : emptyState('list-checks', s.status === 'terminato' ? 'Fornitore terminato: solo storico, nessuna checklist. Se serve, aggiungila da «Aggiungi una checklist».' : 'Nessuna checklist: con «Materiali» basta l\'anagrafica.'),
+    s.checklists.length || (s.inactive || []).length ? body : emptyState('list-checks', s.status === 'terminato' ? 'Fornitore terminato: solo storico, nessuna checklist. Se serve, aggiungila da «Aggiungi una checklist».' : 'Nessuna checklist: con «Materiali» basta l\'anagrafica.'),
+    off,
     s.vehicle_list.length ? h('div.hq-veh', h('span.hq-lbl', 'Mezzi'), h('span', s.vehicle_list.map(m => dots([m.kind, m.plate])).join(' · '))) : null);
 }
 
@@ -425,8 +439,27 @@ function vittoriaDocsCard(supplierId) {
   return box;
 }
 
+// «Impostare la data di validità» (guida Vittoria): data vuota = riattiva; data passata = checklist non valida
+function scadenzaDialog(s, c, reload) {
+  const d = input({ type: 'date', value: c.valid_to || '', 'aria-label': 'Scadenza associazione' });
+  const ok = h('button.btn.btn-primary', { type: 'button', on: { click: async () => {
+    ok.disabled = true;
+    try {
+      const r = await put(`/api/hqse/fornitori/${s.id}/checklists/${c.id}/scadenza`, { date_to: d.value || null });
+      m.close();
+      toast(!d.value ? 'Checklist riattivata' : r.valid ? 'Scadenza salvata' : 'Checklist non valida: il fornitore non la vede più');
+      reload();
+    } catch (e) { ok.disabled = false; toast(e.message, 'err'); }
+  } } }, ic('check', 14), 'Conferma');
+  const m = cvModal({
+    title: 'Impostare la data di validità',
+    body: h('div.hq-form', h('p.hq-sub', c.name), fld('Scadenza associazione', d, 'Lascia vuoto per riattivare la checklist: il fornitore la rivede e puoi scaricare i modelli. Con una data passata torna non valida.')),
+    actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
+  });
+}
+
 function addChecklist(s, cfg, reload) {
-  const have = new Set(s.checklists.map(c => c.id));
+  const have = new Set([...s.checklists, ...(s.inactive || [])].map(c => c.id));
   const options = cfg.checklists.filter(c => c.kind === 'fornitore' && !have.has(c.id));
   const m = cvModal({
     title: `Aggiungi una checklist a ${s.name}`,
@@ -508,6 +541,23 @@ async function docEditor(box, id, cfg, reload) {
   const notice = input({ value: (t.notice_days || []).join(', '), 'aria-label': 'Reminder' });
   const grace = input({ type: 'number', min: 0, max: 365, value: t.grace_days });
   const tpl = input({ value: t.template_name, placeholder: 'nessuno' });
+  // file del modello (canvas del 23/12/2026): si scarica dalla checklist del fornitore col pulsante verde
+  const tplFile = h('div.hq-tpl');
+  const drawTpl = f => {
+    const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,image/png,image/jpeg,image/webp', hidden: true, on: { change: async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) return toast('Il file supera 8 MB', 'err');
+      try {
+        await put(`/api/hqse/doc-types/${t.id}/modello`, { file: { nome: file.name, mime: file.type, base64: await readBase64(file) } });
+        toast('Modello caricato'); cfgCache = null; reload();
+      } catch (er) { toast(er.message, 'err'); }
+    } } });
+    fill(tplFile, pick, f ? h('span', ic('file-text', 16), ' ', h('b', f.name), h('span.hq-sub', ` · ${Math.max(1, Math.round(f.size / 1024))} KB`)) : h('span.hq-sub', 'Nessun file: il pulsante «Scarica modello» compare quando lo carichi.'),
+      h('button.btn.btn-sm', { type: 'button', on: { click: () => pick.click() } }, f ? 'Sostituisci' : 'Carica il file'),
+      f ? h('button.btn.btn-sm', { type: 'button', on: { click: async () => { await del(`/api/hqse/doc-types/${t.id}/modello`); toast('Modello tolto'); cfgCache = null; reload(); } } }, 'Togli') : null);
+  };
+  drawTpl(t.template_file);
   const blocking = h('input', { type: 'checkbox', checked: t.blocking });
   const checks = [...(t.ai_checks || [])];
   const checksBox = h('div.hq-checks');
@@ -536,7 +586,7 @@ async function docEditor(box, id, cfg, reload) {
     h('b.hq-ed-t', t.name),
     h('span.hq-sub', dots([`in ${t.checklists.map(c => c.code.startsWith('R-') || c.code.startsWith('M-') ? c.name : c.code).join(', ')}`, t.uploaded_by_suppliers ? `caricato da ${t.uploaded_by_suppliers} fornitori` : null])),
     fld('Istruzioni per il fornitore', instr),
-    h('div.hq-grid2', fld('Validità', rule), monthsBox, fld('Reminder (giorni prima)', notice, 'Es. 30, 15, 7'), fld('Proroga dopo la scadenza (giorni)', grace), fld('Modello da scaricare', tpl)),
+    h('div.hq-grid2', fld('Validità', rule), monthsBox, fld('Reminder (giorni prima)', notice, 'Es. 30, 15, 7'), fld('Proroga dopo la scadenza (giorni)', grace), fld('Modello da scaricare', tpl), h('div.cv-fld', h('span', 'Modello del documento (PDF o Word, fino a 8 MB)'), tplFile)),
     h('label.hq-check', blocking, 'Bloccante per il cantiere'),
     h('div.hq-ai-h', h('span.hq-lbl', 'Controlli dell\'AI'), link('Aggiungi un controllo', { on: { click: () => { checks.push({ text: '', on_fail: 'respingi' }); drawChecks(); checksBox.querySelector('.hq-rule:last-child input')?.focus(); } } })),
     checksBox,

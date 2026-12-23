@@ -362,7 +362,7 @@ function registerHqsePortale(app, { db, auth, config, hqseMailer }) {
     const id = sid(req);
     const workerId = Number(b.worker_id) || null;
     const { rows: [t] } = await db.query(`SELECT t.* FROM hqse_assignments a JOIN hqse_checklist_docs d ON d.checklist_id = a.checklist_id
-       JOIN hqse_doc_types t ON t.id = d.doc_type_id WHERE a.supplier_id = $1 AND COALESCE(a.worker_id, 0) = $2 AND COALESCE(a.vehicle_id, 0) = $3 AND t.id = $4 LIMIT 1`,
+       JOIN hqse_doc_types t ON t.id = d.doc_type_id WHERE a.supplier_id = $1 AND COALESCE(a.worker_id, 0) = $2 AND COALESCE(a.vehicle_id, 0) = $3 AND t.id = $4 AND (a.valid_to IS NULL OR a.valid_to >= (now() AT TIME ZONE 'Europe/Rome')::date) LIMIT 1`,
     [id, workerId || 0, Number(b.vehicle_id) || 0, Number(b.doc_type_id)]);
     if (!t) throw new HttpError(400, 'Questo documento non è tra quelli richiesti');
     const mime = String(b.file?.mime || '').toLowerCase();
