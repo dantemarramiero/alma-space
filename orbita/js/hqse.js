@@ -181,7 +181,8 @@ function addSupplier(cfg) {
 const DATE_RULE = { firma: 'Data della firma', rilascio: 'Data del rilascio', attestato: 'Data dell\'attestato' };
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const readBase64 = file => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ko(new Error('File non leggibile')); r.readAsDataURL(file); });
-async function uploadDialog(presetId = null) {
+// preset: da «Da caricare» nella checklist → fornitore, di chi è e documento già scelti (e bloccati); done: cosa fare dopo il caricamento
+async function uploadDialog(presetId = null, preset = null, done = null) {
   const sups = await get('/api/hqse/fornitori');
   let opts = { workers: [], docs: [] };
   let file = null;
@@ -219,6 +220,14 @@ async function uploadDialog(presetId = null) {
     opts = sup.value ? await get(`/api/hqse/fornitori/${sup.value}/caricabili`) : { workers: [], docs: [] };
     fill(who, h('option', { value: '' }, 'L\'azienda'), opts.workers.map(w => h('option', { value: w.id }, `${w.name} (dipendente)`)));
     drawTypes();
+    if (preset) { // scelte già fatte: non si cambiano
+      who.value = String(preset.workerId || '');
+      drawTypes();
+      if (![...type.options].some(o => Number(o.value) === preset.typeId)) return toast('Non trovo questo documento tra quelli da caricare: scegli tu quale', 'err'); // meglio sbloccare che caricare quello sbagliato
+      type.value = String(preset.typeId);
+      drawDate();
+      sup.disabled = who.disabled = type.disabled = true;
+    }
   };
   sup.addEventListener('change', loadSupplier);
   who.addEventListener('change', drawTypes);
@@ -239,6 +248,7 @@ async function uploadDialog(presetId = null) {
       await post(`/api/hqse/fornitori/${sup.value}/documenti`, body);
       m.close();
       toast('Caricato: lo trovi in «Da verificare»');
+      if (done) done();
     } catch (e) { ok.disabled = false; toast(e.message, 'err'); }
   } } }, 'Carica');
   const m = cvModal({
@@ -343,7 +353,9 @@ function checklistsCard(s, cfg, reload) {
       h('td', h('span.hq-note', x.note || ''), x.document_id ? h('button.cv-lnk.hq-note-b', { type: 'button', title: 'Scrivi una nota sul documento', on: { click: e => { e.stopPropagation(); noteDialog(x, reload); } } }, x.note ? 'Modifica' : 'Aggiungi') : null),
       h('td', x.issued_on ? fmtDate(x.issued_on) : ''),
       h('td', x.until ? fmtDate(x.until) : ''),
-      h('td', pill(cfg.doc_states[x.state], STATE_TONE[x.state])),
+      h('td', x.state === 'da_caricare' && s.status !== 'terminato'
+        ? h('button.cv-pill.hq-go', { type: 'button', title: 'Carica il documento', on: { click: () => uploadDialog(s.id, { typeId: x.type_id, workerId: null }, reload) } }, ic('upload', 13), cfg.doc_states[x.state])
+        : pill(cfg.doc_states[x.state], STATE_TONE[x.state])),
       h('td', x.template || ''),
       h('td', x.document_id ? h('a.cv-lnk', { href: `/api/hqse/documenti/${x.document_id}/file`, target: '_blank', rel: 'noopener' }, 'Apri') : null)))));
   const draw = () => fill(body, h('table.hq-clt',

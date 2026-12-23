@@ -230,3 +230,8 @@ a.hq-ev { text-decoration: none; }
 .hq-ct tr.vd-ok td { background: var(--cv-gr-t); }
 .hq-ct tr.vd-bad td { background: var(--cv-rd-t); }
 .hq-ct tr.vd-wait td { background: var(--cv-bl-t); }
+
+/* «Da caricare» nella checklist: si preme per caricare il documento (canvas del 23/12/2026) */
+.hq-go { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font: inherit; border: 1.5px solid var(--ap-accent); background: var(--ap-orange-tint); color: var(--ap-accent-hover); font-weight: 500; }
+.hq-go:hover { background: var(--ap-accent); color: var(--ap-white); }
+.hq-go:focus-visible { outline: none; box-shadow: var(--ap-focus); }

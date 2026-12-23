@@ -96,3 +96,11 @@ test('carica: un file di qualche MB passa; email al fornitore solo se richiesta'
   assert.equal(mail.to, 'referente@carica.it');
   assert.match(mail.subject, /Abbiamo caricato noi: DURC/);
 });
+
+test('la checklist del fornitore dà type_id di ogni documento da caricare (serve al pulsante «Da caricare»)', async () => {
+  const s = (await D('GET', `${B}/fornitori/${sid}`)).body;
+  const docs = s.checklists.flatMap(c => c.docs).filter(d => d.state === 'da_caricare');
+  assert.ok(docs.length > 0);
+  const { body: opts } = await D('GET', `${B}/fornitori/${sid}/caricabili`);
+  for (const d of docs) assert.ok(opts.docs.some(o => o.type_id === d.type_id && !o.worker_id), `manca ${d.name}`);
+});
