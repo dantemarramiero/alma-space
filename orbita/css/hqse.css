@@ -235,3 +235,16 @@ a.hq-ev { text-decoration: none; }
 .hq-go { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font: inherit; border: 1.5px solid var(--ap-accent); background: var(--ap-orange-tint); color: var(--ap-accent-hover); font-weight: 500; }
 .hq-go:hover { background: var(--ap-accent); color: var(--ap-white); }
 .hq-go:focus-visible { outline: none; box-shadow: var(--ap-focus); }
+
+/* «Aggiungi un cantiere» (canvas del 23/12/2026) */
+.modal.cv-dlg.hq-cant { width: min(1000px, calc(100vw - 32px)); max-width: none; }
+.hq-sec { border: 1px solid var(--cv-line); border-radius: 18px; margin-bottom: 14px; overflow: hidden; }
+.hq-sec-h { padding: 9px 16px; font-weight: 500; color: var(--cv-ink); background: var(--ap-surface); }
+.hq-sec-b { padding: 14px 16px; display: grid; gap: 12px; }
+.hq-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.hq-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; align-items: end; }
+.hq-grid4 .w2 { grid-column: span 2; } .hq-grid4 .w4 { grid-column: 1 / -1; }
+.hq-req { color: var(--ap-accent); font-style: normal; }
+@media (max-width: 760px) { .hq-grid3, .hq-grid4 { grid-template-columns: 1fr 1fr; } }
+.hq-sec-b .hq-acts { display: flex; gap: 8px; align-items: center; }
+.hq-sec-b .hq-acts .input { flex: 1; }
