@@ -9,6 +9,7 @@ const S = require('../lib/hqse-stato');
 const P = require('../lib/hqse-portale');
 const C = require('../lib/hqse-carica');
 const A = require('../lib/hqse-anagrafica');
+const DB = require('../lib/hqse-dashboard');
 const VD = require('../lib/hqse-vittoria-docs');
 
 const BASE = '/api/hqse';
@@ -172,6 +173,13 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     for (const r of rows) per[r.status] = r.n;
     res.json({ tutti: rows.reduce((a, r) => a + r.n, 0), ...per });
   });
+
+  // Dashboard documenti ed estrazioni Excel (manuale Vittoria «dashboard», canvas del 23/12/2026)
+  const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const sendXlsx = (res, name, buf) => res.set('Content-Type', XLSX_MIME).set('Content-Disposition', `attachment; filename="${name}-${todayRome()}.xlsx"`).send(buf);
+  app.get(`${BASE}/dashboard`, async (req, res) => res.json(await DB.dashboard(db, DB.parseFilters(req.query), todayRome())));
+  app.get(`${BASE}/dashboard/documenti.xlsx`, async (req, res) => sendXlsx(res, 'documenti-fornitori', await DB.documentsXlsx(db, DB.parseFilters(req.query), todayRome())));
+  app.get(`${BASE}/fornitori.xlsx`, async (req, res) => sendXlsx(res, 'fornitori', await DB.suppliersXlsx(db, DB.parseFilters(req.query), todayRome())));
 
   app.get(`${BASE}/fornitori`, async (req, res) => {
     const params = [];

@@ -37,6 +37,7 @@ export async function hqseView(container, parts = []) {
     if (page === 'reminder') return Z.remindersPage(body);
     return Number(parts[2]) ? Z.sitePage(body, Number(parts[2])) : Z.sitesPage(body);
   }
+  if (page === 'dashboard') return (await import('./hqse-dashboard.js')).dashboardPage(body);
   if (page === 'widget') return widgetPage(body, cfg);
   if (page === 'regole') return rulesPage(body, cfg, { checklist: Number(parts[2]) || null, doc: Number(parts[3]) || null });
   return suppliersPage(body, cfg);
@@ -62,7 +63,9 @@ async function suppliersPage(box, cfg) {
       [h('div.hq-acts',
         h('button.btn.btn-primary', { type: 'button', on: { click: () => addSupplier(cfg) } }, ic('plus', 16), 'Metti in qualifica'),
         h('button.btn', { type: 'button', on: { click: () => uploadDialog() } }, ic('upload', 16), 'Carica'),
-        h('button.btn', { type: 'button', on: { click: () => vittoriaDialog(() => suppliersPage(box, cfg)) } }, ic('refresh-cw', 16), 'Aggiorna da Vittoria'))]),
+        h('button.btn', { type: 'button', on: { click: () => vittoriaDialog(() => suppliersPage(box, cfg)) } }, ic('refresh-cw', 16), 'Aggiorna da Vittoria'),
+        // «Stampa vista corrente» (manuale Vittoria): Excel dei fornitori della vista, con una colonna colorata per ogni checklist
+        h('button.btn', { type: 'button', title: 'Scarica un Excel dei fornitori che vedi ora, con una colonna per ogni checklist', on: { click: () => { location.href = `/api/hqse/fornitori.xlsx?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) })}`; } } }, ic('printer', 16), 'Stampa vista corrente'))]),
     h('div.hq-bar', search, seg([['', 'Tutti', counts.tutti], ...Object.entries(cfg.status).map(([k, l]) => [k, l, counts[k]])], status, k => { status = k; load(); }, { label: 'Stato' })),
     list);
   await load();
