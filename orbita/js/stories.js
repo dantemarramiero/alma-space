@@ -4,11 +4,14 @@ import { get, post, del } from './api.js';
 import { store, userById, firstName } from './store.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { icon } from './social.js';
+import { siteCircles } from './foto-cantieri.js'; // ALM2-229
 
 const DURATION = 5000;
 
 export async function loadStories() {
-  store.stories = await get('/api/stories');
+  const [stories, siti] = await Promise.all([get('/api/stories'), get('/api/foto-cantieri', { quiet: true }).catch(() => null)]);
+  store.stories = stories;
+  store.fotoCantieri = siti?.cantieri || [];
   store.storyRings = new Map(store.stories.map(g => [g.user_id, !g.all_seen]));
   return store.stories;
 }
@@ -24,6 +27,7 @@ export function storiesBar({ onChange } = {}) {
       h('span.ring', { class: mine ? 'ring-seen' : '' }, avatar(store.me, 62),
         h('span.story-add', { title: 'Nuova storia', on: { click: e => { e.stopPropagation(); addStory(refresh); } } }, icon('plus', { size: 14 }))),
       h('span.story-name', 'La tua storia')));
+    bar.append(...siteCircles(store.fotoCantieri || [], draw)); // un tondino per ogni cantiere con le foto, subito dopo la mia storia
     for (const g of store.stories.filter(x => x.user_id !== store.me.id)) {
       const u = userById(g.user_id);
       if (!u) continue;

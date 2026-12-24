@@ -189,3 +189,28 @@ test('ALM2-208 «lascia la medaglia»: a cuori chiusi il bollino sparisce e la v
   assert.ok(feed.includes(a.body.id));
   assert.ok(!feed.includes(b.body.id));
 });
+
+test('ALM2-229: le foto per cantiere, senza le escluse, dal cantiere con la foto più recente', async () => {
+  const cant = async name => (await db.query('INSERT INTO cantieri (code, name) VALUES ($1, $1) RETURNING id', [name])).rows[0].id;
+  const a = await cant('Ponte Nuovo'), b = await cant('Diga Vecchia'), vuoto = await cant('Senza foto');
+  const foto = async () => (await db.query("INSERT INTO media (owner_id, mime, data, width, height) VALUES ($1, 'image/jpeg', $2, 10, 10) RETURNING id", [ids.luca, Buffer.from([0xff, 0xd8, 0xff])])).rows[0].id;
+  const pubblica = async (cantiere_id, n, quando) => {
+    const media_ids = []; for (let i = 0; i < n; i++) media_ids.push(await foto());
+    const p = await LUCA('POST', '/api/posts', { body: 'Prova', media_ids, cantiere_id, autori: [ids.marco] });
+    assert.equal(p.status, 201);
+    await db.query('UPDATE posts SET created_at = $2 WHERE id = $1', [p.body.id, quando]);
+    return p.body.id;
+  };
+  await pubblica(a, 2, '2027-08-01T10:00:00Z');
+  const via = await pubblica(a, 1, '2027-08-03T10:00:00Z');
+  await pubblica(b, 1, '2027-08-02T10:00:00Z');
+  await db.query('UPDATE posts SET gara_esclusa_at = now() WHERE id = $1', [via]);
+  let { body } = await ANNA('GET', '/api/foto-cantieri');
+  const mine = body.cantieri.filter(c => [a, b, vuoto].includes(c.id));
+  assert.deepEqual(mine.map(c => [c.id, c.totale]), [[b, 1], [a, 2]]);
+  assert.deepEqual(mine[1].foto[0].autori, [ids.luca, ids.marco]);
+  ({ body } = await ANNA('GET', `/api/foto-cantieri?cantiere=${a}`));
+  assert.equal(body.cantieri.length, 1);
+  assert.ok(body.cantieri[0].foto.every(p => p.post_id !== via));
+  assert.equal((await fetch(`${base}/api/foto-cantieri`)).status, 401);
+});

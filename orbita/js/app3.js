@@ -9,7 +9,7 @@ import { store, userById, firstName, activeProjects, moduleVisible } from './sto
 import { icon } from './icons.js';
 import { homeView } from './feed.js';
 import { placeOf } from './settimana.js';
-import { fotoButton, siteStories } from './cantieri.js';
+import { fotoButton } from './cantieri.js';
 import { PLACES, savedDove, saveDove, savedToday, fileToData, leggi, skeleton, schedeList } from './biglietti-schede.js';
 import { getMic, releaseMic } from './microfono.js';
 import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
@@ -91,7 +91,7 @@ export function voiceButton({ onText, label = 'Tocca e parla', big = false }) {
 // In alto: saluto, il mio QR, una riga sottile per il lavoro, storie, filtri che restano in alto, la news in evidenza
 // grande e «Oggi in Almacis» (compleanni, nuovi arrivi, anniversari con un pulsante); poi il sondaggio e la bacheca.
 // ALM2-123: comunicazioni aziendali, forum e mercatino dalla vecchia intranet
-const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Cantieri'], ['mercatino', 'Mercatino solidale'], ['grazie', 'Grazie']];
+const AGORA_FILTERS = [['', 'Per te'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['mercatino', 'Mercatino solidale'], ['grazie', 'Grazie']];
 export function agoraView(view, params) {
   // Mercatino e Cantiere solidale sono una cosa sola (Dante 20/12): il Mercatino solidale, #/solidale
   if (params.get('filtro') === 'mercatino') { location.replace('#/solidale'); return () => {}; }
@@ -120,9 +120,8 @@ export function agoraView(view, params) {
   // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata
   // ALM2-207 (Dante 20/12): «Foto dal cantiere» meno in evidenza per gli impiegati: riga bianca dopo i filtri e il primo riquadro
   const foto = fotoButton();
-  // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine; resta sul computer
+  // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine; dal 24/12 nemmeno sul computer
   col?.prepend(head, ...(stories ? [stories] : []), today);
-  siteStories(stories); // le storie dei cantieri davanti a quelle delle persone
   today.after(pills);
   pills.after(top);
   top.after(foto);

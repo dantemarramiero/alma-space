@@ -8,8 +8,7 @@ import { h, fill, avatar, loading, toast, toISODate, timeAgo, isMobile } from '.
 import { get, post } from './api.js';
 import { store, firstName } from './store.js';
 import { icon } from './icons.js';
-import { storiesBar, loadStories, addStory } from './stories.js';
-import { siteStories } from './cantieri.js';
+import { storiesBar, loadStories } from './stories.js';
 import { progressAt } from './welcome.js';
 import { sheet } from './app2.js';
 
@@ -37,21 +36,6 @@ const back = (href = '#/benvenuto', label = 'Alma Space') => h('a.a3-back', { hr
 const head = (eyebrow, ...title) => h('div.op-title', h('span.op-eyebrow', eyebrow), h('h1.a3-hello', ...title));
 const isNew = iso => iso && Date.now() - new Date(iso).getTime() < 7 * 86400000;
 
-// ── «Racconta il cantiere»: foto del cantiere, storia di 24 ore o post in bacheca (escono subito, decisione del 12/12) ──
-export function openRacconta() {
-  const big = (label, sub, ico, cls, run) => h('button.op-choice', { type: 'button', class: cls, on: { click: () => { close(); run(); } } },
-    h('span.op-choice-ico', ic(ico, 26)), h('span.op-choice-t', h('strong', label), h('small', sub)), ic('chevron-right', 20));
-  const close = sheet(h('div.op-sheet',
-    h('div.a3-sheet-head', h('h2', 'Racconta il cantiere'), h('button.a3-round', { type: 'button', 'aria-label': 'Chiudi', on: { click: () => close() } }, ic('x', 20))),
-    big('Foto dal cantiere', 'Va nella storia e nel diario del cantiere', 'camera', 'dark', () => { location.hash = '#/cantieri/foto'; }),
-    big('Storia di 24 ore', 'La vedono i colleghi per un giorno', 'plus', 'or', () => addStory(() => rerender())),
-    big('Post in bacheca', 'Foto e due parole, resta in Alma Space', 'image', 'bl', async () => {
-      const { openComposer } = await import('./feed.js');
-      openComposer({ photos: true, onCreated: () => { toast('Pubblicato in bacheca'); rerender(); } });
-    }),
-    h('p.op-note', 'Esce subito: la vedono tutti i colleghi.')), { label: 'Racconta il cantiere' });
-}
-
 // ── la home ──
 export async function operaiHome(view) {
   fill(view, loading());
@@ -69,7 +53,7 @@ export async function operaiHome(view) {
     h('div.a3-head-r', h('a.a3-me', { href: '#/io', 'aria-label': 'Io: profilo e impostazioni' }, avatar(store.me, 44))));
 
   const stories = storiesBar({});
-  loadStories().then(() => { stories.refresh(); siteStories(stories.el); }).catch(() => {});
+  loadStories().then(() => { stories.refresh(); }).catch(() => {});
 
   const racconta = h('a.op-racconta', { href: '#/racconta' }, // ALM2-202: la pagina con cantiere e autori (tavola 2)
     h('span.op-racconta-ico', ic('camera', 24)),
@@ -99,8 +83,7 @@ export async function operaiHome(view) {
     badge ? h('span.op-tag.op-tile-badge', { class: cls }, badge) : null);
   const grid = h('div.op-grid',
     tile('#/hr-point', 'bl', 'calendar', 'HR Point', 'Prendi un appuntamento'),
-    tile('#/cantieri', 'gy', 'hard-hat', 'Cantieri', 'Foto e diario'), // ALM2-209: le Idee stanno in Sfide, nella barra in basso
-    tile('#/solidale', 'gr', 'gift', 'Mercatino solidale', 'Compra, vendi, regala'),
+    tile('#/solidale', 'gr', 'gift', 'Mercatino solidale', 'In arrivo'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
   // ALM2-227 (Dante 23/12): Foto dell'anno e Occhi aperti stanno in «Sfide», non più qui

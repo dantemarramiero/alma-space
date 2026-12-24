@@ -14,7 +14,6 @@ import { editShortcuts, newPoll, storyModal, personRow, progressAt } from './wel
 import { ticketDone, ticketLater } from './app2.js';
 import { storiesBar, loadStories } from './stories.js';
 import { linkTiles } from './agora-links.js';
-import { climaFaces } from './clima.js';
 
 const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
 const GIORNI = ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'];
@@ -329,8 +328,8 @@ export async function agoraHomeView(view) {
 
   // il saluto sta sopra le due colonne: il calendario parte alla stessa altezza delle storie (Dante, 01/12)
   fill(view, h('div.ag-home',
-    h('div.ag-hello', h('span.ag-eyebrow', dateLabel), // ALM2-201: il saluto continua con «Come stai oggi?» e le faccine
-      h('div.ag-hello-row', h('h1', `${greeting()}, `, h('strong', firstName(store.me)), '! Come stai oggi?'), climaFaces())),
+    h('div.ag-hello', h('span.ag-eyebrow', dateLabel), // Dante 24/12 (ALM2-229): solo il saluto, via «Come stai oggi?» e le faccine
+      h('div.ag-hello-row', h('h1', `${greeting()}, `, h('strong', firstName(store.me)), '!'))),
     h('div.ag-main',
       onbCard, storiesRow, tn, bacheca,
       h('div.ag-two', forum, docs), links),
