@@ -10,6 +10,12 @@ export async function loadUsers() {
   const [users, org] = await Promise.all([get('/api/users'), get('/api/org', { quiet: true }).catch(() => null)]);
   store.users = users;
   if (org) store.people = (org.people || []).filter(p => !p.suspended).map(p => ({ ...p, id: p.user_id || null, avatar_id: p.photo_id || null }));
+  else if (!store.people?.some(p => p.oid)) {
+    // ALM2-228: chi per la privacy non legge l'organigramma sceglie comunque tra i colleghi con l'account (niente account
+    // tecnici né sospesi). Prima l'elenco restava vuoto e non si poteva taggare nessuno.
+    const colleghi = users.filter(u => u.in_org);
+    store.people = colleghi.length ? colleghi : users.filter(u => u.active !== false);
+  }
   return store.users;
 }
 

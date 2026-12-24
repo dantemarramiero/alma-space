@@ -87,11 +87,7 @@ function registerOrg(app, { db, auth, notifier, gov }) {
     // ALM2-214: chi è operaio (stessa regola dell'app operai, con le correzioni a mano) resta fuori dalle tendine del CRM
     const op = require('../lib/operai');
     const o = await op.overrides(db);
-    const fold = e => String(e || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    for (const p of people.rows) {
-      const e = fold(p.email);
-      p.operaio = o.no.includes(e) ? false : o.si.includes(e) ? true : op.byRule(p);
-    }
+    for (const p of people.rows) p.operaio = op.operaioDi(o, p);
     res.json({ people: people.rows, sync: sync.rows[0] || null });
   });
 

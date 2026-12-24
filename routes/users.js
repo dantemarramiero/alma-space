@@ -45,8 +45,17 @@ function registerUsers(app, { db, auth, isAdmin, softwareAccess, fleet, energyAc
   });
 
   app.get('/api/users', async (_req, res) => {
-    const { rows } = await db.query(`SELECT ${USER_COLS} FROM users u ORDER BY u.name`);
-    res.json(rows);
+    // ALM2-228: `in_org` (persona dell'organigramma, non sospesa) e `operaio` servono per scegliere i colleghi a chi,
+    // per la privacy, non legge /api/org. Dell'organigramma non esce altro (niente reparto, responsabile o qualifica).
+    const { rows } = await db.query(
+      `SELECT ${USER_COLS}, u.suspended_at IS NOT NULL AS sospeso, row_to_json(o) AS org
+         FROM users u
+         LEFT JOIN LATERAL (SELECT x.email, x.job_title, x.department, x.qualifica FROM org_people x
+                             WHERE x.oid = u.oid OR lower(x.email) = lower(u.email) ORDER BY (x.oid = u.oid) DESC NULLS LAST LIMIT 1) o ON true
+        ORDER BY u.name`);
+    const operai = require('../lib/operai');
+    const mano = await operai.overrides(db);
+    res.json(rows.map(({ sospeso, org, ...u }) => ({ ...u, in_org: Boolean(org) && !sospeso, operaio: Boolean(org) && operai.operaioDi(mano, org) })));
   });
 
   // Profilo: dati della persona, numeri e griglia dei post.

@@ -122,6 +122,39 @@ test('privacy: Mezzi e Persone su «Niente» chiudono le API; il registro tiene 
   assert.equal((await api(WORKER, 'GET', '/api/org')).status, 200);
 });
 
+test('ALM2-228: con Persone su «Niente» si scelgono comunque i colleghi, senza account tecnici né sospesi', async () => {
+  await db.query("INSERT INTO users (email, name) VALUES ('tecnico228@almacis.it', 'Admin Tecnico'), ('collega228@almacis.it', 'Collega Prova'), ('muratore228@almacis.it', 'Muratore Prova'), ('uscito228@almacis.it', 'Uscito Prova')");
+  await db.query("UPDATE users SET suspended_at = now() WHERE email = 'uscito228@almacis.it'");
+  await db.query("INSERT INTO org_people (oid, name, email, job_title, department) VALUES ('c228', 'Collega Prova', 'collega228@almacis.it', 'Impiegato', 'Riservato'), ('m228', 'Muratore Prova', 'muratore228@almacis.it', 'Muratore', 'Cantieri'), ('u228', 'Uscito Prova', 'uscito228@almacis.it', 'Impiegato', 'Uffici')");
+  await api(ADMIN, 'PUT', '/api/impostazioni/privacy', { matrix: { collaboratore: { persone: 'none' } } });
+  try {
+    assert.equal((await api(WORKER, 'GET', '/api/org')).status, 403);
+    const { status, body } = await api(WORKER, 'GET', '/api/users');
+    assert.equal(status, 200);
+    const di = e => body.find(u => u.email === e);
+    assert.deepEqual([di('collega228@almacis.it').in_org, di('collega228@almacis.it').operaio], [true, false]);
+    assert.deepEqual([di('muratore228@almacis.it').in_org, di('muratore228@almacis.it').operaio], [true, true]);
+    assert.equal(di('tecnico228@almacis.it').in_org, false);
+    assert.equal(di('uscito228@almacis.it').in_org, false);
+    // dell'organigramma non esce altro
+    for (const k of ['org', 'department', 'qualifica', 'manager_oid', 'sospeso']) assert.equal(k in di('collega228@almacis.it'), false);
+
+    // la pagina vera: store.js riempie l'elenco dei colleghi anche quando /api/org risponde 403
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../orbita/js/store.js'), 'utf8')
+      .replace(/import \{ get \} from '.\/api.js';/, 'const get = (...a) => globalThis.__get228(...a);');
+    globalThis.__get228 = async p => { const r = await api(WORKER, 'GET', p); if (r.status !== 200) throw new Error(String(r.status)); return r.body; };
+    const { store, loadUsers } = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    await loadUsers();
+    const nomi = store.people.map(p => p.name);
+    assert.ok(nomi.includes('Collega Prova') && !nomi.includes('Admin Tecnico') && !nomi.includes('Uscito Prova'));
+    assert.ok(store.people.every(p => p.id));
+  } finally {
+    await api(ADMIN, 'PUT', '/api/impostazioni/privacy', { matrix: { collaboratore: { persone: 'all' } } });
+    await db.query("DELETE FROM org_people WHERE oid IN ('c228', 'm228', 'u228')");
+    await db.query("DELETE FROM users WHERE email LIKE '%228@almacis.it'");
+  }
+});
+
 test('eccezione personale: vale più del ruolo, si vede in «Prova come…», si toglie', async () => {
   const e = await api(ADMIN, 'POST', '/api/impostazioni/privacy/eccezioni', { email: WORKER, area: 'mezzi', level: 'none' });
   assert.equal(e.status, 201);
