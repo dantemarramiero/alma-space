@@ -50,7 +50,7 @@ export async function hrView(c, parts, params) {
   fill(c, loading());
   try {
     switch (page) {
-      case 'clima': return (await import('./hr-clima.js')).climaView(c, params); // ALM2-201: le faccine della Home, anonime
+      case 'clima': location.replace('#/hr'); return; // Dante 24/12 (ALM2-229): pagina nascosta, senza faccine non arrivano risposte; dati e hr-clima.js restano
       case 'griglia': return await grigliaView(c);
       case 'mansionario': return await mansionarioView(c, params);
       case 'competenze': return (await import('./pm-skills.js')).competenzePage(c); // ALM2-179: il catalogo delle competenze, da Strategia
