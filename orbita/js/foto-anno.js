@@ -2,6 +2,7 @@
 // informativa privacy, vista operaio per gli amministratori (canvas HcDs5yDWRUeQrefcZZ3tUQ, tavole 1–17, approvato da Dante il 18/12/2026).
 // Le cifre del premio non sono in evidenza per chi partecipa: stanno solo dentro «Come funziona» (tasto «i»);
 // le quote per autore le vedono HR e amministratori nella pagina dell'ufficio, per assegnare il premio.
+import { fotoCantieriPage, fotoSeg } from './foto-cantieri.js'; // ALM2-229
 import { h, fill, avatar, loading, toast, modal, isMobile } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { store, userById, firstName } from './store.js';
@@ -67,7 +68,9 @@ export function testoFotoAnno(d) {
 }
 
 // ── pagina del concorso: telefono (tavole 10–11) o ufficio (tavola 12) ────────────────────────────
-export async function fotoAnnoPage(view) {
+export async function fotoAnnoPage(view, params) {
+  // ALM2-229: «Per cantiere» sta dentro Foto dell'anno (al posto della voce Cantieri)
+  if (params?.get('vista') === 'cantieri' || params?.get('cantiere')) return fotoCantieriPage(view, params);
   fill(view, loading());
   const d = await fotoAnno(true);
   if (!d) { fill(view, h('div.a3-page.op-page', back(...versoSfide()), h('p.op-note', 'Non riesco a caricare il concorso. Riprova tra poco.'))); return; }
@@ -94,6 +97,7 @@ export async function fotoAnnoPage(view) {
   fill(view, h('div.a3-page.op-page.fa-page',
     back(...versoSfide()),
     h('div.op-row', head(`CONCORSO ${d.anno}`, 'La foto ', h('strong', "dell'anno")), infoBtn(d)),
+    fotoSeg('concorso'),
     h('div.fa-hero',
       h('strong', 'Vince la foto con più cuori'),
       h('span', 'Fotografa i tuoi cantieri: i colleghi scelgono la più bella.'),
@@ -127,6 +131,7 @@ function vincitoriPage(view, d) {
   fill(view, h('div.a3-page.op-page.fa-page',
     back(...versoSfide()),
     h('div.op-row', head('DAL 16 DICEMBRE', 'Ecco la foto ', h('strong', "dell'anno")), infoBtn(d)),
+    fotoSeg('concorso'),
     h('p.fa-lock', ic('lock', 16), 'I cuori sono chiusi dal 15/12: la classifica non cambia più.'),
     win.length ? win.map(p => h('div.op-card.fa-win',
       h('a.fa-win-img', { href: `#/p/${p.id}` }, p.media_id ? h('img', { src: mediaUrl(p.media_id), alt: p.titolo }) : null,
@@ -270,8 +275,6 @@ export async function raccontaPage(view, params) {
     const near = await nearbySites(pos);
     if (near.here && !st.scelto && cantieri.some(c => c.id === near.here)) { st.cantiere = near.here; campo.set(near.here); drawGara(); }
   })();
-  // ALM2-207: gli impiegati hanno anche lo scatto veloce per il solo diario del cantiere (gli operai no: per loro non cambia nulla)
-  const diario = vistaOperai(params) ? null : h('a.fa-diario', { href: '#/cantieri/foto' }, ic('book-open', 16), 'Solo nel diario del cantiere, veloce ›');
   fill(view, h('div.a3-page.op-page.op-form.fa-page',
     back(),
     head('NUOVO', 'Racconta il ', h('strong', 'cantiere')),
@@ -284,8 +287,7 @@ export async function raccontaPage(view, params) {
     gara,
     h('div.op-fld', h('label', { for: 'rc-testo' }, 'Due parole (se vuoi)'), h('div.op-with-mic', text, mic)),
     h('p.op-note', 'Esce subito in bacheca: la vedono tutti i colleghi. Le storie spariscono dopo 24 ore e non sono in gara.'),
-    pub,
-    diario));
+    pub));
 }
 
 // ── subito dopo «Pubblica» (ALM2-208, tavola 20 B): in gara sì o no; senza cantiere lo si sceglie con un tocco ──
@@ -319,7 +321,7 @@ function pubblicataPage(view, p, cantieri, d) {
 
 // ── la Bacheca degli operai (tavola 9) ────────────────────────────────────────────────────────────
 // ALM2-208: «Foto dell'anno» = solo le foto in gara (tavola 20)
-const FILTRI = [['', 'Tutto'], ['gara', "Foto dell'anno", 'trophy'], ['comunicazioni', "Dall'azienda"], ['cantieri', 'Dai cantieri'], ['forum', 'Domande'], ['mercatino', 'Mercatino solidale']];
+const FILTRI = [['', 'Tutto'], ['gara', "Foto dell'anno", 'trophy'], ['comunicazioni', "Dall'azienda"], ['forum', 'Domande'], ['mercatino', 'Mercatino solidale']];
 export async function bachecaOperai(view, params) {
   // il Mercatino è il Mercatino solidale (Dante 20/12): #/solidale
   if (params?.get('f') === 'mercatino') { location.replace('#/solidale'); return; }
@@ -409,6 +411,7 @@ function ufficioPage(view, d) {
       h('div.fa-office-btns',
         h('button.btn', { type: 'button', on: { click: () => openInfo(d) } }, ic('book-open', 16), 'Regolamento'),
         d.puo_premi ? h('a.btn.btn-primary', { href: `/api/foto-anno/quote.csv?anno=${anno}`, download: '' }, ic('download', 16), 'Esporta le quote') : null)),
+    fotoSeg('concorso'),
     h('div.card.fa-cal',
       h('div.op-row', h('span.fa-kpi-k', 'CALENDARIO'), h('span.pill', aperti)),
       h('div.fa-cal-steps',
@@ -498,7 +501,7 @@ export function consensoGate({ prova = false } = {}) {
     const gate = h('div.cs-gate', h('div.cs-box',
       h('div.cs-top', h('span.cs-eyebrow', 'PRIMO ACCESSO'), h('h1', 'Benvenuto in ', h('strong', 'Alma Space')),
         h('p', "L'app di tutti noi di Almacis, dal cantiere all'ufficio.")),
-      h('div.cs-card', riga('layout-dashboard', 'La bacheca', ': notizie dall\'azienda e dai colleghi'), riga('hard-hat', 'I cantieri', ': foto e storie della squadra'), riga('calendar', 'HR Point', ' e tutto quello che ti serve')),
+      h('div.cs-card', riga('layout-dashboard', 'La bacheca', ': notizie dall\'azienda e dai colleghi'), riga('hard-hat', 'I cantieri', ': le foto della squadra'), riga('calendar', 'HR Point', ' e tutto quello che ti serve')),
       h('div.cs-bottom',
         h('label.cs-check', { for: 'cs-tick' }, tick, h('span', 'Ho letto e accetto i ', h('a', { href: '#', on: { click: apri } }, "termini d'uso"), " e l'",
           h('a.strong', { href: '#', on: { click: apri } }, 'informativa privacy'), ", compreso l'uso della mia immagine nelle foto pubblicate in Alma Space e sui canali social di Almacis.")),

@@ -9,7 +9,6 @@ import { get, post } from './api.js';
 import { store, firstName } from './store.js';
 import { icon } from './icons.js';
 import { storiesBar, loadStories, addStory } from './stories.js';
-import { siteStories } from './cantieri.js';
 import { progressAt } from './welcome.js';
 import { sheet } from './app2.js';
 
@@ -69,7 +68,7 @@ export async function operaiHome(view) {
     h('div.a3-head-r', h('a.a3-me', { href: '#/io', 'aria-label': 'Io: profilo e impostazioni' }, avatar(store.me, 44))));
 
   const stories = storiesBar({});
-  loadStories().then(() => { stories.refresh(); siteStories(stories.el); }).catch(() => {});
+  loadStories().then(() => { stories.refresh(); }).catch(() => {});
 
   const racconta = h('a.op-racconta', { href: '#/racconta' }, // ALM2-202: la pagina con cantiere e autori (tavola 2)
     h('span.op-racconta-ico', ic('camera', 24)),
@@ -99,8 +98,7 @@ export async function operaiHome(view) {
     badge ? h('span.op-tag.op-tile-badge', { class: cls }, badge) : null);
   const grid = h('div.op-grid',
     tile('#/hr-point', 'bl', 'calendar', 'HR Point', 'Prendi un appuntamento'),
-    tile('#/cantieri', 'gy', 'hard-hat', 'Cantieri', 'Foto e diario'), // ALM2-209: le Idee stanno in Sfide, nella barra in basso
-    tile('#/solidale', 'gr', 'gift', 'Mercatino solidale', 'Compra, vendi, regala'),
+    tile('#/solidale', 'gr', 'gift', 'Mercatino solidale', 'In arrivo'),
     tile('#/porta-amico', 'or', 'handshake', 'Porta un amico', 'Segnala chi lavora bene'));
 
   // ALM2-227 (Dante 23/12): Foto dell'anno e Occhi aperti stanno in «Sfide», non più qui

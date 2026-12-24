@@ -146,7 +146,20 @@ async function initiativeEditor(i, after) {
 const CAT_LABEL = { materiali: 'Materiali', attrezzi: 'Attrezzi', arredi: 'Arredi d\'ufficio', elettronica: 'Elettronica', altro: 'Altro' };
 const ORIGIN_LABEL = { cantiere: 'reso di cantiere', ufficio: 'dall\'ufficio', mio: 'da un collega' };
 
+// ALM2-229 (Dante 24/12): il Mercatino non è ancora aperto. Aprendolo si legge «In arrivo»; per aprirlo: MERCATINO_APERTO = true
+const MERCATINO_APERTO = false;
+function inArrivo(view) {
+  fill(view, h('div.sol-arrivo',
+    h('a.sol-back', { href: '#/benvenuto' }, ic('chevron-left', 18), 'Alma Space'),
+    h('div.sol-arrivo-in',
+      h('span.sol-arrivo-ico', ic('gift', 40)),
+      h('span.sol-arrivo-k', 'Mercatino solidale'),
+      h('h1', 'In arrivo'),
+      h('p', 'Qui potrai comprare, vendere e regalare oggetti ai colleghi.'))));
+}
+
 export async function solidaleView(view, params) {
+  if (!MERCATINO_APERTO) return inArrivo(view);
   const f = { tab: '', free: false };
   const box = h('div.cv.ag2-page', loading());
   fill(view, box);

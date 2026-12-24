@@ -1,5 +1,5 @@
 // Bacheca dell'intranet (prima era la Home): storie, nuovo post, post in evidenza + cronologici a scorrimento
-// infinito, filtri (News aziendali, Dai cantieri, Grazie a…, Del mio reparto) e a lato news fissate e argomenti. Profilo e ticket stanno nella Home.
+// infinito, filtri (News aziendali, Grazie a…, Del mio reparto) e a lato news fissate e argomenti. Profilo e ticket stanno nella Home.
 import { h, clear, fill, avatar, modal, toast, timeAgo, fmtDate, confirmDialog, today, loading, isMobile } from './ui.js';
 import { get, post, del } from './api.js';
 import { store, userById, firstName } from './store.js';
@@ -20,7 +20,7 @@ const CAPTION_CUT = 220;
 export function homeView(view, params) {
   const tag = params.get('tag');
   // Alma Agorà v2 (ALM2-123): comunicazioni aziendali, forum e mercatino dalla vecchia intranet («news» = comunicazioni)
-  const FILTERS = [['', 'Tutto'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['cantieri', 'Dai cantieri'], ['grazie', 'Grazie a…'], ['reparto', 'Del mio reparto']];
+  const FILTERS = [['', 'Tutto'], ['comunicazioni', 'Comunicazioni'], ['forum', 'Forum'], ['grazie', 'Grazie a…'], ['reparto', 'Del mio reparto']];
   const asked = params.get('filtro') === 'news' ? 'comunicazioni' : params.get('filtro');
   const filter = FILTERS.some(([k]) => k && k === asked) ? asked : '';
   // ALM2-158: sull'Agorà del telefono gli ultimi 3 post, poi «Vedi tutta la Bacheca» e i link rapidi in riquadri
@@ -371,11 +371,11 @@ export function postCard(p, opts = {}) {
 
   // post del giorno di un cantiere (storie dai cantieri): a nome del cantiere, con il link al diario
   const head = p.kind === 'cantiere' ? h('header.post-head.post-site',
-    h('a.post-site-ico', { href: `#/cantieri/${p.cantiere_id}`, 'aria-label': `Diario del cantiere ${p.cantiere_name || ''}` }, icon('hard-hat', { size: 20 })),
-    h('div.grow', h('a.post-site-name', { href: `#/cantieri/${p.cantiere_id}` }, h('strong', p.cantiere_name || 'Cantiere')),
+    h('a.post-site-ico', { href: `#/foto-anno?cantiere=${p.cantiere_id}`, 'aria-label': `Foto del cantiere ${p.cantiere_name || ''}` }, icon('hard-hat', { size: 20 })),
+    h('div.grow', h('a.post-site-name', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, h('strong', p.cantiere_name || 'Cantiere')),
       h('div.post-meta', [`${p.media.length} ${p.media.length === 1 ? 'foto' : 'foto'} ${p.cantiere_day === new Date().toLocaleDateString('sv-SE') ? 'oggi' : ''}`.trim(),
         p.cantiere_people ? `${p.cantiere_people} ${p.cantiere_people === 1 ? 'persona' : 'persone'}` : null, timeAgo(p.created_at)].filter(Boolean).join(' · '))),
-    h('a.post-site-diario', { href: `#/cantieri/${p.cantiere_id}` }, 'Diario ›'),
+    h('a.post-site-diario', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, 'Le foto ›'),
     more) : h('header.post-head',
     h('a', { href: `#/u/${p.author_id}` }, ringAvatar(author, 36, { onStory: opts.onStory })),
     p.kind === 'grazie'
@@ -427,8 +427,8 @@ export function postCard(p, opts = {}) {
     actions,
     likesLine(p, () => showLikers(p.id)),
     hasMedia ? caption : null,
-    // il diario del cantiere (#/cantieri/:id) c'è solo sul telefono
-    p.in_gara ? h(isMobile() ? 'a.post-gara-site' : 'span.post-gara-site', isMobile() ? { href: `#/cantieri/${p.cantiere_id}` } : {}, lucide('map-pin', { size: 14 }), `${p.cantiere_name || 'Cantiere'} · in gara`) : null,
+    // ALM2-229: il cantiere porta alle sue foto, dentro Foto dell'anno
+    p.in_gara ? h('a.post-gara-site', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, lucide('map-pin', { size: 14 }), `${p.cantiere_name || 'Cantiere'} · in gara`) : null,
     p.comment_count > p.recent_comments.length
       ? h('button.link-btn.muted.more-comments', { type: 'button', on: { click: () => openPost(p.id, { onChange: refresh }) } }, p.kind === 'forum' ? `Leggi tutte le ${p.comment_count} risposte` : `Mostra tutti i ${p.comment_count} commenti`)
       : null,
@@ -623,12 +623,8 @@ function sideColumn() {
       : h('div.muted.small', 'Nessun evento in programma.'));
   }).catch(() => fill(events, h('div.muted.small', 'Nessun evento in programma.')));
   // ALM2-127: il Mercatino della bacheca è il Mercatino solidale (ex Cantiere solidale, unito il 20/12)
-  get('/api/solidale', { quiet: true }).then(d => {
-    const list = (d?.items || []).filter(x => x.status === 'disponibile').slice(0, 4);
-    fill(market, list.length ? list.map(x => h('a.side-news', { href: '#/solidale' },
-      h('span', h('strong', x.title), h('small.muted', ` · ${x.price ? `${Number(x.price).toLocaleString('it-IT')} €` : 'gratis'}`))))
-      : h('div.muted.small', 'Nessun oggetto per ora.'));
-  }).catch(() => fill(market, h('div.muted.small', 'Nessun oggetto per ora.')));
+  // ALM2-229: finché il Mercatino non apre, anche qui «In arrivo»
+  fill(market, h('div.muted.small', 'In arrivo.'));
   get('/api/feed/side', { quiet: true }).then(d => {
     fill(tags, d.tags.length ? d.tags.map(t => h('a.side-tag', { href: `#/?tag=${encodeURIComponent(t.tag)}` }, `#${t.tag}`))
       : h('div.muted.small', 'Usa # nei post per creare un argomento.'));

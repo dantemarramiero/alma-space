@@ -46,8 +46,6 @@ import { occhiApertiPage } from './occhi-aperti.js'; // ALM2-225
 import { sfidePage } from './sfide.js'; // ALM2-227
 import { fotoAnnoPage, raccontaPage, bachecaOperai, consensoGate, vistaStrip } from './foto-anno.js'; // ALM2-202
 import { agoraView, crmHome, contactPage as contactPage3, scanPage, mioBiglietto, compitiView } from './app3.js';
-import { fotoPage, diarioPage, cantieriPage } from './cantieri.js';
-import { cantieriDesktop, diarioDesktop } from './cantieri-admin.js';
 import { isMobile } from './ui.js';
 import { almaView, setupAlma } from './alma.js';
 import { openFeedback, feedbackView } from './feedback.js';
@@ -400,7 +398,7 @@ async function route() {
       } else await welcomeView(view);
       break;
     case 'foto-anno': // ALM2-202: concorso «Foto dell'anno» (telefono: concorso e vincitori; computer: vista dell'ufficio)
-      await fotoAnnoPage(view);
+      await fotoAnnoPage(view, params);
       break;
     case 'sfide': // ALM2-227: le tre sfide, nella barra degli operai
       if (!isMobile() || !vistaOperai()) { location.replace('#/benvenuto'); return; }
@@ -423,16 +421,9 @@ async function route() {
     case 'il-nostro-anno': // ALM2-160: i numeri dell'anno per tutti
       await annoPage(view);
       break;
-    case 'cantieri': // storie dai cantieri (app 3.0): foto, diario, elenco (cantieri = commesse BOSS, BSAL-1725)
-      if (!isMobile()) { // computer: elenco e diario per la direzione (ALM2-217); la foto si scatta dal telefono
-        if (store.me?.is_admin && parts[1] !== 'foto') { if (Number(parts[1])) await diarioDesktop(view, Number(parts[1])); else await cantieriDesktop(view); }
-        else clear(view).append(h('div.card.empty', h('p', 'Le foto e il diario dei cantieri per ora si usano dal telefono.')));
-        break;
-      }
-      if (parts[1] === 'foto') cleanup = keep(seq, (await fotoPage(view)) || null);
-      else if (Number(parts[1])) cleanup = keep(seq, (await diarioPage(view, Number(parts[1]), params)) || null);
-      else await cantieriPage(view);
-      break;
+    case 'cantieri': // ALM2-229: la voce Cantieri non c'è più; le foto stanno in Foto dell'anno › Per cantiere
+      location.replace(parts[1] === 'foto' && isMobile() ? '#/racconta' : Number(parts[1]) ? `#/foto-anno?cantiere=${Number(parts[1])}` : '#/foto-anno?vista=cantieri');
+      return;
     case 'compiti': // telefono: ticket, passi del CRM e RDA in una lista sola
       if (isMobile()) await compitiView(view, params); else location.replace('#/settimana');
       break;
@@ -636,7 +627,6 @@ async function start() {
   // Alma IT: le voci del team IT solo per amministratori e team IT (il server lo rifiuta comunque agli altri)
   for (const el of document.querySelectorAll('[data-it-team]')) el.hidden = !store.me.software;
   mostra('nav-pm-skills', store.me.is_admin || store.me.hr); // ALM2-143/179: catalogo delle competenze (in HR), amministratori e team HR
-  mostra('nav-cantieri', store.me.is_admin); // ALM2-217: elenco e diario dei cantieri sul computer, per gli amministratori
   mostra('nav-crm-settings', store.me.is_admin); // e le impostazioni del lavoro commerciale
   // «Proposte dal radar» non è più nel menu (19/11): l'ufficio gare lavora nel Radar, la pagina resta su #/crm/gare; // coda dell'ufficio gare (chi è dell'ufficio la trova in La mia settimana)
   mostra('nav-crm-admin-label', store.me.is_admin);

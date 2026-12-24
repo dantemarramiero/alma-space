@@ -48,6 +48,13 @@ function registerFotoAnno(app, { db, gov, isAdmin, notifier }) {
     });
   });
 
+  // ALM2-229: le foto per cantiere. L'elenco porta le 20 più recenti di ognuno (bastano a copertina e tondini), ?cantiere= le porta tutte
+  app.get('/api/foto-cantieri', async (req, res) => {
+    const cantiere = v.int(req.query.cantiere, 'cantiere', { min: 1 }) || null;
+    const list = await fa.perCantiere(db, { cantiere });
+    res.json({ cantieri: cantiere ? list : list.map(c => ({ ...c, foto: c.foto.slice(0, 20) })) });
+  });
+
   app.put('/api/foto-anno/:id/autori', async (req, res) => {
     const id = v.int(req.params.id, 'foto', { min: 1 });
     const { rows: [p] } = await db.query('SELECT author_id, created_at FROM posts WHERE id = $1', [id]);
