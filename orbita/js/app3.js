@@ -120,7 +120,7 @@ export function agoraView(view, params) {
   // ALM2-158: le storie in cima, subito sotto il saluto; poi la giornata
   // ALM2-207 (Dante 20/12): «Foto dal cantiere» meno in evidenza per gli impiegati: riga bianca dopo i filtri e il primo riquadro
   const foto = fotoButton();
-  // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine; resta sul computer
+  // ALM2-205 (Dante 20/12): sul telefono niente «Come stai oggi?» con le faccine; dal 24/12 nemmeno sul computer
   col?.prepend(head, ...(stories ? [stories] : []), today);
   today.after(pills);
   pills.after(top);
