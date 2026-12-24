@@ -163,10 +163,12 @@ test('limite di frequenza sulle modifiche: oltre 120 al minuto risponde 429', as
   assert.notEqual((await api(other, 'POST', '/api/notifications/read')).status, 429);
 });
 
-test('limite di frequenza sull\'accesso: oltre 30 al minuto per IP risponde 429', async () => {
-  let status;
-  for (let i = 0; i < 40; i++) {
-    status = (await fetch(`${base}/auth/dev-login?email=raffica@almacis.it`, { redirect: 'manual' })).status;
-  }
-  assert.equal(status, 429);
+// 600 e non 30 (ALM2-221): in ufficio e in sala tutti escono dallo stesso indirizzo; i PIN hanno il loro blocco dopo 5 errori
+test('limite di frequenza sull\'accesso: oltre 600 al minuto per IP risponde 429', async () => {
+  const prova = async () => { const r = await fetch(`${base}/auth/non-esiste`, { redirect: 'manual' }); await r.arrayBuffer(); return r.status; };
+  const stati = [];
+  for (let i = 0; i < 13; i++) stati.push(...await Promise.all(Array.from({ length: 50 }, prova)));
+  assert.ok(stati.slice(0, 500).every(x => x !== 429)); // gli accessi normali passano
+  assert.equal(await prova(), 429);
+  assert.equal((await fetch(`${base}/auth/dev-login?email=raffica@almacis.it`, { redirect: 'manual' })).status, 429);
 });
