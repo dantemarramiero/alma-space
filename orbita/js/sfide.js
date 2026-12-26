@@ -19,7 +19,7 @@ const vai = (href, label) => h('a.op-btn', { href }, label);
 function tastoFoto(d) {
   if (!d) return null;
   if (d.fase === 'presto') return h('button.op-btn', { type: 'button', on: { click: () => openInfo(d) } }, 'Come funziona');
-  return d.fase === 'chiuso' ? vai('#/foto-anno', 'Guarda chi ha vinto') : vai('#/racconta', 'Pubblica una foto');
+  return d.fase === 'chiuso' ? vai('#/foto-anno?vista=concorso', 'Guarda chi ha vinto') : vai('#/racconta', 'Pubblica una foto');
 }
 
 export async function sfidePage(view) {
@@ -28,7 +28,7 @@ export async function sfidePage(view) {
   const foto = testoFotoAnno(d);
   fill(view, h('div.a3-page.op-page',
     h('div.op-title', h('span.op-eyebrow', 'PER TUTTI, CANTIERE E UFFICIO'), h('h1.a3-hello', 'Le nostre ', h('strong', 'sfide'))),
-    sfida({ href: '#/foto-anno', ico: 'camera', titolo: foto.titolo, sub: foto.sub, tasto: tastoFoto(d) }),
+    sfida({ href: '#/foto-anno?vista=concorso', ico: 'camera', titolo: foto.titolo, sub: foto.sub, tasto: tastoFoto(d) }),
     // Occhi aperti segue il suo interruttore in Impostazioni › Moduli
     moduleVisible('occhi') ? sfida({ href: '#/occhi-aperti', ico: 'eye', titolo: 'Occhi aperti', sub: 'Segnala un pericolo, fai una proposta', tasto: vai('#/occhi-aperti/segnala', 'Segnala') }) : null,
     sfida({ href: '#/idee', ico: 'lightbulb', titolo: 'Laboratorio delle idee', sub: 'La tua idea per lavorare meglio', tasto: vai('#/idee?new=1', "Proponi un'idea") })));

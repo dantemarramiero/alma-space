@@ -422,7 +422,7 @@ async function route() {
       await annoPage(view);
       break;
     case 'cantieri': // ALM2-229: la voce Cantieri non c'è più; le foto stanno in Foto dell'anno › Per cantiere
-      location.replace(parts[1] === 'foto' && isMobile() ? '#/racconta' : Number(parts[1]) ? `#/foto-anno?cantiere=${Number(parts[1])}` : '#/foto-anno?vista=cantieri');
+      location.replace(parts[1] === 'foto' && isMobile() ? '#/racconta' : Number(parts[1]) ? `#/foto-anno?cantiere=${Number(parts[1])}` : '#/foto-anno');
       return;
     case 'compiti': // telefono: ticket, passi del CRM e RDA in una lista sola
       if (isMobile()) await compitiView(view, params); else location.replace('#/settimana');

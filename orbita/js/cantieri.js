@@ -3,6 +3,7 @@
 import { h } from './ui.js';
 import { get } from './api.js';
 import { icon } from './icons.js';
+import { nomeCantiere } from './cantiere-scelta.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 
@@ -34,7 +35,7 @@ export function fotoButton() {
     if (!pos) return;
     const d = await nearbySites(pos);
     const here = d.cantieri.find(c => c.id === d.here);
-    if (here) { sub.textContent = `Sei al cantiere ${here.name}`; btn.href = `#/racconta?cantiere=${encodeURIComponent(here.id)}`; }
+    if (here) { sub.textContent = `Sei al cantiere ${nomeCantiere(here).title}`; btn.href = `#/racconta?cantiere=${encodeURIComponent(here.id)}`; }
   })();
   return btn;
 }

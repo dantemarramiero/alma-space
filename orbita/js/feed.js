@@ -371,8 +371,8 @@ export function postCard(p, opts = {}) {
 
   // post del giorno di un cantiere (storie dai cantieri): a nome del cantiere, con il link al diario
   const head = p.kind === 'cantiere' ? h('header.post-head.post-site',
-    h('a.post-site-ico', { href: `#/foto-anno?cantiere=${p.cantiere_id}`, 'aria-label': `Foto del cantiere ${p.cantiere_name || ''}` }, icon('hard-hat', { size: 20 })),
-    h('div.grow', h('a.post-site-name', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, h('strong', p.cantiere_name || 'Cantiere')),
+    h('a.post-site-ico', { href: `#/foto-anno?cantiere=${p.cantiere_id}`, 'aria-label': `Foto del cantiere ${nomeCantiere({ name: p.cantiere_name }).title}` }, icon('hard-hat', { size: 20 })),
+    h('div.grow', h('a.post-site-name', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, h('strong', nomeCantiere({ name: p.cantiere_name }).title || 'Cantiere')),
       h('div.post-meta', [`${p.media.length} ${p.media.length === 1 ? 'foto' : 'foto'} ${p.cantiere_day === new Date().toLocaleDateString('sv-SE') ? 'oggi' : ''}`.trim(),
         p.cantiere_people ? `${p.cantiere_people} ${p.cantiere_people === 1 ? 'persona' : 'persone'}` : null, timeAgo(p.created_at)].filter(Boolean).join(' · '))),
     h('a.post-site-diario', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, 'Le foto ›'),
@@ -383,7 +383,7 @@ export function postCard(p, opts = {}) {
         h('div.post-meta', ['Grazie a…', p.pillar || null, timeAgo(p.created_at)].filter(Boolean).join(' · ')))
       : h('div.grow', h('div', userLink(author)), h('div.post-meta', [author?.job_title, timeAgo(p.created_at)].filter(Boolean).join(' · '))),
     p.pinned_at ? h('span.pinned', icon('pin', { size: 14 }), 'In evidenza') : null,
-    p.medaglia ? h('a.post-medal', { href: '#/foto-anno', title: `Medaglia del cantiere ${p.medaglia}: la foto con più cuori` }, lucide('badge-check', { size: 14 }), 'Medaglia') : null, // ALM2-202
+    p.medaglia ? h('a.post-medal', { href: '#/foto-anno?vista=concorso', title: `Medaglia del cantiere ${nomeCantiere({ name: p.medaglia }).title}: la foto con più cuori` }, lucide('badge-check', { size: 14 }), 'Medaglia') : null, // ALM2-202
     more);
 
   // comunicazione, discussione del forum, annuncio del mercatino (ALM2-123): etichetta e titolo sopra il testo
@@ -420,15 +420,15 @@ export function postCard(p, opts = {}) {
     hasMedia ? (p.in_gara || p.foto_anno // ALM2-208: bollino «Foto dell'anno» sulla foto in gara (tavola 20); a cuori chiusi solo la vincitrice (tavola 11)
       ? h('div.post-gara-wrap', carousel(p.media, { onDoubleTap: () => toggleLike(true) }),
         p.foto_anno
-          ? h('a.post-gara.win', { href: '#/foto-anno', title: `La foto dell'anno ${p.foto_anno}` }, lucide('trophy', { size: 16 }), `Foto dell'anno ${p.foto_anno}`)
-          : h('a.post-gara', { href: '#/foto-anno', title: "In gara per la Foto dell'anno" }, lucide('trophy', { size: 16 }), "Foto dell'anno"))
+          ? h('a.post-gara.win', { href: '#/foto-anno?vista=concorso', title: `La foto dell'anno ${p.foto_anno}` }, lucide('trophy', { size: 16 }), `Foto dell'anno ${p.foto_anno}`)
+          : h('a.post-gara', { href: '#/foto-anno?vista=concorso', title: "In gara per la Foto dell'anno" }, lucide('trophy', { size: 16 }), "Foto dell'anno"))
       : carousel(p.media, { onDoubleTap: () => toggleLike(true) })) : null,
     !hasMedia && caption ? h('div.post-text', caption) : null,
     actions,
     likesLine(p, () => showLikers(p.id)),
     hasMedia ? caption : null,
     // ALM2-229: il cantiere porta alle sue foto, dentro Foto dell'anno
-    p.in_gara ? h('a.post-gara-site', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, lucide('map-pin', { size: 14 }), `${p.cantiere_name || 'Cantiere'} · in gara`) : null,
+    p.in_gara ? h('a.post-gara-site', { href: `#/foto-anno?cantiere=${p.cantiere_id}` }, lucide('map-pin', { size: 14 }), `${nomeCantiere({ name: p.cantiere_name }).title || 'Cantiere'} · in gara`) : null,
     p.comment_count > p.recent_comments.length
       ? h('button.link-btn.muted.more-comments', { type: 'button', on: { click: () => openPost(p.id, { onChange: refresh }) } }, p.kind === 'forum' ? `Leggi tutte le ${p.comment_count} risposte` : `Mostra tutti i ${p.comment_count} commenti`)
       : null,

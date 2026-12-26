@@ -1,5 +1,5 @@
 // ALM2-229 · Le foto per cantiere (Dante 24/12/2026). La voce «Cantieri» non c'è più: le foto pubblicate con un cantiere stanno
-//   · in Foto dell'anno › Per cantiere (#/foto-anno?vista=cantieri, #/foto-anno?cantiere=ID)
+//   · in Foto dell'anno › Per cantiere (#/foto-anno, #/foto-anno?cantiere=ID)
 //   · nei tondini accanto a «La tua storia»: uno per cantiere, un tocco apre le foto a schermo intero.
 import { h, fill, loading, isMobile, timeAgo } from './ui.js';
 import { get } from './api.js';
@@ -7,6 +7,7 @@ import { userById, firstName } from './store.js';
 import { icon } from './icons.js';
 import { mediaUrl } from './media.js';
 import { nomeCantiere } from './cantiere-scelta.js';
+import { versoSfide } from './operai.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 const quante = n => `${n} foto`;
@@ -29,7 +30,7 @@ export function siteCircles(list, redraw) {
         h('img.fc-tondo', { src: mediaUrl(c.foto[0].media_id), alt: '' }), h('span.fc-casco', { 'aria-hidden': 'true' }, ic('hard-hat', 13))),
       h('span.story-name', title));
   });
-  if (list.length > MAX) out.push(h('a.story-item.fc-story', { href: '#/foto-anno?vista=cantieri' }, h('span.ring.ring-seen', h('span.fc-tondo.fc-altri', `+${list.length - MAX}`)), h('span.story-name', 'Tutti')));
+  if (list.length > MAX) out.push(h('a.story-item.fc-story', { href: '#/foto-anno' }, h('span.ring.ring-seen', h('span.fc-tondo.fc-altri', `+${list.length - MAX}`)), h('span.story-name', 'Tutti')));
   return out;
 }
 
@@ -72,7 +73,7 @@ export function openFotoCantiere(list, start = 0, { foto = 0, onClose, solo = fa
 
 // ── Foto dell'anno: «Il concorso · Per cantiere» ──
 export const fotoSeg = cur => h('nav.fc-seg', { 'aria-label': "Foto dell'anno" },
-  [['concorso', 'Il concorso', '#/foto-anno'], ['cantieri', 'Per cantiere', '#/foto-anno?vista=cantieri']].map(([k, l, href]) =>
+  [['cantieri', 'Per cantiere', '#/foto-anno'], ['concorso', 'Il concorso', '#/foto-anno?vista=concorso']].map(([k, l, href]) =>
     h('a', { href, class: k === cur ? 'on' : '', 'aria-current': k === cur ? 'page' : null }, l)));
 
 export async function fotoCantieriPage(view, params) {
@@ -87,9 +88,9 @@ export async function fotoCantieriPage(view, params) {
 
   if (id) {
     const c = d.cantieri[0];
-    if (!c) return wrap(indietro('#/foto-anno?vista=cantieri', 'Per cantiere'), h('p.op-note', 'Questo cantiere non ha ancora foto.'));
+    if (!c) return wrap(indietro('#/foto-anno', 'Per cantiere'), h('p.op-note', 'Questo cantiere non ha ancora foto.'));
     const { title, code } = nomeCantiere(c);
-    return wrap(indietro('#/foto-anno?vista=cantieri', 'Per cantiere'),
+    return wrap(indietro('#/foto-anno', 'Per cantiere'),
       testa([code, quante(c.totale)].filter(Boolean).join(' · ').toUpperCase(), h('strong', title)),
       h('div.fc-griglia', c.foto.map((p, i) => h('button.fc-foto', { type: 'button', 'aria-label': `Apri la foto di ${autori(p.autori)}`, on: { click: () => openFotoCantiere([c], 0, { foto: i, solo: true }) } },
         h('img', { src: mediaUrl(p.media_id), alt: p.testo || '', loading: 'lazy' }),
@@ -109,7 +110,7 @@ export async function fotoCantieriPage(view, params) {
   draw('');
   const cerca = h('input.fc-cerca', { type: 'search', placeholder: 'Cerca un cantiere', 'aria-label': 'Cerca un cantiere', on: { input: e => draw(e.target.value.trim()) } });
   const anno = "dell'anno";
-  wrap(mob ? indietro('#/foto-anno', "Foto dell'anno") : null,
+  wrap(mob ? indietro(...versoSfide()) : null,
     testa(mob ? 'LE FOTO DI TUTTI' : 'ALMA SPACE · CONCORSO', 'La foto ', h('strong', anno)),
     fotoSeg('cantieri'), d.cantieri.length > 6 ? cerca : null, list);
 }

@@ -9,6 +9,7 @@
 //   PUT  /api/occhi-aperti/:id/chiusura       HQSE: sistemata, realizzata o «non si può fare» (con il motivo), condivisione
 // I percorsi stanno fuori da /api/hqse, che è riservato a chi usa il modulo HQSE.
 const { HttpError, v } = require('../lib/http');
+const nomeCantiere = require('../lib/nome-cantiere');
 const { checkOwnMedia } = require('../lib/media');
 const O = require('../lib/occhi-aperti');
 
@@ -88,7 +89,7 @@ function registerOcchiAperti(app, { db, gov, isAdmin, notifier, push }) {
     // riceve HQSE; se nell'organigramma non c'è ancora nessuno con quel ruolo, gli amministratori
     const g = await gestori();
     const a = g.some(x => x.qhse) ? g.filter(x => x.qhse) : g;
-    await avvisa(a.map(x => x.id), req.user.id, 'Occhi aperti', `${tipo === 'proposta' ? 'propone' : 'segnala'} «${O.titolo(testo)}»${cantiere ? ` · ${cantiere.name}` : ''}`, `/hqse/occhi/${s.id}`);
+    await avvisa(a.map(x => x.id), req.user.id, 'Occhi aperti', `${tipo === 'proposta' ? 'propone' : 'segnala'} «${O.titolo(testo)}»${cantiere ? ` · ${nomeCantiere(cantiere.name)}` : ''}`, `/hqse/occhi/${s.id}`);
     res.status(201).json({ id: s.id, tipo, created_at: s.created_at });
   });
 

@@ -214,3 +214,13 @@ test('ALM2-229: le foto per cantiere, senza le escluse, dal cantiere con la foto
   assert.ok(body.cantieri[0].foto.every(p => p.post_id !== via));
   assert.equal((await fetch(`${base}/api/foto-cantieri`)).status, 401);
 });
+
+test('ALM2-229: i nomi dei cantieri sono puliti, uguali sul server e nell\'app', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../orbita/js/cantiere-scelta.js'), 'utf8');
+  const app = new Function(`${src.match(/export function nomeCantiere[\s\S]*?\n}/)[0].replace('export ', '')}; return nomeCantiere;`)();
+  const server = require('../lib/nome-cantiere');
+  for (const [raw, pulito] of [['AQ_beni_culturali_lotto2_Aquila_COD2885', 'AQ beni culturali lotto2 Aquila'], ['.0 aggregato_Brittoli_COD2735', 'aggregato Brittoli'],
+    ['Pescara Energia_COD2958.0', 'Pescara Energia'], ['DEPURATORE GROTTAMMARE - OPERE ELETTRICHE', 'DEPURATORE GROTTAMMARE - OPERE ELETTRICHE'], ['COD1234', 'COD1234'], ['', '']]) {
+    assert.equal(server(raw), pulito); assert.equal(app({ name: raw }).title, pulito);
+  }
+});

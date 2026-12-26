@@ -616,9 +616,9 @@ export async function ioView(view) {
       h('a', { href: '#/lavoro' }, h('strong', String(home.my.open)), h('small', 'ticket aperti')),
       h('a', { href: '#/settimana' }, h('strong', cal ? String(meets) : '–'), h('small', 'incontri questa settimana')),
       h('span', h('strong.orange', String(grazie)), h('small', 'grazie in 30 giorni'))),
-    mieMedaglie.length ? h('a.a2-card.fa-io-medal', { href: '#/foto-anno' }, h('span.fa-medal-ico', icon('badge-check', { size: 20 })),
+    mieMedaglie.length ? h('a.a2-card.fa-io-medal', { href: '#/foto-anno?vista=concorso' }, h('span.fa-medal-ico', icon('badge-check', { size: 20 })),
       h('span', h('strong', mieMedaglie.length === 1 ? 'Hai una medaglia' : `Hai ${mieMedaglie.length} medaglie`),
-        h('small', mieMedaglie.map(m => m.cantiere).join(', ')))) : null,
+        h('small', mieMedaglie.map(m => foto.nomeCantiere({ name: m.cantiere }).title).join(', ')))) : null,
     foto.vistaCard(), // ALM2-202: gli amministratori guardano l'app come un operaio (tavola 16)
     operai ? operaiLines : h('nav.a2-card.a2-lines',
       line('#/esplora', 'Tutte le funzioni', 'grid-3x3'), // app 3.0: Esplora non è più nella barra in basso

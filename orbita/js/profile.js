@@ -6,6 +6,7 @@ import { store, loadUsers, activeProjects } from './store.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { icon, richText, ringAvatar } from './social.js';
 import { openPost } from './feed.js';
+import { nomeCantiere } from './cantiere-scelta.js';
 import { messageButton } from './teams.js';
 import { loadStories, openStories } from './stories.js';
 
@@ -35,8 +36,8 @@ export async function profileView(view, id) {
           : [messageButton(p), store.me.is_admin ? h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'Compleanno e data di assunzione (per la pagina di benvenuto)', on: { click: () => editDates(p) } }, lucide('cake', { size: 16 }), 'Date') : null]),
       h('div.profile-stats', stat(p.post_count, p.post_count === 1 ? 'post' : 'post'), stat(p.likes_received, 'mi piace ricevuti'), operai ? null : stat(p.open_tickets, 'ticket aperti')),
       h('div.profile-handle', `@${p.handle}`, p.job_title ? h('span', ` · ${p.job_title}`) : null),
-      p.medaglie?.length ? h('a.profile-medals', { href: '#/foto-anno' }, lucide('badge-check', { size: 16 }),
-        p.medaglie.length === 1 ? `Medaglia del cantiere ${p.medaglie[0].cantiere}` : `${p.medaglie.length} medaglie dei cantieri: ${p.medaglie.map(m => m.cantiere).join(', ')}`) : null, // ALM2-202
+      p.medaglie?.length ? h('a.profile-medals', { href: '#/foto-anno?vista=concorso' }, lucide('badge-check', { size: 16 }),
+        p.medaglie.length === 1 ? `Medaglia del cantiere ${nomeCantiere({ name: p.medaglie[0].cantiere }).title}` : `${p.medaglie.length} medaglie dei cantieri: ${p.medaglie.map(m => nomeCantiere({ name: m.cantiere }).title).join(', ')}`) : null, // ALM2-202
       p.bio ? h('p.profile-bio', richText(p.bio)) : own ? h('p.profile-bio.muted', 'Aggiungi una presentazione: cosa fai, su cosa lavori.') : null,
       h('a.small.muted', { href: `mailto:${p.email}` }, p.email)));
 

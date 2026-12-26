@@ -10,7 +10,8 @@ import { icon } from './icons.js';
 import { mediaUrl, pickImages, uploadImage } from './media.js';
 import { sheet } from './app2.js';
 import { orgPeople, matchPeople, userIdOf } from './persone-cerca.js';
-import { campoCantiere, cantiereIniziale, scegliCantiere } from './cantiere-scelta.js'; // ALM2-219
+import { campoCantiere, cantiereIniziale, scegliCantiere, nomeCantiere } from './cantiere-scelta.js'; // ALM2-219
+export { nomeCantiere };
 import { vistaOperai, versoSfide } from './operai.js'; // ALM2-227
 
 const ic = (name, size = 22) => icon(name, { size });
@@ -69,8 +70,8 @@ export function testoFotoAnno(d) {
 
 // ── pagina del concorso: telefono (tavole 10–11) o ufficio (tavola 12) ────────────────────────────
 export async function fotoAnnoPage(view, params) {
-  // ALM2-229: «Per cantiere» sta dentro Foto dell'anno (al posto della voce Cantieri)
-  if (params?.get('vista') === 'cantieri' || params?.get('cantiere')) return fotoCantieriPage(view, params);
+  // Dante 26/12: aprendo Foto dell'anno si vede prima «Per cantiere»; il concorso è ?vista=concorso (ci portano Sfide, coppe e medaglie)
+  if (params && params.get('vista') !== 'concorso') return fotoCantieriPage(view, params);
   fill(view, loading());
   const d = await fotoAnno(true);
   if (!d) { fill(view, h('div.a3-page.op-page', back(...versoSfide()), h('p.op-note', 'Non riesco a caricare il concorso. Riprova tra poco.'))); return; }
@@ -79,7 +80,7 @@ export async function fotoAnnoPage(view, params) {
   const classRow = p => h('a.fa-row', { href: `#/p/${p.id}` },
     h('span.fa-pos', { class: p.posizione === 1 ? 'first' : '' }, String(p.posizione)),
     thumb(p.media_id),
-    h('span.fa-row-t', h('strong', p.titolo), h('small', `${p.cantiere} · ${autoriTxt(p.autori)}`)),
+    h('span.fa-row-t', h('strong', p.titolo), h('small', `${nomeCantiere({ name: p.cantiere }).title} · ${autoriTxt(p.autori)}`)),
     h('span.fa-hearts', ic('heart', 16), String(p.cuori)));
   const list = h('div.fa-list');
   let tutte = false;
@@ -138,7 +139,7 @@ function vincitoriPage(view, d) {
         h('span.fa-win-tag', `Foto dell'anno ${d.anno}`)),
       h('div.fa-win-b',
         h('div.op-row', h('strong.fa-win-t', p.titolo), h('span.fa-hearts', ic('heart', 16), String(p.cuori))),
-        h('small', p.cantiere),
+        h('small', nomeCantiere({ name: p.cantiere }).title),
         h('span.op-k', 'GLI AUTORI'),
         h('div.fa-authors', p.autori.map(id => h('span.fa-author', avatar(userById(id) || { id, name: nomeBreve(id) }, 36), h('span', nomeBreve(id)))))))) 
       : h('p.op-note', 'Quest\'anno nessuna foto ha preso cuori.'),
@@ -146,7 +147,7 @@ function vincitoriPage(view, d) {
     medaglie.length ? h('div.op-card.fa-box',
       h('span.op-k', `MEDAGLIE DEI CANTIERI ${d.anno}`),
       medaglie.map(m => h('div.fa-med-row', h('span.fa-medal-ico', ic('badge-check', 18)),
-        h('span.op-tile-t', h('strong', m.cantiere), h('small', m.foto.map(f => `«${f.titolo}» · ${autoriTxt(f.autori)}`).join(' · ') + ` · ${cuoriTxt(m.cuori)}`))))) : null,
+        h('span.op-tile-t', h('strong', nomeCantiere({ name: m.cantiere }).title), h('small', m.foto.map(f => `«${f.titolo}» · ${autoriTxt(f.autori)}`).join(' · ') + ` · ${cuoriTxt(m.cuori)}`))))) : null,
     h('p.op-note', `Dal 1° gennaio si riparte da zero: le foto nuove sono in gara per il ${d.anno + 1}.`)));
 }
 
@@ -299,7 +300,7 @@ function pubblicataPage(view, p, cantieri, d) {
   if (p.in_gara) {
     esito = h('div.op-card.fa-done-gara', h('span.op-ico.or', ic('trophy', 22)),
       h('span', h('strong', "È in gara per la Foto dell'anno"),
-        h('small', `Cantiere ${p.cantiere_name || ''}.${altri.length ? ` Autori: ${autoriConTu([p.author_id, ...altri])}.` : ''}`)));
+        h('small', `Cantiere ${nomeCantiere({ name: p.cantiere_name }).title}.${altri.length ? ` Autori: ${autoriConTu([p.author_id, ...altri])}.` : ''}`)));
   } else if (foto && !p.cantiere_id && d?.fase !== 'chiuso') {
     // ALM2-219: la stessa ricerca di Racconta, mai l'elenco intero
     const scegli = () => scegliCantiere({ cantieri, nessuno: false, onPick: async c => {
@@ -391,7 +392,7 @@ function ufficioPage(view, d) {
   const riammetti = p => async () => { try { await del(`/api/foto-anno/${p.id}/escludi`); toast('Foto riammessa'); fotoAnnoPage(view); } catch (err) { toast(err.message, 'err'); } };
   const row = p => h('tr', { class: p.esclusa ? 'out' : '' },
     h('td.num', p.esclusa ? '–' : String(p.posizione)),
-    h('td', h('a.fa-cell', { href: `#/p/${p.id}` }, thumb(p.media_id), h('span', h('strong', p.titolo), h('small', p.esclusa ? `Esclusa: ${p.esclusa.motivo}` : p.cantiere)))),
+    h('td', h('a.fa-cell', { href: `#/p/${p.id}` }, thumb(p.media_id), h('span', h('strong', p.titolo), h('small', p.esclusa ? `Esclusa: ${p.esclusa.motivo}` : nomeCantiere({ name: p.cantiere }).title)))),
     h('td', autoriTxt(p.autori)),
     h('td.num', String(p.cuori)),
     d.puo_premi ? h('td.num', p.esclusa ? '–' : euro(p.a_testa)) : null,
@@ -436,7 +437,7 @@ function ufficioPage(view, d) {
       d.medaglie.length ? h('table.fa-table',
         h('thead', h('tr', h('th', 'Cantiere'), h('th', 'Stato in BOSS'), h('th', 'Foto con più cuori'), h('th.num', 'Cuori'))),
         h('tbody', d.medaglie.map(m => h('tr',
-          h('td', h('strong', m.cantiere)),
+          h('td', h('strong', nomeCantiere({ name: m.cantiere }).title)),
           h('td', h('span.pill', { class: m.medaglia ? 'ok' : '' }, m.chiuso ? (m.medaglia ? 'Chiuso · medaglia' : 'Chiuso') : 'In corso')),
           h('td', m.foto.map(f => `${f.titolo} · ${autoriTxt(f.autori)}`).join(' / '), m.chiuso ? null : h('small.muted', ' · in testa')),
           h('td.num', String(m.cuori))))))
