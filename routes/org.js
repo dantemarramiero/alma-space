@@ -91,6 +91,20 @@ function registerOrg(app, { db, auth, notifier, gov }) {
     res.json({ people: people.rows, sync: sync.rows[0] || null });
   });
 
+  // ALM2-232: le persone da scegliere (ticket, tag, tendine) per chi, per la privacy, non legge l'organigramma: solo nome
+  // ed email, senza ruolo, reparto, sede e responsabile. Chi è sospeso non c'è.
+  app.get('/api/org/scelta', async (_req, res) => {
+    const op = require('../lib/operai');
+    const [{ rows }, mano] = await Promise.all([db.query(
+      `SELECT o.oid, o.name, o.email, o.job_title, o.department, o.qualifica, u.id AS user_id, COALESCE(u.avatar_id, o.photo_id) AS photo_id
+         FROM org_people o
+         LEFT JOIN LATERAL (SELECT x.id, x.avatar_id, x.suspended_at FROM users x WHERE x.oid = o.oid OR lower(x.email) = lower(o.email)
+                             ORDER BY (x.oid = o.oid) DESC NULLS LAST LIMIT 1) u ON true
+        WHERE u.suspended_at IS NULL AND (u.id IS NOT NULL OR o.email IS NOT NULL)
+        ORDER BY o.name`), op.overrides(db)]);
+    res.json({ people: rows.map(p => ({ oid: p.oid, name: p.name, email: p.email, user_id: p.user_id, photo_id: p.photo_id, operaio: op.operaioDi(mano, p) })) });
+  });
+
   // ALM2-210: scegliendo dall'organigramma chi non è mai entrato (autori, compiti, ticket) gli si apre l'account,
   // dai dati dell'organigramma e non da quelli mandati dal telefono; l'oid «boss:…» non è quello di Microsoft e non si salva.
   app.post('/api/org/persona', async (req, res) => {

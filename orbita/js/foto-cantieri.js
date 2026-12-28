@@ -37,7 +37,7 @@ export function siteCircles(list, redraw) {
 // ── le foto a schermo intero ── una barretta per foto, si va avanti da sole o con un tocco a destra e a sinistra
 export function openFotoCantiere(list, start = 0, { foto = 0, onClose, solo = false } = {}) {
   let ci = start, fi = foto, timer = null;
-  const root = h('div.fc-view', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Foto del cantiere' });
+  const root = h('div.fc-visore', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Foto del cantiere' });
   const close = () => { clearTimeout(timer); root.remove(); document.body.classList.remove('no-scroll'); document.removeEventListener('keydown', onKey); onClose?.(); };
   const onKey = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); };
   const step = d => {

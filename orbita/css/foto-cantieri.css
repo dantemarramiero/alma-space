@@ -7,7 +7,8 @@
 .fc-story .story-name { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* foto a schermo intero */
-.fc-view { position: fixed; inset: 0; z-index: 2000; background: #111; color: #fff; }
+/* non «fc-view»: è il nome della griglia di FullCalendar, e la copriva con uno schermo nero */
+.fc-visore { position: fixed; inset: 0; z-index: 2000; background: #111; color: #fff; }
 .fc-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .fc-bars { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 4px; z-index: 3; }
 .fc-bars span { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.35); overflow: hidden; }

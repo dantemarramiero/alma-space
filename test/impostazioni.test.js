@@ -147,11 +147,34 @@ test('ALM2-228: con Persone su «Niente» si scelgono comunque i colleghi, senza
     await loadUsers();
     const nomi = store.people.map(p => p.name);
     assert.ok(nomi.includes('Collega Prova') && !nomi.includes('Admin Tecnico') && !nomi.includes('Uscito Prova'));
-    assert.ok(store.people.every(p => p.id));
+    // ALM2-232: anche chi non è mai entrato (senza id: l'account si apre alla scelta), mai con altri dati dell'organigramma
+    assert.ok(store.people.every(p => p.id || p.oid));
+    assert.ok(store.people.every(p => !('department' in p) && !('manager_oid' in p)));
   } finally {
     await api(ADMIN, 'PUT', '/api/impostazioni/privacy', { matrix: { collaboratore: { persone: 'all' } } });
     await db.query("DELETE FROM org_people WHERE oid IN ('c228', 'm228', 'u228')");
     await db.query("DELETE FROM users WHERE email LIKE '%228@almacis.it'");
+  }
+});
+
+test('ALM2-232: con Persone su «Niente» si assegna un ticket anche a chi non è mai entrato', async () => {
+  await api(ADMIN, 'PUT', '/api/impostazioni/privacy', { matrix: { collaboratore: { persone: 'none' } } });
+  try {
+    assert.equal((await api(WORKER, 'GET', '/api/org')).status, 403);
+    // ALM2-232: l'organigramma resta chiuso, ma per assegnare un ticket trova anche chi non è mai entrato
+    await db.query("INSERT INTO org_people (oid, name, email, job_title, department) VALUES ('boss:232', 'Luisa Mai Entrata', 'luisa@almacis.it', 'Impiegata', 'Acquisti')");
+    const luisa = (await api(WORKER, 'GET', '/api/org/scelta')).body.people.find(x => x.oid === 'boss:232');
+    assert.deepEqual(Object.keys(luisa).sort(), ['email', 'name', 'oid', 'operaio', 'photo_id', 'user_id']);
+    assert.equal(luisa.user_id, null);
+    const acc = await api(WORKER, 'POST', '/api/org/persona', { oid: 'boss:232' });
+    assert.equal(acc.status, 201);
+    assert.equal((await api(WORKER, 'POST', '/api/tickets', { title: 'Per Luisa', assignee_ids: [acc.body.id] })).status, 201);
+    await db.query("UPDATE users SET suspended_at = now() WHERE id = $1", [acc.body.id]);
+    assert.ok(!(await api(WORKER, 'GET', '/api/org/scelta')).body.people.some(x => x.oid === 'boss:232'), 'chi è sospeso non si sceglie');
+    assert.equal((await api(WORKER, 'POST', '/api/org/sync')).status, 403);
+  } finally {
+    await api(ADMIN, 'PUT', '/api/impostazioni/privacy', { matrix: { collaboratore: { persone: 'all' } } });
+    await db.query("DELETE FROM org_people WHERE oid = 'boss:232'");
   }
 });
 

@@ -237,7 +237,7 @@ function showMembers(c) {
 // ── nuova chat ───────────────────────────────────────────────────────────────
 let orgCache = null;
 async function orgPeople() {
-  if (!orgCache) orgCache = (await get('/api/org')).people.filter(p => p.email && p.email.toLowerCase() !== store.me.email.toLowerCase());
+  if (!orgCache) orgCache = (await get('/api/org', { quiet: true }).catch(() => get('/api/org/scelta'))).people.filter(p => p.email && p.email.toLowerCase() !== store.me.email.toLowerCase());
   return orgCache;
 }
 

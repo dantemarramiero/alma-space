@@ -7,7 +7,9 @@ export const moduleVisible = key => { const s = store.me?.moduli?.[key] || 'on';
 
 // ALM2-212: insieme agli account anche le persone dell'organigramma (store.people), per le tendine dei moduli.
 export async function loadUsers() {
-  const [users, org] = await Promise.all([get('/api/users'), get('/api/org', { quiet: true }).catch(() => null)]);
+  const [users, org] = await Promise.all([get('/api/users'), get('/api/org', { quiet: true })
+    // ALM2-232: chi per la privacy non legge l'organigramma ha comunque tutti i nomi, anche di chi non è mai entrato
+    .catch(() => get('/api/org/scelta', { quiet: true })).catch(() => null)]);
   store.users = users;
   if (org) store.people = (org.people || []).filter(p => !p.suspended).map(p => ({ ...p, id: p.user_id || null, avatar_id: p.photo_id || null }));
   else if (!store.people?.some(p => p.oid)) {

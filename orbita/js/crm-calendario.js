@@ -7,8 +7,8 @@
 //   note, riepilogo ai partecipanti con la firma, follow-up e prossimo incontro.
 // - newMeeting: con chi (colleghi e contatti), quando, «Trova un orario libero», Teams o luogo, collega a, invito (anche
 //   con Alma), promemoria. Tasti: N nuovo, T oggi, G giorno, S settimana, M mese, A agenda.
-import { h, fill, toast, loading, debounce, fmtDate, today, addDays, toISODate } from './ui.js';
-import { get, post, patch } from './api.js';
+import { h, fill, toast, loading, debounce, fmtDate, today, addDays, toISODate, confirmDialog } from './ui.js';
+import { get, post, patch, del } from './api.js';
 import { store } from './store.js';
 import { ic, pill, cvModal, emptyState } from './crm-v2.js';
 import { linkEventToProject } from './project-meetings.js';
@@ -237,6 +237,13 @@ export async function meetingPanel(box, eid, { onChange, onClose } = {}) {
     await post(`/api/crm/calendario/evento/${encodeURIComponent(eid)}/collega`, item.subject_id ? { subject_id: item.subject_id } : { contact_id: item.contact_id });
     toast(`Collegato a ${item.name}`); onChange?.(); again();
   });
+  // ALM2-199: un'azienda o un contatto collegati per sbaglio si tolgono da qui (le note restano sull'incontro)
+  const unlink = async l => {
+    const last = e.links.length === 1 && e.notes.length > 0;
+    if (!(await confirmDialog(`Togliere ${l.name} da questo incontro? ${last ? 'È l\'unico collegamento: le note non si vedranno più in nessuna scheda finché non ne colleghi un\'altra.' : 'Le note dell\'incontro non si vedranno più nella sua scheda.'}`, { ok: 'Togli' }))) return;
+    await del(`/api/crm/${l.subject_id ? 'subjects' : 'contacts'}/${l.subject_id || l.contact_id}/meetings/${e.meeting_id}`);
+    toast(`${l.name} non è più collegato`); onChange?.(); again();
+  };
   const prep = h('div.kc-prep');
   const prepBtn = h('button.btn.btn-sm.pm-aib', { type: 'button', on: { click: async () => {
     prepBtn.disabled = true; fill(prep, loading());
@@ -273,7 +280,8 @@ export async function meetingPanel(box, eid, { onChange, onClose } = {}) {
     h('span.kc-k', 'Collegato a'),
     h('div.kc-row',
       e.projects.map(p => h('a.pm-chip', { href: `#/crm/progetto/${p.id}` }, `Progetto · ${p.name} ›`)),
-      e.links.map(l => h('a.pm-chip', { href: l.subject_id ? `#/crm/scheda/${l.subject_id}` : `#/crm/contatti/${l.contact_id}` }, `${l.name} ›`)),
+      e.links.map(l => h('span.pm-chip.kc-link', h('a', { href: l.subject_id ? `#/crm/scheda/${l.subject_id}` : `#/crm/contatti/${l.contact_id}` }, `${l.name} ›`),
+        h('button', { type: 'button', title: `Togli ${l.name}`, 'aria-label': `Togli ${l.name} dall'incontro`, on: { click: () => unlink(l) } }, ic('x', 12)))),
       !e.projects.length && !e.links.length ? h('span.cv-muted.cv-small', 'Niente ancora') : null,
       h('button.cv-lnk', { type: 'button', on: { click: linkSearch } }, '+ azienda o contatto'),
       h('button.cv-lnk', { type: 'button', on: { click: () => linkEventToProject({ id: e.id, title: e.title }) } }, '+ progetto')),

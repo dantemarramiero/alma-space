@@ -252,7 +252,9 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   app.use('/api', (req, _res, next) => { req.privacy = gov.levelsFor(req.user.email); next(); });
   app.use('/api', moduli.guard(gov.isAdmin)); // ALM2-171: le API di un modulo spento rispondono 404
   app.use('/api', pinGuard); // ALM2-221: chi è entrato col PIN usa solo le API della versione operai
-  app.use('/api/org', (req, _res, next) => next(req.privacy.persone === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'L\'organigramma non è tra le cose che puoi vedere') : undefined));
+  // ALM2-232: per scegliere un collega bastano nome ed email (GET /scelta, POST /persona): quelli li ha chiunque, l'organigramma no
+  const soloScelta = req => (req.method === 'GET' && req.path === '/scelta') || (req.method === 'POST' && req.path === '/persona');
+  app.use('/api/org', (req, _res, next) => next(req.privacy.persone === 'none' && !soloScelta(req) && !gov.isAdmin(req) ? new HttpError(403, 'L\'organigramma non è tra le cose che puoi vedere') : undefined));
   app.use('/api/mezzi', (req, _res, next) => next(req.privacy.mezzi === 'none' && !gov.isAdmin(req) ? new HttpError(403, 'I mezzi non sono tra le cose che puoi vedere') : undefined));
   app.use(['/api/alma/chat', '/api/alma/biglietti/leggi'], express.json({ limit: '12mb' })); // Alma: foto dei biglietti da visita (al massimo 5, già rimpicciolite)
   app.use('/api/hr/richieste/:id/candidati', express.json({ limit: '8mb' })); // HR: CV caricati dal team HR

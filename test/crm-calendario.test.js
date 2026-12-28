@@ -75,6 +75,11 @@ test('dettaglio, risposta all\'invito, collega, nota e scheda', async () => {
   assert.equal(r.status, 201);
   r = await D('GET', '/api/crm/calendario/evento/ev-pace');
   assert.ok(r.body.links.some(l => l.subject_id === D.subject));
+  // ALM2-199: collegata per sbaglio, si toglie dal pannello
+  assert.equal((await D('DELETE', `/api/crm/subjects/${D.subject}/meetings/${r.body.meeting_id}`)).status, 200);
+  r = await D('GET', '/api/crm/calendario/evento/ev-pace');
+  assert.ok(!r.body.links.some(l => l.subject_id === D.subject));
+  assert.equal((await D('POST', '/api/crm/calendario/evento/ev-pace/collega', { subject_id: D.subject })).status, 201, 'e si può ricollegare');
 });
 
 test('Alma: prepara, riepilogo (con le note) e invio con la firma', async () => {
@@ -117,4 +122,12 @@ test('orari liberi, invito con Alma e nuovo incontro collegato', async () => {
   assert.ok(r.body.items.some(i => i.kind === 'azienda' && i.subject_id === D.subject));
   r = await D('GET', `/api/crm/calendario/occupato?emails=marco.bianchi@almacis.it&start=${day(0)}&end=${day(7)}`);
   assert.ok(r.body.people[0].busy.length >= 1);
+});
+
+test('i nostri CSS non ridefiniscono la griglia di FullCalendar (.fc-view copriva i calendari con uno schermo nero)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const dir = path.join(__dirname, '../orbita/css');
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.css'))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /^\s*\.fc-(view|event|scroller|toolbar|button|daygrid|timegrid)\s*[{,]/m, f);
+  }
 });
