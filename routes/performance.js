@@ -114,7 +114,7 @@ const ORG_FIELDS = new Set(['title', 'area', 'reports_to']);
 const ROLE_FIELDS = {
   title: (x, f) => v.text(x ?? '', f, { max: 120 }) ?? '', area: (x, f) => v.text(x ?? '', f, { max: 120 }) ?? '', reports_to: (x, f) => v.text(x ?? '', f, { max: 120 }) ?? '',
   interfaces: (x, f) => textArr(x, f, { max: 20, len: 200 }), coordinates: (x, f) => v.int(x, f, { min: 0, max: 999 }),
-  description: (x, f) => v.text(x ?? '', f, { max: 4000 }) ?? '', responsibilities: (x, f) => textArr(x, f, { max: 5, len: 400 }), hard_skills: (x, f) => textArr(x, f, { max: 12, len: 200 }),
+  description: (x, f) => v.text(x ?? '', f, { max: 4000 }) ?? '', responsibilities: (x, f) => textArr(x, f, { max: 5, len: 1000 }), hard_skills: (x, f) => textArr(x, f, { max: 12, len: 200 }),
 };
 const cleanRole = body => { const out = {}; for (const [k, fn] of Object.entries(ROLE_FIELDS)) if (body[k] !== undefined) out[k] = fn(body[k], k); return out; };
 // ALM2-143: il pilastro non si scrive a mano (pillar_id tra i pilastri dell'Hoshin Kanri, il testo segue il nome)
@@ -236,7 +236,7 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     coordinates: { label: 'Persone che coordino', clean: (x, f) => v.int(x, f, { min: 0, max: 999 }) },
     interfaces: { label: 'Con chi mi interfaccio', clean: (x, f) => textArr(x, f, { max: 20, len: 200 }) },
     description: { label: 'Io sono responsabile di…', clean: (x, f) => v.text(String(x ?? ''), f, { max: 4000 }) ?? '' },
-    resp: { label: 'Responsabilità', clean: (x, f) => v.text(String(x ?? ''), f, { max: 400 }) ?? '' },
+    resp: { label: 'Responsabilità', clean: (x, f) => v.text(String(x ?? ''), f, { max: 1000 }) ?? '' },
     hard_skills: { label: 'Hard skills del ruolo', clean: (x, f) => textArr(x, f, { max: 12, len: 200 }) },
   };
   // una modifica accettata a un obiettivo: un campo (obj) o un obiettivo nuovo (obj_new); solo obiettivi della persona

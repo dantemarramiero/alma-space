@@ -118,14 +118,14 @@ function registerTickets(app, { db, auth, baseUrl, access, notifier, alerts }) {
     return rows[0];
   }
 
-  async function setAssignees(q, ticketId, ids) {
+  async function setAssignees(q, ticketId, ids, by) {
     if (ids.length) {
       const { rows } = await q.query('SELECT COUNT(*)::int AS n FROM users WHERE id = ANY($1::int[])', [ids]);
       if (rows[0].n !== ids.length) throw new HttpError(400, 'Uno degli assegnatari non esiste');
     }
     // si tolgono solo quelli rimossi e si aggiungono solo i nuovi: chi resta conserva la data di assegnazione (assigned_at)
     await q.query('DELETE FROM ticket_assignees WHERE ticket_id = $1 AND NOT (user_id = ANY($2::int[]))', [ticketId, ids]);
-    for (const uid of ids) await q.query('INSERT INTO ticket_assignees (ticket_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [ticketId, uid]);
+    for (const uid of ids) await q.query('INSERT INTO ticket_assignees (ticket_id, user_id, assigned_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [ticketId, uid, by]);
   }
 
   // Salva i collegamenti di un ticket; restituisce true se ne è cambiato qualcuno (nuovo, tolto, tipo o scarto).
@@ -241,11 +241,14 @@ function registerTickets(app, { db, auth, baseUrl, access, notifier, alerts }) {
     const id = v.int(req.params.id, 'id', { min: 1 });
     await access.assertTicket(req, id);
     const t = await getTicket(id);
-    const [files, comments] = await Promise.all([
+    const [files, comments, assigned] = await Promise.all([
       db.query('SELECT f.*, u.name AS added_by_name FROM ticket_files f LEFT JOIN users u ON u.id = f.added_by WHERE f.ticket_id = $1 ORDER BY f.created_at', [id]),
       db.query('SELECT c.*, u.name AS user_name FROM ticket_comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.ticket_id = $1 ORDER BY c.created_at', [id]),
+      // ALM2-196: chi ha assegnato il ticket a chi (vuoto se non si sa)
+      db.query('SELECT a.user_id, a.assigned_at, a.assigned_by, u.name AS assigned_by_name FROM ticket_assignees a LEFT JOIN users u ON u.id = a.assigned_by WHERE a.ticket_id = $1 ORDER BY a.assigned_at, a.user_id', [id]),
     ]);
-    res.json({ ...t, files: files.rows, comments: comments.rows });
+    const { rows: [author] } = t.created_by ? await db.query('SELECT name FROM users WHERE id = $1', [t.created_by]) : { rows: [] };
+    res.json({ ...t, created_by_name: author?.name || '', assigned: assigned.rows, files: files.rows, comments: comments.rows });
   });
 
   // ── promemoria: un testo scritto da chi vede il ticket, a chi ci lavora (assegnati e chi l'ha creato),
@@ -314,7 +317,7 @@ function registerTickets(app, { db, auth, baseUrl, access, notifier, alerts }) {
         `INSERT INTO tickets (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
         Object.values(fields));
       const newId = rows[0].id;
-      await setAssignees(q, newId, assigneeIds || []);
+      await setAssignees(q, newId, assigneeIds || [], req.user.id);
       // chi viene assegnato a un ticket del progetto entra nel progetto
       if (fields.project_id) await access.addMembers(q, fields.project_id, assigneeIds || [], req.user.id);
       // con dei predecessori parte quando glielo permettono i collegamenti (come in Project)
@@ -352,7 +355,7 @@ function registerTickets(app, { db, auth, baseUrl, access, notifier, alerts }) {
         await ticketToTask(q, id, fields); // Strategia: la contromisura dell'A3 segue stato, titolo e scadenza
       }
       if (cols.length || assigneeIds) await ticketToStep(q, id, fields, assigneeIds); // Nuovi business: il passo del piano segue il compito (ALM2-79)
-      if (assigneeIds) await setAssignees(q, id, assigneeIds);
+      if (assigneeIds) await setAssignees(q, id, assigneeIds, req.user.id);
       const projectId = fields.project_id !== undefined ? fields.project_id : before.project_id;
       if (projectId && (assigneeIds || fields.project_id)) {
         await access.addMembers(q, projectId, assigneeIds || before.assignee_ids, req.user.id);

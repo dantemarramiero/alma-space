@@ -79,6 +79,15 @@ async function schedaPage(container, userId) {
   let draft = {};
   try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { draft = {}; }
   for (const k of ORG_KEYS) delete draft[k]; // ALM2-141: ruolo, area e «a chi rispondo» non si scrivono più
+  // ALM2-197: una bozza di prima del catalogo (08/12) può avere competenze scritte a mano: il server rifiutava tutto l'invio.
+  // Si tolgono dall'invio e si dice quali sono, così il resto parte.
+  const inCatalog = new Set([...(d.hard_catalog || []), ...(role?.hard_skills || [])].map(s => String(s).trim().toLowerCase()));
+  const oldSkills = d.can_manage_skills || !Array.isArray(draft.hard_skills) ? [] : draft.hard_skills.filter(s => !inCatalog.has(String(s).trim().toLowerCase()));
+  if (oldSkills.length) {
+    draft.hard_skills = draft.hard_skills.filter(s => !oldSkills.includes(s));
+    if (JSON.stringify(draft.hard_skills) === JSON.stringify(role?.hard_skills || [])) delete draft.hard_skills;
+  }
+  let sendError = ''; // perché l'invio non è riuscito: resta nella barra finché non si cambia qualcosa
   const keepDraft = () => { try { if (Object.keys(draft).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else localStorage.removeItem(DRAFT_KEY); } catch { /* niente */ } };
   const req = d.request;
   const pending = req?.status === 'pending' ? req : null;
@@ -88,7 +97,7 @@ async function schedaPage(container, userId) {
   const cur = key => (key.startsWith('resp:') ? (role.responsibilities || [])[Number(key.slice(5))] || '' : key === 'role_id' ? role.id : role[key] ?? '');
   const valOf = key => (key in draft ? draft[key] : cur(key));
   const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
-  const putDraft = (key, val) => { if (same(val, cur(key))) delete draft[key]; else draft[key] = val; keepDraft(); };
+  const putDraft = (key, val) => { if (same(val, cur(key))) delete draft[key]; else draft[key] = val; sendError = ''; keepDraft(); };
   const setDraft = (key, val) => { putDraft(key, val); render(); };
   // dai campi di testo: niente ridisegno (il clic sul campo dopo non si perde), solo il segno arancione, lo stato e la barra
   const setDraftHere = (key, val, el) => {
@@ -131,8 +140,8 @@ async function schedaPage(container, userId) {
   }
   // testo che si scrive dove si legge: un campo senza bordo che cresce con il testo
   const grow = el => { requestAnimationFrame(() => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }); return el; };
-  const textEd = (key, { placeholder = '', label }) => {
-    const ta = h('textarea.ps-in', { rows: 1, placeholder, 'aria-label': label, on: {
+  const textEd = (key, { placeholder = '', label, max }) => {
+    const ta = h('textarea.ps-in', { rows: 1, maxlength: max, placeholder, 'aria-label': label, on: {
       input: e => grow(e.target),
       keydown: e => { if (e.key === 'Escape') { e.target.value = asText(valOf(key)); e.target.blur(); } },
       change: e => setDraftHere(key, e.target.value.trim(), e.target) } }, asText(valOf(key)));
@@ -211,18 +220,19 @@ async function schedaPage(container, userId) {
           ? [skillPicker({ selected: hard, kind: 'hard', canAdd: d.can_manage_skills, onChange: list => { putDraft('hard_skills', list); fill(statusSlot, status()); drawDock(); } }),
             h('button.ps-add', { type: 'button', on: { click: () => { pickOpen = false; render(); } } }, 'Chiudi il catalogo')]
           : h('div.ps-chips', hard.map(x => h('span.pm-chip', x)), h('button.ps-add', { type: 'button', on: { click: () => { pickOpen = true; drawSkills(); } } }, '+ dal catalogo'))) }),
-      objs.length && hard.length ? h('div.muted.small.ps-note', `${trained} su ${hard.length} allenate dagli obiettivi di quest’anno`) : null);
+      objs.length && hard.length ? h('div.muted.small.ps-note', `${trained} su ${hard.length} allenate dagli obiettivi di quest’anno`) : null,
+      canEdit && oldSkills.length ? h('div.muted.small.ps-note', `Non si inviano perché non sono nel catalogo: ${oldSkills.map(s => `«${s}»`).join(', ')}. Scegli la voce più vicina, oppure chiedi al team HR di aggiungerla.`) : null);
     drawSkills();
     const ints = valOf('interfaces') || [];
     return h('div.ps-left',
       h('section.hk-card', h('h2.pm-h', 'Di cosa sono responsabile'),
-        field('description', { read: () => h('p.ps-p', valOf('description') || 'Ancora da scrivere.'), edit: () => textEd('description', { placeholder: 'In due o tre righe: di cosa rispondi', label: 'Di cosa sono responsabile' }) })),
+        field('description', { read: () => h('p.ps-p', valOf('description') || 'Ancora da scrivere.'), edit: () => textEd('description', { placeholder: 'In due o tre righe: di cosa rispondi', label: 'Di cosa sono responsabile', max: 4000 }) })),
       h('section.hk-card', h('h2.pm-h', 'Le mie 5 responsabilità principali'),
         [0, 1, 2, 3, 4].map(i => {
           const key = `resp:${i}`;
           if (!canEdit && !valOf(key) && !pendingBy.has(key)) return null;
           return h('div.ps-resp', h('span.hk-num', String(i + 1)),
-            field(key, { read: () => h('span', valOf(key)), edit: () => textEd(key, { placeholder: `Responsabilità ${i + 1}`, label: `Responsabilità ${i + 1}` }) }));
+            field(key, { read: () => h('span', valOf(key)), edit: () => textEd(key, { placeholder: `Responsabilità ${i + 1}`, label: `Responsabilità ${i + 1}`, max: 1000 }) }));
         })),
       h('div.ps-two',
         h('section.hk-card', h('h2.pm-h', 'Con chi lavoro'),
@@ -289,7 +299,7 @@ async function schedaPage(container, userId) {
   async function send() {
     const changes = Object.entries(draft).map(([key, after]) => (key.startsWith('resp:') ? { field: 'resp', index: Number(key.slice(5)), after } : { field: key, after }));
     if (!await confirmDialog(`Inviare ${changes.length === 1 ? '1 modifica' : `${changes.length} modifiche`} ${toApprover} per l’approvazione? Finché non decide resta in vigore la scheda di oggi.`, { ok: 'Invia' })) return;
-    await post('/api/pm/requests', { changes });
+    try { await post('/api/pm/requests', { changes }, { quiet: true }); } catch (e) { sendError = e.message || 'riprova tra poco'; drawDock(); return; }
     draft = {}; keepDraft(); toast('Inviate per l’approvazione'); reload();
   }
   const dock = h('div.ps-dock-wrap');
@@ -306,7 +316,8 @@ async function schedaPage(container, userId) {
     }
     if (!n) return fill(dock);
     fill(dock, h('div.ps-dock', h('b', n === 1 ? '1 modifica non ancora inviata' : `${n} modifiche non ancora inviate`),
-      h('span.ps-dock-t', `Finché ${managerName || 'l’amministratore'} non decide resta in vigore la scheda di oggi`),
+      sendError ? h('span.ps-dock-t.ps-dock-err', { role: 'alert' }, `Non inviate: ${sendError}`)
+        : h('span.ps-dock-t', `Finché ${managerName || 'l’amministratore'} non decide resta in vigore la scheda di oggi`),
       h('button.btn.ps-ghost', { type: 'button', on: { click: () => { draft = {}; keepDraft(); render(); } } }, 'Annulla le modifiche'),
       h('button.btn.btn-primary', { type: 'button', on: { click: send } }, `Invia ${toApprover}`)));
   }

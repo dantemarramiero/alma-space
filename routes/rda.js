@@ -142,7 +142,7 @@ function registerRda(app, { db, auth, baseUrl, access, isAdmin, notifier, live }
         `UPDATE tickets SET rda_state = 'accepted', hours_approved = $2, due_date = $3, start_date = $4,
                 rda_decided_by = $5, rda_decided_at = now(), updated_at = now() WHERE id = $1`,
         [id, hours, due || null, start, req.user.id]);
-      for (const uid of assignees) await q.query('INSERT INTO ticket_assignees (ticket_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, uid]);
+      for (const uid of assignees) await q.query('INSERT INTO ticket_assignees (ticket_id, user_id, assigned_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, uid, req.user.id]);
       if (t.project_id) await access.addMembers(q, t.project_id, assignees, req.user.id);
       if (note) await q.query('INSERT INTO ticket_comments (ticket_id, user_id, body) VALUES ($1, $2, $3)', [id, req.user.id, note]);
     });

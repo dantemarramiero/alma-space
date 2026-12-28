@@ -207,3 +207,11 @@ test('il catalogo di partenza ha le 8 soft skills del file HR', async () => {
   const { SOFT_SKILLS } = require('../routes/performance');
   assert.deepEqual(rows.map(r => r.name).slice(0, 8), SOFT_SKILLS);
 });
+
+test('una responsabilità lunga (fino a 1000 caratteri) si può inviare (ALM2-197)', async () => {
+  const send = after => D('POST', '/api/pm/requests', { changes: [{ field: 'resp', index: 4, after }] });
+  assert.equal((await send('a'.repeat(1001))).status, 400);
+  const r = await send('b'.repeat(900));
+  assert.equal(r.status, 201);
+  await D('POST', `/api/pm/requests/${r.body.id}/withdraw`);
+});

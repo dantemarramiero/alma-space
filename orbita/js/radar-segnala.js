@@ -187,10 +187,9 @@ export async function newSignalDialog(data, onDone, { open = false, bu: buPre = 
       : `Segnalata: punteggio ${g.score}${g.bu ? '' : ' (nessuna BU adatta)'}`, failed.length || lost ? 'err' : 'ok', failed.length ? 8000 : 0);
     if (lost) toast(`${plural(lost, 'file non caricato', 'file non caricati')}: riprova dalla segnalazione`, 'err');
     onDone?.(g);
-    if (open) {
-      if (!location.hash.startsWith('#/crm/radar')) location.hash = '#/crm/radar';
-      (await import('./crm-radar.js')).openSignal(g.id, null, store.crmData || data);
-    }
+    // ALM2-204: si apre sempre la segnalazione appena fatta, con «Modifica»: chi ha sbagliato la corregge subito
+    if (open && !location.hash.startsWith('#/crm/radar')) location.hash = '#/crm/radar';
+    (await import('./crm-radar.js')).openSignal(g.id, onDone ? () => onDone() : null, store.crmData || data);
   });
 
   const m = cvModal({

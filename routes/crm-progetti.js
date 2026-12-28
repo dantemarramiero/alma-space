@@ -294,7 +294,7 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
     const { rows: [{ pos }] } = await db.query('SELECT COALESCE(MAX(position), 0) AS pos FROM tickets');
     const { rows: [tk] } = await db.query(`INSERT INTO tickets (project_id, title, description, status, due_date, position, created_by)
                                           VALUES ($1, $2, $3, 'todo', $4, $5, $6) RETURNING id`, [pid, title.replace(/\s+/g, ' ').trim().slice(0, 200), desc, due, Number(pos) + 1, userId]);
-    await db.query('INSERT INTO ticket_assignees (ticket_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [tk.id, who]);
+    await db.query('INSERT INTO ticket_assignees (ticket_id, user_id, assigned_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [tk.id, who, userId]);
     if (who !== ownerId) await db.query('INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [pid, who, userId]);
     return { id: tk.id, assignee_id: who };
   }
@@ -382,7 +382,7 @@ function registerCrmProgetti(app, { db, alerts, notifier, posta }) {
           const { rows: [{ pos }] } = await q.query('SELECT COALESCE(MAX(position), 0) AS pos FROM tickets');
           const { rows: [tk] } = await q.query(`INSERT INTO tickets (project_id, title, description, status, due_date, position, created_by, crm_phase)
             VALUES ($1, $2, $3, 'todo', $4, $5, $6, $7) RETURNING id`, [id, title, String(ph.title || '').slice(0, 120) ? `Fase: ${String(ph.title).slice(0, 120)}` : '', due, Number(pos) + 1, req.user.id, pi]);
-          await q.query('INSERT INTO ticket_assignees (ticket_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [tk.id, who]);
+          await q.query('INSERT INTO ticket_assignees (ticket_id, user_id, assigned_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [tk.id, who, req.user.id]);
           if (who !== p.owner_id) await q.query('INSERT INTO project_members (project_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, who, req.user.id]);
           n++;
         }

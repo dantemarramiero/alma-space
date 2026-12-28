@@ -67,3 +67,15 @@ test('il responsabile del progetto cancella anche i ticket creati da altri nel s
   const r = await api('anna', 'POST', '/api/tickets/delete', { ids: [t.id] });
   assert.deepEqual(r.body.deleted, [t.id]);
 });
+
+test('la scheda dice chi ha assegnato il ticket, anche quando lo riassegna un altro (ALM2-196)', async () => {
+  const t = (await api('anna', 'POST', '/api/tickets', { title: 'Chi me lo ha dato?', assignee_ids: [users.luca.id] })).body;
+  let d = (await api('luca', 'GET', `/api/tickets/${t.id}`)).body;
+  assert.ok(d.created_by_name);
+  assert.deepEqual(d.assigned.map(a => [a.user_id, a.assigned_by]), [[users.luca.id, users.anna.id]]);
+  assert.equal(d.assigned[0].assigned_by_name, d.created_by_name);
+  // Luca aggiunge capo: Luca resta assegnato da Anna
+  await api('luca', 'PATCH', `/api/tickets/${t.id}`, { assignee_ids: [users.luca.id, users.capo.id] });
+  d = (await api('luca', 'GET', `/api/tickets/${t.id}`)).body;
+  assert.deepEqual(Object.fromEntries(d.assigned.map(a => [a.user_id, a.assigned_by])), { [users.luca.id]: users.anna.id, [users.capo.id]: users.luca.id });
+});

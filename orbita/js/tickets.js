@@ -528,6 +528,8 @@ export async function openTicket(id, { defaults = {}, onSaved, requireSchedule =
   }
   project.addEventListener('change', loadCandidates);
 
+  // ALM2-196: chi ha assegnato il ticket, sotto i nomi (si riempie quando la scheda è caricata)
+  const assignedBy = h('small.muted');
   const form = [
     title,
     rda ? rda.el : '',
@@ -538,7 +540,7 @@ export async function openTicket(id, { defaults = {}, onSaved, requireSchedule =
       h('label.field', h('span', 'Scadenza'), due),
       h('label.field', h('span', 'Priorità'), priority),
       h('label.field', h('span', h('span', 'Avanzamento '), progressVal), progress)),
-    rdaOpen ? '' : h('div.field', h('span', requireSchedule ? 'Responsabili' : 'Assegnato a'), people.el),
+    rdaOpen ? '' : h('div.field', h('span', requireSchedule ? 'Responsabili' : 'Assegnato a'), people.el, assignedBy),
     h('label.field', h('span', 'Descrizione'), desc),
     h('div.field', h('span', 'Predecessori (Gantt)'), depsBox),
   ];
@@ -610,8 +612,17 @@ export async function openTicket(id, { defaults = {}, onSaved, requireSchedule =
     renderExtra();
   }
 
+  // «Assegnato da X il 15/12»; se le persone le hanno aggiunte colleghi diversi, una voce per ognuna
+  function assignedText() {
+    const known = (t.assigned || []).filter(a => a.assigned_by_name);
+    if (!known.length) return '';
+    if (known.length === (t.assigned || []).length && known.every(a => a.assigned_by === known[0].assigned_by)) return `Assegnato da ${known[0].assigned_by_name} il ${fmtDate(String(known[0].assigned_at).slice(0, 10))}`;
+    return known.map(a => `${userById(a.user_id)?.name || 'Un collega'}: assegnato da ${a.assigned_by_name}`).join(' · ');
+  }
+
   function renderExtra() {
     clear(extra);
+    assignedBy.textContent = assignedText();
     // Outlook
     const outlook = h('div.section', h('div.spread', h('h3', 'Calendario Outlook')));
     if (store.me.microsoft) {
@@ -697,6 +708,6 @@ export async function openTicket(id, { defaults = {}, onSaved, requireSchedule =
         } } }, 'Commenta'))));
 
     extra.append(outlook, reminders, files, notesBox, comments,
-      h('div.muted.small.section', `Creato il ${fmtDateTime(t.created_at)} · aggiornato il ${fmtDateTime(t.updated_at)}`));
+      h('div.muted.small.section', `Creato ${t.created_by_name ? `da ${t.created_by_name} ` : ''}il ${fmtDateTime(t.created_at)} · aggiornato il ${fmtDateTime(t.updated_at)}`));
   }
 }
