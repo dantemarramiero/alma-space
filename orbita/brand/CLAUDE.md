@@ -67,4 +67,4 @@ Il refresh fatto in Claude Design è `orbita/css/refresh.css`, caricato in `app.
 2. Logo da SVG, alla dimensione e sugli sfondi ammessi.
 3. Un solo pulsante primario arancione per vista.
 4. Contrasto testo ≥ 4.5:1.
-5. Favicon e icone app collegate da `app-icon/`.
+5. Favicon e icone app collegate da `almacis/` (quadrato ufficiale Almacis, ALM2-230), mai da `app-icon/` o `logo/` (vecchio marchio col pianeta).

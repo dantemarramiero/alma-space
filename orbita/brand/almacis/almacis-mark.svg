@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 960" role="img" aria-label="Almacis">
+  <!-- Marchio ufficiale Almacis ridisegnato in vettoriale da almacis-logo.png: da qui nascono icona dell'app e favicon -->
+  <defs>
+    <clipPath id="q"><path d="M226 13H1092Q1132 13 1125 53L950 899Q941 937 906 937H42Q0 937 9 893L184 53Q193 13 226 13Z"/></clipPath>
+    <filter id="s" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="6"/></filter>
+    <g id="r" fill="none" stroke-width="42">
+      <path d="M418 411V410C426 285 505 189 630 189H1160"/>
+      <path d="M500 411V410C506 330 555 270 630 270H1160"/>
+      <path d="M583 411V410C588 375 605 352 635 352H1160"/>
+      <path d="M-20 599H535C562 599 577 578 582 544V543"/>
+      <path d="M-20 682H535C605 682 653 625 660 544V543"/>
+      <path d="M-20 764H545C660 764 738 665 746 544V543"/>
+    </g>
+  </defs>
+  <g clip-path="url(#q)">
+    <path fill="#F28C00" d="M0 0H1140V960H0z"/>
+    <use href="#r" stroke="#A56000" transform="translate(-12 20)" filter="url(#s)"/>
+    <use href="#r" stroke="#fff"/>
+  </g>
+</svg>

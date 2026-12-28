@@ -489,7 +489,7 @@ function registerHrRec(app, { db, gov, notifier, auth, config = {} }) {
   const publicLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: config.production ? 8 : 100, key: rq => rq.ip, message: 'Troppi invii da questa rete: riprova tra qualche minuto.' });
   const noStore = res => res.set({ 'Cache-Control': 'no-store' });
   const shell = (title, body) => `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
-<link rel="icon" href="/brand/favicon-64.png"><style>
+<link rel="icon" href="/favicon.ico?v=4"><style>
 :root{--o:#FF8A26;--ink:#2C2C2C;--mid:#515151;--mut:#6B6B6B;--rule:#DCDCDA;--bg:#F7F6F3}
 *{box-sizing:border-box}body{margin:0;font-family:Roboto,'Helvetica Neue',Arial,sans-serif;background:var(--bg);color:var(--mid);line-height:1.5}
 main{max-width:760px;margin:0 auto;padding:24px 16px 64px}header{display:flex;align-items:center;gap:12px;margin-bottom:20px}header img{height:28px}

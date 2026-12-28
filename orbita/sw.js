@@ -9,8 +9,8 @@ self.addEventListener('push', event => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : '' }; }
   event.waitUntil(self.registration.showNotification(data.title || 'Alma Space', {
     body: data.body || '',
-    icon: '/brand/almacis/app-icon-192.png?v=3',
-    badge: '/brand/almacis/app-icon-192.png?v=3',
+    icon: '/brand/almacis/app-icon-192.png?v=4',
+    badge: '/brand/almacis/badge-96.png?v=4',
     tag: data.tag || undefined,
     data: { url: data.url || '/app#/benvenuto' },
   }));

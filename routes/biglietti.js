@@ -68,7 +68,7 @@ function registerBiglietti(app, { db, config, notifier, baseUrl, fiereHook = {} 
   const page = (title, body) => `<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>${esc(title)}</title>
-<link rel="icon" href="/brand/almacis/almacis-mark.png">
+<link rel="icon" href="/favicon.ico?v=4">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&amp;display=swap">
 <link rel="stylesheet" href="/css/biglietto.css"><link rel="stylesheet" href="/css/biglietto-digitale.css"></head>
 <body class="bv-pub">${body}</body></html>`;
