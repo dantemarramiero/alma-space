@@ -261,6 +261,17 @@ function openEditor(ev, onSaved) {
   draw();
 }
 
+// ── chi viene, per tutti i colleghi (ALM2-188): solo i nomi di chi ha detto sì ──
+function goingModal(d) {
+  const m = modal({
+    title: `Chi viene · ${d.title}`, wide: true,
+    body: h('div.ev-people', h('div.ev-people-b',
+      h('div.ev-lbl', `Vengono · ${d.going}${d.guests ? ` (+${plural(d.guests, 'ospite', 'ospiti')})` : ''}`),
+      d.attendees.map(r => h('div.ev-person', avatar(userById(r.user_id) || { name: nameOf(r.user_id) }, 28), h('span', nameOf(r.user_id)), r.guests ? h('small', `+${r.guests}`) : null)))),
+    actions: [h('button.btn.btn-primary', { type: 'button', on: { click: () => m.close() } }, 'Chiudi')],
+  });
+}
+
 // ── elenco completo per chi organizza ────────────────────────────────────────────────────────────────────────────
 function peopleModal(d) {
   const row = (id, extra) => h('div.ev-person', avatar(userById(id) || { name: nameOf(id) }, 28), h('span', nameOf(id)), extra ? h('small', extra) : null);
@@ -442,7 +453,7 @@ function whoCard(d) {
     d.can_edit ? h('div.evp-org-row',
       h('button.link-btn.small.ev-link', { type: 'button', on: { click: () => peopleModal(d) } }, 'Vedi l\'elenco completo'),
       d.going ? h('small', ic('scan-line', 14), `Entrati ${d.checked_in} di ${d.going}`) : null)
-      : h('div.ev-hint', 'L\'elenco completo lo vede chi organizza.'));
+      : d.attendees?.length ? h('div.evp-org-row', h('button.link-btn.small.ev-link', { type: 'button', on: { click: () => goingModal(d) } }, 'Vedi chi viene')) : null);
 }
 
 function ticketCard(d) {

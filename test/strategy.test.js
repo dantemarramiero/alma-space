@@ -188,3 +188,22 @@ test('valori dei KPI: l’owner scrive il mese aperto, gli altri no; gli amminis
   assert.equal(adm.body.monthly[closed], '7');
   assert.equal((await A('PATCH', `/api/strategy/kpis/${k.id}/month`, { month: 12, value: '1' })).status, 400);
 });
+
+test('un A3 nuovo lo crea chiunque, ma intestato a sé (ALM2-200)', async () => {
+  const d = (await O('GET', '/api/strategy?year=2026')).body;
+  const me = (await O('GET', '/api/me')).body;
+  const area_id = d.areas[0].id;
+  const make = b => O('POST', '/api/strategy/projects', { year: 2026, name: 'Il mio A3', owner: me.name, area_id, ...b });
+  assert.equal((await make({ owner: d.projects[0].owner })).status, 403, 'non per un collega');
+  assert.equal((await make({ owner: '' })).status, 403);
+  assert.equal((await make({ name: ' ' })).status, 400);
+  assert.equal((await make({ area_id: undefined })).status, 400);
+  assert.equal((await make({ area_id: 999999 })).status, 400);
+  const r = await make({});
+  assert.equal(r.status, 201);
+  const mine = (await O('GET', '/api/strategy?year=2026')).body.projects.find(p => p.id === r.body.id);
+  assert.equal(mine.can_edit, true);
+  assert.equal((await O('PATCH', `/api/strategy/projects/${r.body.id}`, { background: 'Perché serve' })).status, 200);
+  assert.equal((await O('DELETE', `/api/strategy/projects/${r.body.id}`)).status, 403, 'eliminarlo resta agli amministratori');
+  assert.equal((await A('DELETE', `/api/strategy/projects/${r.body.id}`)).status, 200);
+});

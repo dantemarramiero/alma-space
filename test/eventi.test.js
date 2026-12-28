@@ -66,7 +66,10 @@ test('Vengo / Non vengo con ospiti e posti; i numeri a tutti, l\'elenco solo a c
   const seen = (await G('GET', `/api/eventi/${ev.id}`)).body;
   assert.equal(seen.going, 2);
   assert.equal(seen.not_going, 1);
-  assert.equal(seen.people, undefined, 'l\'elenco completo lo vede chi organizza');
+  assert.equal(seen.people, undefined, 'chi non viene e chi non ha risposto lo vede chi organizza');
+  // ALM2-188: i nomi di chi viene li vedono tutti, senza l'orario di entrata
+  assert.deepEqual(seen.attendees.map(a => a.user_id).sort(), [await meId(F), await meId(G)].sort());
+  assert.deepEqual(Object.keys(seen.attendees[0]).sort(), ['guests', 'user_id']);
   const org = (await E('GET', `/api/eventi/${ev.id}`)).body;
   assert.equal(org.people.going.length, 2);
   assert.ok(org.people.no_reply.includes(await meId(E)));

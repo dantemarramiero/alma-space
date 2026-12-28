@@ -1002,7 +1002,7 @@ function progettiTab(body) {
   // dalla pagina «A3 dei progetti», tolta dal menu (ALM2-172): Nuovo A3, gli A3 da decidere a fine anno e quelli che proseguono fuori
   const undecidedList = yearEnding() ? D.projects.filter(undecided) : [];
   fill(body,
-    h('div.ct-ptools', chips, h('div.row', h('span.ct-legend', h('i'), 'dove dovrebbe essere oggi'), search, D.can_admin ? newA3Button() : null)),
+    h('div.ct-ptools', chips, h('div.row', h('span.ct-legend', h('i'), 'dove dovrebbe essere oggi'), search, newA3Button())),
     // chiuso di base: una riga sola, così i progetti restano in cima
     undecidedList.length ? h('details.hk-card.hk-carry-list.ct-carry',
       h('summary', h('strong', `Fine ${YEAR}: ${undecidedList.length} A3 da decidere`), h('span.muted.small', ' · si chiude, prosegue fuori dall’Hoshin Kanri o entra nel nuovo anno: si decide dalla pagina dell’A3')),
@@ -1265,7 +1265,9 @@ function newA3Dialog({ funcId = null, areaId = null } = {}) {
   const years = [...new Set((YEARS || []).map(y => y.year).concat(YEAR))].filter(y => y >= Math.min(thisYear, YEAR)).sort();
   const cache = { [YEAR]: D };
   const name = h('input.input', { autofocus: true, maxlength: 300, placeholder: 'Es. Impianti FV su capannoni industriali' });
-  const owner = h('input.input', { list: 'a3n-people', maxlength: 120, placeholder: 'Cerca una persona…' });
+  // ALM2-200: chi non è amministratore crea solo A3 suoi: l'owner è già scritto e non si cambia
+  const mineOnly = !D.can_admin;
+  const owner = h('input.input', { list: 'a3n-people', maxlength: 120, placeholder: 'Cerca una persona…', value: mineOnly ? store.me?.name || '' : '', readonly: mineOnly });
   const people = h('datalist#a3n-people', peopleNames().map(n => h('option', { value: n })));
   const area = h('select.select', { 'aria-label': 'Area' });
   const kpi = h('select.select', { 'aria-label': 'KPI' });
@@ -1314,6 +1316,7 @@ function newA3Dialog({ funcId = null, areaId = null } = {}) {
     body: h('div.a3n',
       field('Nome', name),
       h('div.a3n-two', field('Area', area), field('Owner', owner, people)),
+      mineOnly ? h('small.muted', 'L’owner sei tu: per un A3 di un collega chiedi a un amministratore.') : null,
       h('div.a3n-kpi', field('KPI', kpi), field('Target', target)),
       field('Anno', year, h('small.muted', 'Gli anni con un Hoshin Kanri aperto. Quello nuovo compare quando si crea.')),
       sponsor, err),

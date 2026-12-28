@@ -93,6 +93,15 @@ function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts })
   }
   const mustAdmin = req => { if (!admin(req)) throw new HttpError(403, 'Solo gli amministratori modificano la struttura dell’Hoshin Kanri'); };
   const mustEditA3 = async (req, hkId) => { if (!await canEditA3(req, hkId)) throw new HttpError(403, 'Questo A3 lo modificano il suo team e gli amministratori'); };
+  // ALM2-200: un A3 nuovo lo crea chiunque, ma intestato a sé e in un'area dell'anno; per altri lo creano gli amministratori
+  async function mustOwnNewA3(req, body) {
+    if (admin(req)) return;
+    if (!await ownsByName(req, body.owner)) throw new HttpError(403, 'Puoi creare un A3 di cui sei tu l’owner: per un collega chiedi a un amministratore');
+    if (!String(body.name ?? '').trim()) throw new HttpError(400, 'Scrivi il nome dell’A3');
+    const areaId = v.int(body.area_id, 'area', { min: 1 });
+    const { rows: [area] } = await db.query('SELECT year FROM hk_areas WHERE id = $1', [areaId]);
+    if (!area || area.year !== yearOf(req)) throw new HttpError(400, 'Scegli un’area dell’anno dell’A3');
+  }
   async function guard(req, entityName, id, body = {}) {
     if (entityName === 'tasks') {
       const hk = id ? (await db.query('SELECT project_id FROM hk_tasks WHERE id = $1', [id])).rows[0]?.project_id : v.int(body.project_id, 'A3', { min: 1 });
@@ -100,6 +109,7 @@ function registerStrategy(app, { db, isAdmin, auth, baseUrl, notifier, alerts })
       return mustEditA3(req, hk);
     }
     if (entityName === 'projects' && id && req.method === 'PATCH') return mustEditA3(req, id);
+    if (entityName === 'projects' && !id && req.method === 'POST') return mustOwnNewA3(req, body);
     return mustAdmin(req);
   }
 

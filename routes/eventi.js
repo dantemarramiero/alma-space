@@ -119,7 +119,7 @@ function registerEventi(app, deps) {
     });
   }
 
-  // ── scheda: numeri per tutti, elenco completo per chi organizza ──
+  // ── scheda: numeri e nomi di chi viene per tutti (ALM2-188); chi non viene, chi non risponde ed export per chi organizza ──
   app.get('/api/eventi/:id', async (req, res) => {
     const e = shape(req, await eventById(req, idParam(req)));
     const { rows: rsvps } = await db.query(`SELECT r.user_id, r.answer, r.guests, r.updated_at, r.ticket_token, r.checked_in_at FROM company_event_rsvps r
@@ -146,6 +146,7 @@ function registerEventi(app, deps) {
       ...e,
       no_reply: noReply.length,
       going_preview: goingIds.slice(0, 8),
+      attendees: rsvps.filter(r => r.answer === 'si').map(r => ({ user_id: r.user_id, guests: r.guests })),
       waiting_position: me && me.answer === 'attesa' ? waitList.findIndex(r => r.user_id === req.user.id) + 1 : null,
       checked_in: e.can_edit ? rsvps.filter(r => r.answer === 'si' && r.checked_in_at).length : undefined,
       people: e.can_edit ? {
