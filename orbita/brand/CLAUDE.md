@@ -12,14 +12,13 @@ Il refresh fatto in Claude Design è `orbita/css/refresh.css`, caricato in `app.
 
 ## File in questa cartella
 - `tokens.css`: tutte le variabili. Importalo una volta all'entry point e usa **solo** queste variabili (niente colori hex sparsi nel codice).
-- `logo/alma-planet-logo.svg` (scritta grafite, su fondi chiari) e `logo/alma-planet-logo-white.svg` (scritta bianca, su fondi scuri).
-- `logo/alma-planet-symbol.svg` (arancione), `-white.svg` (su arancione o su foto), `-graphite.svg` (stampa monocromatica).
-- `app-icon/`: icona 1024 (iOS, store), 512 e 192 (PWA/Android), 180 (apple-touch-icon), 32 e `favicon.svg`, più `android-foreground.svg` per l'icona adattiva (sfondo `#2C2C2C`).
+- `almacis/almacis-logo.png` (scritta grafite, su fondi chiari) e `almacis/almacis-logo-white.png` (scritta bianca, su fondi scuri): il logo ufficiale Almacis, l'unico da usare.
+- `almacis/almacis-mark.svg` e `.png`: solo il quadrato arancione. Da qui nascono `almacis/app-icon-*.png` (su bianco), `favicon-*.png` e `orbita/favicon.ico`; `badge-96.png` è la sagoma per le notifiche Android.
 - `Alma Planet Brand.html` (file con il vecchio nome): la scheda visiva di riferimento.
 
 ## Logo
 - Nome dell'app: sempre **Alma Space**, due parole, iniziali maiuscole (Dante, 20/11/2026; prima «Alma Planet»). Mai "AlmaSpace", "ALMA SPACE" o "AS". La parte intranet (benvenuto, bacheca, persone) è il modulo **Alma Agorà**.
-- Nella scritta, "Alma" è Roboto Light (300), "Space" è Roboto Bold (700) arancione. Gli SVG in `logo/` dicono ancora "Planet": vanno rifatti.
+- Alma Space non ha un logo suo: si mostra solo il logo ufficiale Almacis (Dante, 28/12/2026, ALM2-230). Il vecchio marchio «Alma Planet» col pianeta è stato tolto.
 - Topbar e sidebar: logo con scritta, alto 28–32px. Sidebar compressa: solo il simbolo, 28px.
 - Dimensione minima: simbolo 16px, logo con scritta 24px di altezza.
 - Area di rispetto: attorno al logo lascia uno spazio libero pari almeno a metà altezza del simbolo.
@@ -67,4 +66,4 @@ Il refresh fatto in Claude Design è `orbita/css/refresh.css`, caricato in `app.
 2. Logo da SVG, alla dimensione e sugli sfondi ammessi.
 3. Un solo pulsante primario arancione per vista.
 4. Contrasto testo ≥ 4.5:1.
-5. Favicon e icone app collegate da `almacis/` (quadrato ufficiale Almacis, ALM2-230), mai da `app-icon/` o `logo/` (vecchio marchio col pianeta).
+5. Favicon e icone app collegate da `almacis/` (quadrato ufficiale Almacis).
