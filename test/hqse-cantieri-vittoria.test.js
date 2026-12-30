@@ -108,3 +108,24 @@ test('elenco Cantieri: ogni riga dice quanti fornitori ha in Vittoria (chi è so
   assert.equal(a.fornitori, 0);                      // associati in Alma: nessuno
   assert.equal(z.in_vittoria, 0);
 });
+
+test('i codici di BOSS finiscono con «.0» (AL1003.0): in Vittoria «AL 1003» è la stessa commessa; le sotto-commesse (AL3014.01) sono uguali nei due', async () => {
+  const c0 = (await db.query("INSERT INTO cantieri (code, name) VALUES ('AL1003.0', 'Rete gas Aprilia') RETURNING id")).rows[0].id;
+  const c1 = (await db.query("INSERT INTO cantieri (code, name) VALUES ('AL3014.01', 'Revamping') RETURNING id")).rows[0].id;
+  await db.query(`INSERT INTO hqse_vittoria_docs (supplier_id, doc_name, state, site) VALUES
+    ($1, 'DURC', 'Approvato', 'AL 1003'), ($1, 'DVR', 'Scaduto', 'AL 1003'), ($2, 'DURC', 'Approvato', 'AL 3014.01'), ($2, 'DURC', 'Approvato', 'AL 3014')`, [supA, supB]);
+  const f = await D('GET', `${B}/fornitori/${supA}/cantieri-vittoria`);
+  const r = f.body.cantieri.find(c => c.site === 'AL 1003');
+  assert.equal(r.cantiere_id, c0);                                                     // «AL 1003» → «AL1003.0»
+  const g = (await D('GET', `${B}/fornitori/${supB}/cantieri-vittoria`)).body.cantieri;
+  assert.equal(g.find(c => c.site === 'AL 3014.01').cantiere_id, c1);                  // sotto-commessa: uguale
+  assert.equal(g.find(c => c.site === 'AL 3014').cantiere_id, null);                   // «AL3014.0» non c'è in Alma: non si inventa
+  const k = (await D('GET', `${B}/cantieri/${c0}/fornitori-vittoria`)).body;
+  assert.deepEqual(k.fornitori.map(x => [x.name, x.docs]), [['Alfa Costruzioni S.r.l.', 2]]);
+  const list = (await D('GET', `${B}/cantieri`)).body;
+  assert.equal(list.find(x => x.id === c0).in_vittoria, 1);
+  assert.equal(list.find(x => x.id === c1).in_vittoria, 1);
+  const p = (await D('GET', `${B}/vittoria-cantieri`)).body;
+  assert.ok(!p.senza_cantiere.some(x => x.code === 'AL 1003'));                       // abbinato
+  assert.ok(p.senza_cantiere.some(x => x.code === 'AL 3014'));
+});
