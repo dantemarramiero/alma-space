@@ -11,6 +11,7 @@ const C = require('../lib/hqse-carica');
 const A = require('../lib/hqse-anagrafica');
 const DB = require('../lib/hqse-dashboard');
 const VD = require('../lib/hqse-vittoria-docs');
+const VC = require('../lib/hqse-cantieri-vittoria');
 
 const BASE = '/api/hqse';
 const todayRome = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -204,6 +205,20 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'Fornitore non valido');
     res.json(await VD.forSupplier(db, id));
   });
+  // Cantieri e fornitori di Vittoria (sola lettura, ALM2-233): dalla colonna «Cantiere» dello stesso file
+  app.get(`${BASE}/fornitori/:id/cantieri-vittoria`, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'Fornitore non valido');
+    res.json(await VC.forSupplier(db, id));
+  });
+  app.get(`${BASE}/cantieri/:id/fornitori-vittoria`, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'Cantiere non valido');
+    const out = await VC.forCantiere(db, id);
+    if (!out) throw new HttpError(404, 'Cantiere non trovato');
+    res.json(out);
+  });
+  app.get(`${BASE}/vittoria-cantieri`, async (_req, res) => res.json(await VC.panoramica(db)));
   app.post(`${BASE}/anagrafica/aggiorna`, async (req, res) => {
     try { res.json(await A.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
     catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }

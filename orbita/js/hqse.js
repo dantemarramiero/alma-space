@@ -294,6 +294,7 @@ async function supplierPage(box, id, cfg) {
     anagraficaCard(s, reload),
     checklistsCard(s, cfg, reload),
     vittoriaDocsCard(s.id),
+    cantieriVittoriaCard(s.id),
     h('div.hq-two',
       h('div.hq-col', peopleCard(s)),
       h('div.hq-col',
@@ -539,6 +540,28 @@ function vittoriaDocsCard(supplierId) {
     draw();
     fill(box, card({ title: 'Documenti in Vittoria', icon: 'file-text', count: d.totale },
       h('p.hq-sub', `Solo lettura: scatto del ${fmtDate(String(d.caricato_il).slice(0, 10))}. Non conta nelle checklist di Alma.`), filtri, body));
+  }).catch(() => {});
+  return box;
+}
+
+// Cantieri di Vittoria del fornitore (ALM2-233, sola lettura): dalla colonna «Cantiere» del file dei documenti; un cantiere per riga
+function statiPills(stati) {
+  return h('span.hq-tags', Object.entries(stati).map(([k, n]) => pill(`${n} ${k.toLowerCase()}`, VD_TONE[k] || 'line')));
+}
+function cantieriVittoriaCard(supplierId) {
+  const box = h('div');
+  get(`/api/hqse/fornitori/${supplierId}/cantieri-vittoria`).then(d => {
+    if (!d.cantieri.length && !d.tutti) return;
+    const body = h('div.hq-scroll', h('table.hq-ct.hq-vdt',
+      h('thead', h('tr', ['Cantiere', 'In Alma Space', 'Documenti'].map(t => h('th', t)))),
+      h('tbody',
+        d.tutti ? h('tr', h('td', h('b', 'Tutti i cantieri')), h('td', h('span.hq-sub', 'vale per ogni cantiere')), h('td', statiPills(d.tutti.stati))) : null,
+        d.cantieri.map(c => h('tr',
+          h('td', h('b', c.site)),
+          h('td', c.cantiere_id ? h('a.cv-lnk', { href: `#/hqse/cantieri/${c.cantiere_id}` }, c.cantiere) : h('span.hq-sub', 'nessun cantiere con questo codice')),
+          h('td', statiPills(c.stati)))))));
+    fill(box, card({ title: 'Cantieri in Vittoria', icon: 'hard-hat', count: d.cantieri.length },
+      h('p.hq-sub', `Solo lettura: dal file dei documenti del ${fmtDate(String(d.caricato_il).slice(0, 10))}. Non cambia i cantieri associati in Alma Space.`), body));
   }).catch(() => {});
   return box;
 }

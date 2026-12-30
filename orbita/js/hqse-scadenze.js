@@ -111,7 +111,8 @@ export async function sitesPage(box) {
         k.counts?.in_scadenza ? pill(`${k.counts.in_scadenza} in scadenza`, 'am') : null,
         k.counts ? pill(`${k.counts.idonei} idone${k.counts.idonei === 1 ? 'o' : 'i'}`, 'gr') : pill('Da associare', 'line'),
         h('button.cv-lnk', { type: 'button', title: 'Modifica il cantiere', on: { click: e => { e.preventDefault(); e.stopPropagation(); editSite(k.id, () => sitesPage(box)); } } }, 'Modifica')))))
-      : emptyState('hard-hat', 'Nessun cantiere aperto: arrivano da BOSS o si creano da «Nuovo cantiere».'));
+      : emptyState('hard-hat', 'Nessun cantiere aperto: arrivano da BOSS o si creano da «Nuovo cantiere».'),
+    vittoriaCodiciCard());
 }
 
 // «Nuovo cantiere» / «Modifica» (canvas del 23/12/2026); la scheda sta in hqse-cantiere-form.js
@@ -154,8 +155,38 @@ export async function sitePage(box, id) {
       h('span.hq-row-main', h('b', p.name), h('span.hq-sub', p.ok ? (p.warn.length ? `in scadenza: ${p.warn.map(w => w.name).join(', ')}` : 'può entrare') : f.blockers.length && !p.blockers.length ? 'bloccato con l\'azienda' : `manca: ${p.blockers.map(b => b.name).join(', ')}`)),
       p.blockers[0] ? h('button.btn.btn-sm', { type: 'button', on: { click: () => derogaDialog(s.site, f, p, p.blockers[0], reload) } }, 'Deroga') : null)))
       : h('p.hq-sub', 'Nessun dipendente associato.'))) : emptyState('hard-hat', 'Nessun fornitore associato a questo cantiere.'),
+    vittoriaFornitoriCard(id),
     s.waivers.length ? card({ title: 'Deroghe attive', icon: 'shield-alert', count: s.waivers.length },
       s.waivers.map(w => h('div.hq-ev', h('span', h('b', w.supplier), ` · ${w.doc} fino al ${fmtDate(w.until)}`), h('span.hq-sub', dots([`autorizzata da ${w.authorized_by}`, w.reason]))))) : null);
+}
+
+// Fornitori di Vittoria su questo cantiere (ALM2-233, sola lettura): dalla colonna «Cantiere» del file dei documenti
+const VD_TONE = { Approvato: 'gr', Scaduto: 'rd', Rifiutato: 'rd', 'In scadenza': 'am', 'In attesa di convalida': 'bl', 'Da inserire': 'line' };
+const statiPills = stati => h('span.hq-tags', Object.entries(stati).map(([k, n]) => pill(`${n} ${k.toLowerCase()}`, VD_TONE[k] || 'line')));
+function vittoriaFornitoriCard(id) {
+  const box = h('div');
+  get(`/api/hqse/cantieri/${id}/fornitori-vittoria`).then(d => {
+    if (!d.fornitori.length && !d.fornitori_su_tutti) return;
+    fill(box, card({ title: 'Fornitori in Vittoria', icon: 'building-2', count: d.fornitori.length },
+      h('p.hq-sub', `Solo lettura: dal file dei documenti${d.caricato_il ? ` del ${fmtDate(String(d.caricato_il).slice(0, 10))}` : ''}. Non cambia i fornitori associati in Alma Space.`),
+      d.fornitori.length ? d.fornitori.map(f => h('div.hq-ev',
+        h('span', h('a.cv-lnk', { href: `#/hqse/fornitore/${f.supplier_id}` }, f.name)), statiPills(f.stati))) : h('p.hq-sub', 'Nessun fornitore ha una checklist solo per questo cantiere.'),
+      d.fornitori_su_tutti ? h('p.hq-sub', `Altri ${d.fornitori_su_tutti} ${d.fornitori_su_tutti === 1 ? 'fornitore ha' : 'fornitori hanno'} una checklist su «Tutti i cantieri».`) : null));
+  }).catch(() => {});
+  return box;
+}
+
+// i codici di Vittoria senza cantiere in Alma: dice se i codici coincidono con quelli di BOSS
+function vittoriaCodiciCard() {
+  const box = h('div');
+  get('/api/hqse/vittoria-cantieri').then(d => {
+    if (!d.codici) return;
+    fill(box, card({ title: 'Codici di Vittoria', icon: 'hard-hat', count: d.codici },
+      h('p.hq-sub', `${d.abbinati} su ${d.codici} hanno un cantiere in Alma Space con lo stesso codice${d.fornitori_su_tutti ? `; ${d.fornitori_su_tutti} ${d.fornitori_su_tutti === 1 ? 'fornitore è' : 'fornitori sono'} su «Tutti i cantieri»` : ''}. Solo lettura, dal file dei documenti.`),
+      d.senza_cantiere_n ? h('div', h('p.hq-sub', `Senza cantiere in Alma Space (${d.senza_cantiere_n}):`),
+        h('span.hq-tags', d.senza_cantiere.map(c => pill(`${c.code} · ${c.fornitori}`, 'line')))) : null));
+  }).catch(() => {});
+  return box;
 }
 
 // associa un fornitore al cantiere (tavola 21)
