@@ -98,3 +98,13 @@ test('non scrive niente: le associazioni di Alma e i documenti restano come eran
   await D('GET', `${B}/fornitori/${supA}/cantieri-vittoria`); await D('GET', `${B}/cantieri/${cantA}/fornitori-vittoria`); await D('GET', `${B}/vittoria-cantieri`);
   assert.deepEqual([await n('hqse_site_links'), await n('hqse_documents'), await n('hqse_vittoria_docs')], before);
 });
+
+test('elenco Cantieri: ogni riga dice quanti fornitori ha in Vittoria (chi è solo su «Tutti» non conta), a parte quelli associati in Alma', async () => {
+  await db.query("INSERT INTO cantieri (code, name) VALUES ('ZZ 9', 'Senza dati')");
+  const r = await D('GET', `${B}/cantieri`);
+  assert.equal(r.status, 200);
+  const a = r.body.find(k => k.id === cantA), z = r.body.find(k => k.code === 'ZZ 9');
+  assert.equal(a.in_vittoria, 2);                    // Alfa e Beta; Gamma è solo su «Tutti»
+  assert.equal(a.fornitori, 0);                      // associati in Alma: nessuno
+  assert.equal(z.in_vittoria, 0);
+});
