@@ -91,8 +91,9 @@ function supplierRow(r, cfg) {
 function vittoriaDialog(reload) {
   let text = '';
   let docs = false;
+  let xlsx = false; // il file Excel dei documenti, mandato così com'è (base64)
   const result = h('div');
-  const file = h('input', { type: 'file', accept: '.csv,text/csv', 'aria-label': 'File di Vittoria (CSV)' });
+  const file = h('input', { type: 'file', accept: '.csv,text/csv,.xlsx', 'aria-label': 'File di Vittoria (CSV o Excel)' });
   const ok = h('button.btn.btn-primary', { type: 'button', disabled: true, on: { click: () => run(true) } }, 'Applica');
   const run = async apply => {
     ok.disabled = true;
@@ -111,7 +112,7 @@ function vittoriaDialog(reload) {
     } catch (e) { toast(e.message, 'err'); ok.disabled = !apply; }
   };
   const runDocs = async apply => {
-    const r = await post('/api/hqse/vittoria-documenti/aggiorna', { csv: text, applica: apply });
+    const r = await post('/api/hqse/vittoria-documenti/aggiorna', { ...(xlsx ? { xlsx: text } : { csv: text }), applica: apply });
     if (apply) { m.close(); toast(`Fatto: ${r.righe_abbinate} documenti di ${r.fornitori_trovati} fornitori`); reload(); return; }
     fill(result,
       h('div.hq-ana', ...[['Righe nel file', r.righe], ['Abbinate a un fornitore', r.righe_abbinate], ['Fornitori trovati', r.fornitori_trovati], ['Aziende senza fornitore', r.senza_fornitore_n]].map(([l, n]) => h('div', h('b', String(n)), h('span.hq-sub', ` ${l}`)))),
@@ -123,14 +124,20 @@ function vittoriaDialog(reload) {
   file.addEventListener('change', async () => {
     const f = file.files[0];
     if (!f) return;
-    text = await f.text();
-    docs = /nome documento/i.test(text.slice(0, text.indexOf('\n') > -1 ? text.indexOf('\n') : 2000));
+    xlsx = /\.xlsx$/i.test(f.name);
+    if (xlsx) {
+      text = await new Promise((ok2, no) => { const rd = new FileReader(); rd.onload = () => ok2(String(rd.result).split(',')[1] || ''); rd.onerror = () => no(rd.error); rd.readAsDataURL(f); });
+      docs = true; // solo il file dei documenti (DocumentStatus) si manda in Excel
+    } else {
+      text = await f.text();
+      docs = /nome documento/i.test(text.slice(0, text.indexOf('\n') > -1 ? text.indexOf('\n') : 2000));
+    }
     fill(result, loading());
     run(false);
   });
   const m = cvModal({
     title: 'Aggiorna da Vittoria',
-    body: h('div.hq-form', fld('File di Vittoria (CSV)', file, '«Anagrafica fornitori/clienti», oppure «DocumentStatus» (foglio Documenti Fornitori salvato come CSV). Prima vedi un\'anteprima: niente viene scritto finché non premi Applica.'), result),
+    body: h('div.hq-form', fld('File di Vittoria (CSV o Excel)', file, '«Anagrafica fornitori/clienti» (CSV), oppure «DocumentStatus» (il file Excel così com\'è, o il foglio Documenti Fornitori salvato come CSV). Prima vedi un\'anteprima: niente viene scritto finché non premi Applica.'), result),
     actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok],
   });
 }
