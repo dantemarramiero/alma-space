@@ -29,7 +29,8 @@ function registerHqseScadenze(app, { db, config, hqsePortale }) {
   app.get(`${BASE}/cantieri`, async (_req, res) => {
     const today = todayRome();
     const { rows } = await db.query(`SELECT k.id, k.code, k.name, k.client, k.chief_email, k.starts_on, k.ends_on, (SELECT COUNT(DISTINCT l.supplier_id)::int FROM hqse_site_links l WHERE l.cantiere_id = k.id
-        AND (l.date_to IS NULL OR l.date_to >= $1)) AS fornitori FROM cantieri k WHERE k.status = 'aperto' ORDER BY k.code`, [today]);
+        AND (l.date_to IS NULL OR l.date_to >= $1)) AS fornitori,
+        (SELECT COUNT(DISTINCT d.supplier_id)::int FROM hqse_vittoria_docs d WHERE upper(regexp_replace(d.site, '\\s', '', 'g')) = upper(regexp_replace(k.code, '\\s', '', 'g'))) AS in_vittoria FROM cantieri k WHERE k.status = 'aperto' ORDER BY k.code`, [today]);
     const out = [];
     for (const k of rows) out.push({ ...k, counts: k.fornitori ? (await Z.siteStatus(db, k.id, today)).counts : null });
     res.json(out);
