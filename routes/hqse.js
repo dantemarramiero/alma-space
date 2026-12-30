@@ -197,7 +197,10 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
   app.get(`${BASE}/anagrafica`, async (_req, res) => res.json(await A.list(db)));
   // Documenti dei fornitori come in Vittoria (sola lettura): scatto del file DocumentStatus, anteprima poi «Applica»
   app.post(`${BASE}/vittoria-documenti/aggiorna`, async (req, res) => {
-    try { res.json(await VD.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
+    try {
+      const csv = req.body?.xlsx ? VD.xlsxToCsv(Buffer.from(String(req.body.xlsx), 'base64')) : String(req.body?.csv || ''); // il file Excel di Vittoria, o il CSV
+      res.json(await VD.run(db, csv, { apply: req.body?.applica === true, userId: req.user.id }));
+    }
     catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }
   });
   app.get(`${BASE}/fornitori/:id/documenti-vittoria`, async (req, res) => {
