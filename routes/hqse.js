@@ -222,6 +222,7 @@ function registerHqse(app, { db, config, hqsePortale, isAdmin }) {
     res.json(out);
   });
   app.get(`${BASE}/vittoria-cantieri`, async (_req, res) => res.json(await VC.panoramica(db)));
+  app.post(`${BASE}/vittoria-cantieri/associa`, async (req, res) => res.json(await VC.associaDaVittoria(db, { apply: req.body?.applica === true, userId: req.user.id })));
   app.post(`${BASE}/anagrafica/aggiorna`, async (req, res) => {
     try { res.json(await A.run(db, String(req.body?.csv || ''), { apply: req.body?.applica === true, userId: req.user.id })); }
     catch (err) { if (err.status && !(err instanceof HttpError)) throw new HttpError(err.status, err.message); throw err; }

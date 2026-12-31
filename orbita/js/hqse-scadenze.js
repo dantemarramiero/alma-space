@@ -113,7 +113,7 @@ export async function sitesPage(box) {
         k.counts ? pill(`${k.counts.idonei} idone${k.counts.idonei === 1 ? 'o' : 'i'}`, 'gr') : pill('Da associare', 'line'),
         h('button.cv-lnk', { type: 'button', title: 'Modifica il cantiere', on: { click: e => { e.preventDefault(); e.stopPropagation(); editSite(k.id, () => sitesPage(box)); } } }, 'Modifica')))))
       : emptyState('hard-hat', 'Nessun cantiere aperto: arrivano da BOSS o si creano da «Nuovo cantiere».'),
-    vittoriaCodiciCard());
+    vittoriaCodiciCard(() => sitesPage(box)));
 }
 
 // «Nuovo cantiere» / «Modifica» (canvas del 23/12/2026); la scheda sta in hqse-cantiere-form.js
@@ -178,11 +178,30 @@ function vittoriaFornitoriCard(id) {
 }
 
 // i codici di Vittoria senza cantiere in Alma: dice se i codici coincidono con quelli di BOSS
-function vittoriaCodiciCard() {
+// «Associa da Vittoria»: anteprima e poi Applica. Aggiunge solo le associazioni mancanti: niente checklist, niente email ai fornitori
+function associaVitDialog(done) {
+  const result = h('div', loading());
+  const ok = h('button.btn.btn-primary', { type: 'button', disabled: true, on: { click: async () => {
+    ok.disabled = true;
+    try { const r = await post('/api/hqse/vittoria-cantieri/associa', { applica: true }); m.close(); toast(`Fatto: ${r.nuove} associazioni su ${r.cantieri} cantieri`); done?.(); }
+    catch (e) { ok.disabled = false; toast(e.message, 'err'); }
+  } } }, 'Applica');
+  const m = cvModal({ title: 'Associa i fornitori di Vittoria', body: h('div.hq-form', result), actions: [h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'Annulla'), ok] });
+  post('/api/hqse/vittoria-cantieri/associa', { applica: false }).then(r => {
+    fill(result,
+      h('div.hq-ana', ...[['Nuove associazioni', r.nuove], ['Cantieri', r.cantieri], ['Fornitori', r.fornitori], ['Già associate', r.gia_associate]].map(([l, n]) => h('div', h('b', String(n)), h('span', l)))),
+      r.esempi.length ? h('p.hq-sub', 'Dove di più: ', dots(r.esempi.map(e => `${e.code} ${e.nuove}`))) : null,
+      h('p.hq-sub', 'Non vengono associati: ', dots([`${r.su_tutti} fornitori su «Tutti i cantieri»`, `${r.su_cantieri_chiusi} su cantieri chiusi`, `${r.fornitori_terminati} fornitori terminati`, `${r.senza_cantiere} su codici senza cantiere in Alma`])),
+      h('p.hq-sub', 'Aggiunge solo le associazioni che mancano: quelle fatte a mano restano come sono. Non assegna checklist e non manda email ai fornitori.'));
+    ok.disabled = !r.nuove;
+  }).catch(e => { toast(e.message, 'err'); fill(result, h('p.hq-sub', e.message)); });
+}
+
+function vittoriaCodiciCard(reload) {
   const box = h('div');
   get('/api/hqse/vittoria-cantieri').then(d => {
     if (!d.codici) return;
-    fill(box, card({ title: 'Codici di Vittoria', icon: 'hard-hat', count: d.codici },
+    fill(box, card({ title: 'Codici di Vittoria', icon: 'hard-hat', count: d.codici, right: d.abbinati ? h('button.btn.btn-sm', { type: 'button', on: { click: () => associaVitDialog(reload) } }, 'Associa i fornitori') : null },
       h('p.hq-sub', `${d.abbinati} su ${d.codici} hanno un cantiere in Alma Space con lo stesso codice${d.fornitori_su_tutti ? `; ${d.fornitori_su_tutti} ${d.fornitori_su_tutti === 1 ? 'fornitore è' : 'fornitori sono'} su «Tutti i cantieri»` : ''}. Solo lettura, dal file dei documenti.`),
       d.senza_cantiere_n ? h('div', h('p.hq-sub', `Senza cantiere in Alma Space (${d.senza_cantiere_n}):`),
         h('span.hq-tags', d.senza_cantiere.map(c => pill(`${c.code} · ${c.fornitori}`, 'line')))) : null));
