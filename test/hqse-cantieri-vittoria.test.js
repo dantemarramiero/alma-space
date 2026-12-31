@@ -129,3 +129,54 @@ test('i codici di BOSS finiscono con «.0» (AL1003.0): in Vittoria «AL 1003» 
   assert.ok(!p.senza_cantiere.some(x => x.code === 'AL 1003'));                       // abbinato
   assert.ok(p.senza_cantiere.some(x => x.code === 'AL 3014'));
 });
+
+// ── «Associa da Vittoria»: copia i collegamenti del file nelle associazioni vere (ALM2-233) ─────────────────────────
+const linkCount = async () => (await db.query('SELECT COUNT(*)::int AS n FROM hqse_site_links')).rows[0].n;
+
+test('associa da Vittoria: si riparte dai dati di prova di questo file (due cantieri, il CSV di Vittoria)', async () => {
+  await db.query('DELETE FROM hqse_site_links');
+  await db.query('DELETE FROM cantieri WHERE id NOT IN ($1, $2)', [cantA, cantB]);
+  const r = await D('POST', `${B}/vittoria-documenti/aggiorna`, { csv: CSV, applica: true });
+  assert.equal(r.status, 200);
+});
+
+test('associa da Vittoria: l\'anteprima conta e non scrive niente; «Tutti», cantieri chiusi e codici senza cantiere restano fuori', async () => {
+  const r = await D('POST', `${B}/vittoria-cantieri/associa`, { applica: false });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.applicato, false);
+  assert.deepEqual([r.body.nuove, r.body.cantieri, r.body.fornitori], [2, 1, 2]);              // Alfa e Beta su «AL 1001»
+  assert.deepEqual([r.body.su_cantieri_chiusi, r.body.senza_cantiere, r.body.su_tutti, r.body.gia_associate, r.body.fornitori_terminati], [1, 1, 2, 0, 0]);
+  assert.equal(await linkCount(), 0);
+  assert.equal((await D('POST', `${B}/vittoria-cantieri/associa`, {})).body.applicato, false); // senza «applica» non scrive mai
+  assert.equal(await linkCount(), 0);
+});
+
+test('applica: aggiunge solo le mancanti, lascia stare quelle fatte a mano, niente checklist, un evento per fornitore, si può rifare', async () => {
+  await db.query("INSERT INTO hqse_site_links (cantiere_id, supplier_id, lavorazione) VALUES ($1, $2, 'scavi')", [cantA, supB]);   // già fatta a mano
+  const prima = (await db.query('SELECT COUNT(*)::int AS n FROM hqse_assignments')).rows[0].n;
+  const prev = await D('POST', `${B}/vittoria-cantieri/associa`, { applica: false });
+  assert.deepEqual([prev.body.nuove, prev.body.gia_associate], [1, 1]);
+  const ap = await D('POST', `${B}/vittoria-cantieri/associa`, { applica: true });
+  assert.equal(ap.body.applicato, true);
+  assert.equal(ap.body.nuove, 1);
+  const { rows } = await db.query('SELECT supplier_id, lavorazione, worker_id FROM hqse_site_links WHERE cantiere_id = $1 ORDER BY supplier_id', [cantA]);
+  assert.deepEqual(rows.map(x => [x.supplier_id, x.lavorazione, x.worker_id]), [[supA, '', null], [supB, 'scavi', null]]);   // quella a mano non cambia
+  assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM hqse_assignments')).rows[0].n, prima);                          // nessuna checklist assegnata
+  const ev = await db.query("SELECT text FROM hqse_events WHERE supplier_id = $1 AND text LIKE 'Associato a%Vittoria'", [supA]);
+  assert.equal(ev.rows.length, 1);
+  assert.match(ev.rows[0].text, /Associato a 1 cantiere aperto dal file di Vittoria/);
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM hqse_events WHERE supplier_id = $1 AND text LIKE 'Associato a%Vittoria'", [supB])).rows[0].n, 0);  // B non aveva nulla di nuovo
+  const dopo = await D('POST', `${B}/vittoria-cantieri/associa`, { applica: true });
+  assert.deepEqual([dopo.body.nuove, dopo.body.gia_associate], [0, 2]);
+  assert.equal(await linkCount(), 2);
+  assert.equal((await D('GET', `${B}/cantieri`)).body.find(k => k.id === cantA).fornitori, 2);   // ora l'elenco li conta
+});
+
+test('un fornitore terminato non si associa', async () => {
+  await db.query('DELETE FROM hqse_site_links');
+  await db.query("UPDATE hqse_suppliers SET status = 'terminato' WHERE id = $1", [supA]);
+  const r = await D('POST', `${B}/vittoria-cantieri/associa`, { applica: true });
+  assert.deepEqual([r.body.nuove, r.body.fornitori_terminati], [1, 2]);   // solo Beta; di Alfa: «AL 1001» e le altre righe su cantieri di Alma o no, tutte contate
+  assert.equal(await linkCount(), 1);
+  await db.query("UPDATE hqse_suppliers SET status = 'in_qualifica' WHERE id = $1", [supA]);
+});
