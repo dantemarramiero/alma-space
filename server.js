@@ -109,6 +109,7 @@ const { registerFotoAnno } = require('./routes/foto-anno');
 const { registerOcchiAperti } = require('./routes/occhi-aperti');
 const { registerFeedback } = require('./routes/feedback');
 const { registerManuali } = require('./routes/manuali');
+const { registerPostazione } = require('./routes/postazione');
 
 function readConfig(env = process.env) {
   const port = Number(env.PORT || 3000);
@@ -137,6 +138,9 @@ function readConfig(env = process.env) {
     openaiKey: env.OPENAI_API_KEY?.trim() || null,
     apiWriteMax: Number(env.API_WRITE_MAX) > 0 ? Number(env.API_WRITE_MAX) : 120, // scritture al minuto per persona (alzato solo nei test lunghi)
     almaFake: env.ALMA_FAKE === '1',
+    // ALM2-234: la Postazione del Gruppo legge i ticket di una persona. Senza chiave la porta resta chiusa; le email abilitate sono separate da virgole.
+    postazioneChiave: env.POSTAZIONE_CHIAVE?.trim() || null,
+    postazioneEmails: (env.POSTAZIONE_EMAIL || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean),
   };
 }
 
@@ -238,6 +242,10 @@ async function createApp(config, { db, confirmAccount, energyFetch, pushSender, 
   // no-cache: il browser ricontrolla sempre (ETag, risposta 304 se uguale). Con una cache a tempo, dopo un
   // aggiornamento mescolava moduli vecchi e nuovi e il Gantt chiamava API non più esistenti.
   app.use(express.static(pub, { index: false, setHeaders: res => res.set('Cache-Control', 'no-cache') }));
+
+  // ALM2-234: prima del login, perché chi chiama è un altro software con la sua chiave (sola lettura)
+  registerPostazione(app, { db, gov, baseUrl: config.baseUrl, chiave: config.postazioneChiave, emails: config.postazioneEmails,
+    access: createAccess({ db, isAdmin: gov.isAdmin }), softwareAccess: createSoftwareAccess({ db, isAdmin: gov.isAdmin }) });
 
   // API: sempre con utente; le modifiche richiedono l'header X-Alma (protezione CSRF insieme a SameSite=Lax).
   app.use('/api', (req, res, next) => auth.requireUser(req, res, next));
