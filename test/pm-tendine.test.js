@@ -2,6 +2,7 @@
 // competenze dal catalogo unico (curato da amministratori e HR); rinominare una competenza la cambia ovunque.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-12-16T10:00:00+01:00'); // la scheda e i pilastri di partenza sono quelli del 2026
 const fs = require('node:fs');
 const path = require('node:path');
 const { createApp, readConfig } = require('../server');

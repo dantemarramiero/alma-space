@@ -2,6 +2,7 @@
 // riepilogo per pilastro, competenze per obiettivo, pesi a 100, proposta di Alma per la scheda del CIO, export in Excel.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-12-16T10:00:00+01:00'); // la scheda di partenza è quella del file HR 2026
 const fs = require('node:fs');
 const path = require('node:path');
 const { createApp, readConfig } = require('../server');

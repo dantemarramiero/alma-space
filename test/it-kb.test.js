@@ -3,6 +3,7 @@
 // scadenze con avvisi a 60 e 30 giorni, dispositivi da Atera.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-12-02T10:00:00+01:00'); // le scadenze vere di partenza sono del 5 e 12/12/2026
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

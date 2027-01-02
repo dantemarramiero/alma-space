@@ -3,6 +3,7 @@
 // pre-boarding con la pagina del nuovo assunto, arrivo trovato dalla sincronizzazione con BOSS, cancellazione dei CV.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-11-24T10:00:00+01:00'); // ingresso il 15/12/2026: il link del nuovo assunto vale fino a quel giorno
 const { createApp, readConfig } = require('../server');
 const { createDb } = require('../lib/db');
 const R = require('../lib/hr-rec');

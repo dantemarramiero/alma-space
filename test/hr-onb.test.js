@@ -3,6 +3,7 @@
 // versioni, promemoria del giorno.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-11-24T10:00:00+01:00'); // persone assunte il 2/11/2026: «da avviare» guarda gli ultimi 60 giorni
 const { createApp, readConfig } = require('../server');
 const { createDb } = require('../lib/db');
 const O = require('../lib/hr-onb');

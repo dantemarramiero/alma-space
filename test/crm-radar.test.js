@@ -157,17 +157,19 @@ test('una volta sola al deploy: i segnali già in «Interessa» senza progetto d
 });
 
 test('export di Infordat all\'ufficio gare (CSV con ;), niente doppioni, «Porta su BOSS» o «Scarta»', async () => {
-  const csv = 'Export Infordat del 14/11/2026\n'
+  // gare ancora aperte: quelle scadute il Radar le toglie da solo
+  const due = plus(13), due2 = plus(18), it = iso => iso.split('-').reverse().join('/');
+  const csv = `Export Infordat del ${it(today())}\n`
     + 'Codice;Oggetto;Stazione appaltante;Importo a base d\'asta;Scadenza;CIG;Categoria prevalente;Regione\n'
-    + '1001;Restauro e miglioramento sismico della chiesa di San Pietro;Comune di Teramo;1.250.000,00;15/12/2026;B123456789;OG 2 classifica III;Abruzzo\n'
-    + '1002;Manutenzione impianti termici edifici comunali;Comune di Chieti;180.000,00;20/12/2026;C987654321;OG11;Abruzzo\n'
+    + '1001;Restauro e miglioramento sismico della chiesa di San Pietro;Comune di Teramo;1.250.000,00;' + it(due) + ';B123456789;OG 2 classifica III;Abruzzo\n'
+    + '1002;Manutenzione impianti termici edifici comunali;Comune di Chieti;180.000,00;' + it(due2) + ';C987654321;OG11;Abruzzo\n'
     + ';;;;;;;\n';
   assert.equal((await upload(cookies.E, '/api/crm/radar/infordat/anteprima', csv)).status, 403); // solo ufficio gare o direzione
   const pre = await upload(cookies.D, '/api/crm/radar/infordat/anteprima', csv);
   assert.equal(pre.status, 200);
   assert.equal(pre.body.total, 2);
   assert.equal(pre.body.sample[0].amount, 1250000);
-  assert.equal(pre.body.sample[0].deadline, '2026-12-15');
+  assert.equal(pre.body.sample[0].deadline, due);
   assert.deepEqual(pre.body.sample[0].soa, ['OG2']);
   const up = await upload(cookies.D, '/api/crm/radar/infordat', csv);
   assert.deepEqual([up.body.added, up.body.skipped], [2, 0]);

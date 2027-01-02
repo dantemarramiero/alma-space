@@ -406,8 +406,9 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
   app.put('/api/pm/quarters/:userId/:q', async (req, res) => {
     const userId = v.int(req.params.userId, 'persona', { min: 1 });
     const quarter = quarterOf(req.params.q);
-    await quarterRights(req, userId);
-    const { rows: [cur] } = await db.query('SELECT status FROM pm_quarter_reviews WHERE user_id = $1 AND year = $2 AND quarter = $3', [userId, YEAR, quarter]);
+    const year = yearOf(req.query.year ?? req.body?.year);
+    checkOpen(year, await quarterRights(req, userId));
+    const { rows: [cur] } = await db.query('SELECT status FROM pm_quarter_reviews WHERE user_id = $1 AND year = $2 AND quarter = $3', [userId, year, quarter]);
     if (cur?.status === 'closed') throw new HttpError(400, 'La revisione è chiusa: un amministratore può riaprirla');
     const b = req.body || {};
     const values = {};
@@ -420,22 +421,23 @@ function registerPerformance(app, { db, isAdmin, notifier, gov }) {
     const actions = v.text(String(b.actions ?? ''), 'azioni', { max: 4000 }) ?? '';
     await db.query(`INSERT INTO pm_quarter_reviews (user_id, year, quarter, "values", note, actions, updated_at) VALUES ($1,$2,$3,$4,$5,$6, now())
                     ON CONFLICT (user_id, year, quarter) DO UPDATE SET "values" = $4, note = $5, actions = $6, updated_at = now()`,
-      [userId, YEAR, quarter, JSON.stringify(values), note, actions]);
+      [userId, year, quarter, JSON.stringify(values), note, actions]);
     res.json({ ok: true });
   });
   app.post('/api/pm/quarters/:userId/:q/close', async (req, res) => {
     const userId = v.int(req.params.userId, 'persona', { min: 1 });
     const quarter = quarterOf(req.params.q);
-    await quarterRights(req, userId);
+    const year = yearOf(req.query.year ?? req.body?.year);
+    checkOpen(year, await quarterRights(req, userId));
     await db.query(`INSERT INTO pm_quarter_reviews (user_id, year, quarter, status, closed_by, closed_at) VALUES ($1,$2,$3,'closed',$4, now())
-                    ON CONFLICT (user_id, year, quarter) DO UPDATE SET status = 'closed', closed_by = $4, closed_at = now()`, [userId, YEAR, quarter, req.user.id]);
+                    ON CONFLICT (user_id, year, quarter) DO UPDATE SET status = 'closed', closed_by = $4, closed_at = now()`, [userId, year, quarter, req.user.id]);
     await notify([userId], req.user.id, `ha chiuso la revisione del Q${quarter} dei tuoi obiettivi.`, '/strategy/obiettivi');
     res.json({ ok: true });
   });
   app.post('/api/pm/quarters/:userId/:q/reopen', async (req, res) => {
     if (!admin(req)) throw new HttpError(403, 'La riapre un amministratore');
     await db.query("UPDATE pm_quarter_reviews SET status = 'draft', closed_by = NULL, closed_at = NULL WHERE user_id = $1 AND year = $2 AND quarter = $3",
-      [v.int(req.params.userId, 'persona', { min: 1 }), YEAR, quarterOf(req.params.q)]);
+      [v.int(req.params.userId, 'persona', { min: 1 }), yearOf(req.query.year ?? req.body?.year), quarterOf(req.params.q)]);
     res.json({ ok: true });
   });
 
