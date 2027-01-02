@@ -1,6 +1,7 @@
 // Dashboard commerciale del responsabile (ALM2-159): Radar, Obiettivi, Opportunità e Da aggiungere al CRM
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-12-16T10:00:00+01:00'); // metà mese: il segnale di 9 giorni fa deve cadere nello stesso mese
 const { createApp, readConfig } = require('../server');
 const { createDb } = require('../lib/db');
 

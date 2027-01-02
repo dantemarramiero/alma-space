@@ -42,7 +42,7 @@ after(async () => {
 });
 
 test('la scheda di Dante viene dal file: ruolo da CIO, 12 obiettivi con pesi a 100, valutazione in corso', async () => {
-  const { body } = await D('GET', '/api/pm/person');
+  const { body } = await D('GET', '/api/pm/person?year=2026'); // il file è del 2026
   assert.equal(body.role.title, 'CIO');
   assert.equal(body.role.responsibilities.length, 5);
   assert.equal(body.role.status, 'review'); // c'è una proposta da confermare
@@ -118,7 +118,7 @@ test('mansionario: la persona propone, l’amministratore conferma e la scheda m
 });
 
 test('la dashboard dei team: chi ha un profilo o degli obiettivi', async () => {
-  const { body } = await X('GET', '/api/pm/admin/team');
+  const { body } = await X('GET', '/api/pm/admin/team?year=2026');
   const names = body.people.map(p => p.name);
   assert.ok(names.includes('Dante Marramiero'));
   assert.ok(names.includes('Luca Bianchi'));
@@ -188,6 +188,15 @@ test('revisione trimestrale: la fa il responsabile, si chiude, la riapre un ammi
   assert.equal((await X('POST', `/api/pm/quarters/${ids.luca}/4/reopen`)).status, 200);
   assert.equal((await D('PUT', `/api/pm/quarters/${ids.luca}/4`, { values: {} })).status, 200);
   assert.equal((await D('PUT', `/api/pm/quarters/${ids.luca}/5`, { values: {} })).status, 400);
+  // la revisione va nell'anno giusto: quello in corso se non detto; l'anno chiuso lo tocca solo un amministratore
+  const year = (await D('GET', '/api/pm/team')).body.current;
+  const years = async () => (await db.query('SELECT year FROM pm_quarter_reviews WHERE user_id = $1 ORDER BY year', [ids.luca])).rows.map(r => r.year);
+  assert.deepEqual(await years(), [year]);
+  const past = q => `/api/pm/quarters/${ids.luca}/4${q}?year=${year - 1}`;
+  assert.equal((await D('PUT', past(''), { values: {} })).status, 403);
+  assert.equal((await D('POST', past('/close'))).status, 403);
+  assert.equal((await X('PUT', past(''), { values: {} })).status, 200);
+  assert.deepEqual(await years(), [year - 1, year]);
 });
 
 test('HR vede le schede di tutti senza modificarle; il responsabile vede tutta la catena sotto di sé', async () => {

@@ -2,6 +2,7 @@
 // target; raggiungimento dell'obiettivo = media delle misure con consuntivo, pesata con i pesi interni (vuoti = parti uguali).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+require('./orologio').oggiE('2026-12-16T10:00:00+01:00'); // la scheda di partenza è quella del file HR 2026
 const { createApp, readConfig } = require('../server');
 const { createDb } = require('../lib/db');
 const PO = require('../lib/pm-objectives');
