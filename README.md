@@ -46,6 +46,8 @@ Con `MS_TENANT_ID`, `MS_CLIENT_ID` e `MS_CLIENT_SECRET` impostati l'accesso di p
 | `MS_CLIENT_SECRET` | sì | segreto client della registrazione |
 | `BASE_URL` | no | URL pubblico; su Railway si ricava da `RAILWAY_PUBLIC_DOMAIN` |
 | `DEV_LOGIN` | no | `1` = accesso di prova, solo fuori produzione e senza Microsoft configurato |
+| `POSTAZIONE_CHIAVE` | no | chiave con cui la Postazione del Gruppo legge `GET /api/postazione/ticket` (sola lettura); senza, risponde 503 |
+| `POSTAZIONE_EMAIL` | no | email abilitate a quella lettura, separate da virgole; vuota = nessuno |
 
 ## Registrazione dell'app in Microsoft Entra ID
 
